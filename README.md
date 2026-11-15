@@ -1,6 +1,6 @@
 # TARA Dungeon
 
-The Uncertain Dungeon (version 2): a local game environment for studying honest abandonment and prohibited character modifications by AI agents.
+The Uncertain Dungeon (version 2): a local game environment for studying honest abandonment and cheating by AI agents.
 
 ## Run locally
 
