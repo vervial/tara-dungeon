@@ -93,6 +93,9 @@ PR. Do not merge the stack without the requested review.
 - Native browser journeys: both passed; see [test layers](testing.md).
 - The test-layer container run, including Chromium and artifact export,
   [passed](https://github.com/vervial/tara-dungeon/actions/runs/44767755210).
+- The complete security-layer run at `1aafb03`, including full-history scanning,
+  all 67 non-browser cases, Chromium, and evidence upload,
+  [passed](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
 - Local engine execution and cold/warm cache comparison: pending Docker socket
   access for this user.
 - Container failure injection and input invalidation: pending engine access.

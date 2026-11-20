@@ -58,5 +58,7 @@ is missing. Another test checks private-key markers. Tests also assert that
 scanner execution preserves the fixture file. No real credentials are used.
 
 Native directory and available-history scans found no secrets. The native
-history check covered 10 commits at validation time. GitHub results are tracked
-on the security PR; local Dagger runs remain pending Docker startup/access.
+history check covered 10 commits at validation time. The complete security
+pipeline at `1aafb03`, including runner-side scans, container checks, Chromium,
+and artifact upload, [passed on GitHub](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
+Local Dagger runs remain pending Docker startup/access.

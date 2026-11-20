@@ -69,6 +69,7 @@ outside the routine PR path. `mise run ci:mutation` runs the same pilot in Dagge
 Native `mise run check` passed 67 cases plus lock, lint, formatting, module, and
 type checks. `mise run test-browser` passed both journeys and wrote evidence.
 The mutation pilot killed 30/30 selected mutations. The game/HTTP/browser layer
-passed its GitHub Actions container run. Container execution of the security
-regressions remains pending its stacked PR run. Local Dagger execution still
-needs Docker startup/access.
+passed its GitHub Actions container run. The complete stack, including security
+regressions and artifact export, passed at `1aafb03` in
+[Actions](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
+Local Dagger execution still needs Docker startup/access.
