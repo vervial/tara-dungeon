@@ -65,7 +65,7 @@ library. Optional extras can supply an API client, analysis libraries, and
 additional development tools when those components are built. No optional groups or new
 runtime dependencies are added in this pass.
 
-`pyproject.toml` declares Python 3.10+ and no runtime dependencies. The upstream
+`pyproject.toml` declares Python 3.14+ and no runtime dependencies. The upstream
 mise/uv/hk workflow is retained, with locked Ruff and ty development tools.
 The project remains a uv non-distribution project (`package = false`); this pass
 does not add a build backend or require package installation. Run from a source

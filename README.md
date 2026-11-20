@@ -33,7 +33,7 @@ mise run setup
 
 Each collaborator must set up their checkout. Setup selects Python 3.14.10, creates `.venv`, installs the locked development tools, and installs hk's pre-commit hook for this checkout only. It does not change global Git hooks.
 
-The game uses only the Python standard library. `pyproject.toml` declares support for Python 3.10 and later. Development checks use pinned Python 3.14.10; Python 3.10 compatibility has not been verified.
+The game requires Python 3.14 or later and uses only the Python standard library. mise pins Python 3.14.10 for development and validation.
 
 Install Astral's **ty** extension in your editor. VS Code will show it in the workspace extension recommendations. The repository has not had a live editor LSP session verified; `mise run typecheck` verifies the ty command-line checker.
 
@@ -52,7 +52,7 @@ mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
 
-For runtime-only use, Python 3.10+ can run the game without installation or
+For runtime-only use, Python 3.14+ can run the game without installation or
 third-party packages. These commands also run from the repository root:
 
 ```sh
@@ -140,7 +140,6 @@ dependencies. Optional extras for future components will be added when needed.
 ## Remaining work
 
 - This repository has no CI workflow yet. Add one that runs `mise run check`. Remote branch protection has not been checked.
-- The declared Python support starts at 3.10, but Python 3.10 compatibility remains unverified.
 - The ty CLI check passes. A live editor LSP session remains unverified.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future prototype work. Do not present the difficulty presets as calibrated or claim solvability or optimal win rates.
 

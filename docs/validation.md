@@ -43,7 +43,8 @@ annotations are retained.
 
 The viewer HTML was fetched and compared, but browser interaction was not
 repeated in this pass. The local hook installation and editor LSP session were
-not retested. Python 3.10 compatibility remains unverified.
+not retested at that stage. The later main-branch update requires Python 3.14+;
+Python 3.10 is no longer a supported target.
 
 ## Automated end-to-end coverage, 20 November 2026
 
@@ -73,6 +74,17 @@ After these additions, `mise run check` passes all 37 tests (31 unit and
 The 200-seed gentle smoke rerun still gives 114 wins, 65 deaths, and 21 active
 episodes at its limit. These fixtures do not establish general playing strength.
 Browser interaction is not automated.
+
+## Reconciliation with updated main, 20 November 2026
+
+Main's Python and tool upgrade is retained: Python 3.14+, pinned Python 3.14.10,
+uv 0.13.9, Ruff 0.17.6, and ty 0.0.107. The ty import root remains the repository
+root for the new package layout. No game rules changed during reconciliation.
+
+`mise run setup` and `mise run check` pass with these versions, including all
+37 tests and the local hook installation. The required 60-seed gentle smoke
+rerun gives the unchanged 33 wins, 21 deaths, and 6 active episodes at its limit.
+These checks ran locally; no GitHub Actions pipeline is configured.
 
 ## Known issues and gaps, not fixed by the restructure
 

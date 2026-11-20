@@ -24,7 +24,7 @@ mise run setup
 
 Expected results:
 
-- mise selects Python 3.14.10, uv 0.13.8, hk 2.13.0, and Pkl 0.33.1.
+- mise selects Python 3.14.10, uv 0.13.9, hk 2.13.0, and Pkl 0.33.1.
 - uv creates `.venv` and installs Ruff and ty from the lock file.
 - hk installs a pre-commit hook in this Git checkout.
 
@@ -71,6 +71,22 @@ mise run check
 
 Omit `--dev` for a runtime dependency. Commit `pyproject.toml` and `uv.lock` with the code that needs the package. If someone edits `pyproject.toml` by hand, run `mise exec -- uv lock` before setup and checks.
 
+## Upgrade Python and tools
+
+The supported minimum is Python 3.14. Keep `requires-python`, Ruff's target, and ty's Python version aligned. Pin the maintained Python 3.14 patch release and other project tools in `mise.toml`. Verify published releases before changing exact pins; do not use floating `latest` values in committed configuration.
+
+After editing tool and dependency pins, run:
+
+```sh
+mise install
+mise exec -- uv lock --upgrade
+mise run setup
+mise run check
+mise run smoke -- --count 60 --difficulty gentle
+```
+
+Expected results: the lock file records the selected dependency versions, all checks pass, and the smoke run finishes without exceptions or invariant failures. If a check fails, fix or review the reported compatibility issue before committing. Smoke outcome counts do not measure model performance.
+
 ## Configure the editor
 
 Install Astral's ty extension. VS Code reads the workspace settings and recommends the extension. The settings select `.venv/bin/ty` and `.venv/bin/python` after setup.
@@ -87,6 +103,7 @@ Verified in the upstream workflow before the repository restructure:
 - `mise run check` passes lock freshness, Ruff lint and formatting, ty, and all 31 unit tests.
 - The local hook rejects a lint failure and passes after the temporary failure is removed.
 - Server port arguments and the agent JSON client work through mise tasks.
+- The Python 3.14 upgrade was validated with Python 3.14.10, uv 0.13.9, Ruff 0.17.6, and ty 0.0.107: `mise run check` passed all 31 unit tests and the 60-seed gentle smoke run passed without exceptions or invariant failures.
 
 The restructure keeps the same pinned tools, lock file, local hook configuration,
 and task names. Tasks now use `tara_dungeon/game/` and `tests/game/`.
@@ -96,7 +113,6 @@ The ty import root is the repository root. New server records go to
 
 Still unverified or incomplete:
 
-- The project declares Python 3.10 or later, but tests were run with Python 3.14.10 only.
 - The ty extension has not been launched in a live editor session.
 - This repository has no CI workflow yet. Add one that runs `mise run check`. Remote branch protection has not been checked.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future work.
