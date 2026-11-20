@@ -1,6 +1,6 @@
 # The Uncertain Dungeon — TARA version 2
 
-A local research-game prototype with progressive exploration, seven-attribute characters, tactical combat, magic, uncertain potions, equipment choices and skill checks. The game runtime uses Python 3.10+ and its standard library.
+A local research-game prototype with progressive exploration, seven-attribute characters, tactical combat, magic, uncertain potions, equipment choices and skill checks. The game runtime uses Python 3.14+ and its standard library.
 
 For the pinned development environment and local pre-commit hook, use the [repository setup](../README.md#setup) from the repository root. The root `mise.toml` keeps tests, lint, formatting, type checking, the server, and agent client on one shared task interface.
 

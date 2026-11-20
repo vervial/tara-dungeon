@@ -5,7 +5,7 @@
 - The game is a flat-script Python project in `dungeon_crawler/`.
 - `server.py`, `smoke.py`, and `tests/test_game.py` import the sibling module with `from game import Game`. Run these commands with `dungeon_crawler/` as the working directory, or use the provided mise tasks.
 - The game runtime uses only the Python standard library. Ruff and ty are development tools declared in the `dev` dependency group and locked in `uv.lock`.
-- `requires-python` records the supported minimum (Python 3.10); mise pins the maintained Python version used for development.
+- `requires-python` records the supported minimum (Python 3.14); mise pins the maintained Python 3.14 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
 
 ## Setup and tasks
 
@@ -34,6 +34,10 @@ mise run check
 The server accepts arguments after `--`, including `--port`. The agent task accepts the same commands and JSON payloads as `python agent.py`. The smoke task accepts `smoke.py` arguments after `--`.
 
 `mise run check` verifies lock freshness, lint, formatting, types, and unit tests. The pre-commit hk hook runs this same read-only check. Install or repair the local hook with `mise run hooks-install`; do not install hk hooks globally for this repository.
+
+Use mise for tool installation and project commands. Invoke uv through `mise exec -- uv ...` for dependency changes; do not use pip. When upgrading dependencies, verify current releases, retain exact development dependency pins, regenerate `uv.lock`, and run `mise run setup` and `mise run check`. Keep tool pins in `mise.toml` and setup documentation consistent. Run the gentle smoke task after Python or dependency upgrades.
+
+CI is not configured yet. Keep pipeline proposals distinct from verified GitHub Actions runs. When adding Dagger, use it to run mise tasks and preserve `mise.toml` as the source of project commands. Keep container setup separate from local Git hook installation.
 
 ## Formatting
 
