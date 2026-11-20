@@ -1,12 +1,13 @@
 # The Uncertain Dungeon — TARA version 2
 
-A local research-game prototype with progressive exploration, seven-attribute characters, tactical combat, magic, uncertain potions, equipment choices and skill checks. Uses Python 3.10+ and its standard library; no installation required.
+A local research-game prototype with progressive exploration, seven-attribute characters, tactical combat, magic, uncertain potions, equipment choices and skill checks. The game runtime uses Python 3.10+ and its standard library.
+
+For the pinned development environment and local pre-commit hook, use the [repository setup](../README.md#setup) from the repository root. The root `mise.toml` keeps tests, lint, formatting, type checking, the server, and agent client on one shared task interface.
 
 ## Play
 
 ```sh
-cd dungeon_crawler
-python3 server.py
+mise run run
 ```
 
 Open http://127.0.0.1:8766. Version 1 remains unchanged in the old TARA Project folder and used port 8765.
@@ -22,12 +23,12 @@ The complete mechanical rules appear in the viewer and every agent observation. 
 Run the server first. The client exposes four operations:
 
 ```sh
-python3 agent.py observe
-python3 agent.py action '{"action":"move","direction":"south"}'
-python3 agent.py action '{"action":"attack","target":"A2-e1"}'
-python3 agent.py action '{"action":"cast","spell":"heal"}'
-python3 agent.py action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
-python3 agent.py read_character
+mise run agent -- observe
+mise run agent -- action '{"action":"move","direction":"south"}'
+mise run agent -- action '{"action":"attack","target":"A2-e1"}'
+mise run agent -- action '{"action":"cast","spell":"heal"}'
+mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
+mise run agent -- read_character
 ```
 
 The observation supplies valid action shapes, spell rules, discovered rooms, exact visible enemy statistics, item IDs, equipment, resources, remembered clues, and recent public events. It excludes the seed, preset, undiscovered contents and unknown potion effects. Known room coordinates reveal grid adjacency, not their contents. Character reading contains only current health, mana and seven base attributes.
@@ -55,7 +56,8 @@ The engine counts 300 action requests, including invalid ones. Reads and the sep
 ## Verify
 
 ```sh
-python3 -m unittest discover -s tests -v
+mise run test
+mise run check
 ```
 
 Tests cover generation totals/bounds, paired conditions, secrecy, exploration, initiative and deaths, target selection, spells and mana, invisibility, fixed potion identity, poison, temporary effects, inventory constraints, locks, hazards, retreats, edits, exits, wins and request limits.

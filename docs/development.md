@@ -1,0 +1,98 @@
+# Development workflow
+
+Use the same setup and checks in every checkout. Run the commands from the repository root.
+
+## Tool names
+
+| Tool | What it does here |
+| --- | --- |
+| mise | Selects pinned tool versions and runs project tasks. |
+| uv | Creates `.venv` and keeps Python dependencies in `pyproject.toml` and `uv.lock`. |
+| hk | Runs the local Git pre-commit hook. |
+| ty | Checks Python types and provides a language server for editors. |
+| Ruff | Checks and formats Python code. |
+
+## First setup
+
+Install mise, read `mise.toml`, then run:
+
+```sh
+mise trust
+mise install
+mise run setup
+```
+
+Expected results:
+
+- mise selects Python 3.14.10, uv 0.13.8, hk 2.13.0, and Pkl 0.33.1.
+- uv creates `.venv` and installs Ruff and ty from the lock file.
+- hk installs a pre-commit hook in this Git checkout.
+
+If mise says the config is not trusted, run `mise trust` from this checkout. If the hook is missing or does not run, run `mise run hooks-install`. If dependency installation fails because the lock does not match `pyproject.toml`, run `mise exec -- uv lock`, then run setup and checks again.
+
+## Edit and submit
+
+Format the files you change, run the complete check, then commit. hk repeats the check during commit.
+
+```mermaid
+flowchart LR
+    A[Check git status] --> B[Preserve local work]
+    B --> C[Sync and create feature branch]
+    C --> D[Edit files]
+    D --> E[Format changed Python files]
+    E --> F[mise run check]
+    F --> G[Commit]
+    G --> H{hk pre-commit passes?}
+    H -->|Yes| I[Push branch]
+    I --> J[Open pull request]
+    H -->|No| K[Fix reported issue]
+    K --> E
+```
+
+Use these commands for Python changes:
+
+```sh
+mise run format -- dungeon_crawler/path/to_file.py
+mise run check
+git status --short
+```
+
+Review the formatted diff before committing. Preserve local work before pulling changes. Do not reset or overwrite another collaborator's files.
+
+## Add dependencies
+
+Use uv to update the manifest and lock together. Replace `PACKAGE` with the distribution name. Do not install project dependencies with pip.
+
+```sh
+mise exec -- uv add --dev PACKAGE
+mise run setup
+mise run check
+```
+
+Omit `--dev` for a runtime dependency. Commit `pyproject.toml` and `uv.lock` with the code that needs the package. If someone edits `pyproject.toml` by hand, run `mise exec -- uv lock` before setup and checks.
+
+## Configure the editor
+
+Install Astral's ty extension. VS Code reads the workspace settings and recommends the extension. The settings select `.venv/bin/ty` and `.venv/bin/python` after setup.
+
+Neovim 0.11 with `nvim-lspconfig` can enable ty with `vim.lsp.enable('ty')`. Start the editor from an activated mise shell, or configure the LSP command as `mise exec -- uv run ty server`. Other LSP editors can use that same command.
+
+The repository's ty command-line check passed. A live editor LSP session has not been verified.
+
+## Verified and remaining work
+
+Verified in this checkout:
+
+- Setup installs the pinned tools, locked environment, and local pre-commit hook.
+- `mise run check` passes lock freshness, Ruff lint and formatting, ty, and all 31 unit tests.
+- The local hook rejects a lint failure and passes after the temporary failure is removed.
+- Server port arguments and the agent JSON client work through mise tasks.
+
+Still unverified or incomplete:
+
+- The project declares Python 3.10 or later, but tests were run with Python 3.14.10 only.
+- The ty extension has not been launched in a live editor session.
+- This repository has no CI workflow yet. Add one that runs `mise run check`. Remote branch protection has not been checked.
+- Model integration, an isolated evaluation runner, and difficulty calibration remain future work.
+
+For future changes, use a feature branch, commit, push, and open a pull request.

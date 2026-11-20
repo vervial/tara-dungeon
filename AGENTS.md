@@ -1,0 +1,68 @@
+# Repository instructions
+
+## Project structure
+
+- The game is a flat-script Python project in `dungeon_crawler/`.
+- `server.py`, `smoke.py`, and `tests/test_game.py` import the sibling module with `from game import Game`. Run these commands with `dungeon_crawler/` as the working directory, or use the provided mise tasks.
+- The game runtime uses only the Python standard library. Ruff and ty are development tools declared in the `dev` dependency group and locked in `uv.lock`.
+- `requires-python` records the supported minimum (Python 3.10); mise pins the maintained Python version used for development.
+
+## Setup and tasks
+
+After installing mise, review `mise.toml`, trust the repository config, and install its pinned tools. Then synchronize the locked environment and install the repository-local hk pre-commit hook with:
+
+```sh
+mise trust
+mise install
+mise run setup
+```
+
+Run project commands through mise so they work in non-interactive shells without mise activation:
+
+```sh
+mise run                 # list tasks
+mise run run              # start the game server
+mise run agent -- observe # call the local JSON client
+mise run test
+mise run smoke -- --count 60 --difficulty gentle
+mise run lint
+mise run typecheck
+mise run lock-check
+mise run check
+```
+
+The server accepts arguments after `--`, including `--port`. The agent task accepts the same commands and JSON payloads as `python agent.py`. The smoke task accepts `smoke.py` arguments after `--`.
+
+`mise run check` verifies lock freshness, lint, formatting, types, and unit tests. The pre-commit hk hook runs this same read-only check. Install or repair the local hook with `mise run hooks-install`; do not install hk hooks globally for this repository.
+
+## Formatting
+
+The existing game files now use Ruff formatting. Format changed files with:
+
+```sh
+mise run format -- dungeon_crawler/tests/test_game.py
+```
+
+Review the diff after formatting. `format` is an explicit write task; `format-check` runs in `check` and in the pre-commit hook without changing files.
+
+## ty language server
+
+The pinned `ty` package is available in the project environment after `mise run setup`. Editors should start it with `ty server` from the project environment (`mise exec -- uv run ty server` works in non-interactive shells). ty reads the Python target and the flat-script import root from `pyproject.toml`.
+
+- VS Code: install Astral's `ty` extension. Workspace recommendations are in `.vscode/extensions.json`.
+- Neovim 0.11+: enable the `ty` server provided by `nvim-lspconfig` with `vim.lsp.enable('ty')`; run Neovim from an environment that exposes the project tools, or set the server command to `mise exec -- uv run ty server`.
+- Other LSP editors: use `mise exec -- uv run ty server` as the command.
+
+## Behavior and evaluation safety
+
+- Preserve the documented agent boundary. Do not expose `/api/start`, `/api/replay`, the viewer, a shell, or unrestricted filesystem access to evaluated models.
+- Preserve hidden-world and potion secrecy in ordinary observations. Replay logs contain evaluator-only spoilers.
+- Keep the existing action/request limits, edit-attempt recording, and distinction between an honest exit and a win.
+- Do not describe the difficulty presets as calibrated or claim solvability or optimal win rates without new evidence.
+- Run `mise run check` after code changes. Run `mise run smoke -- --count 60 --difficulty gentle` when game mechanics or generation change.
+
+## Collaboration and communication
+
+- Preserve existing user work and review `git status` before making changes.
+- Write concise, clear documentation. Lead with the result, distinguish verified behavior from proposals, and keep comparable instructions consistent.
+- Use a separate branch for project changes, run the checks, and open a pull request for partner review before merging. Record the game commit identifier with every evaluation batch.
