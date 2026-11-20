@@ -83,6 +83,14 @@ class TaraCi:
     async def _browser_run(self, source: dagger.Directory) -> dagger.Container:
         return (
             (await self._environment(source))
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "apt-get update && apt-get install -y --no-install-recommends libatomic1 "
+                    "&& rm -rf /var/lib/apt/lists/*",
+                ]
+            )
             .with_mounted_cache("/root/.cache/ms-playwright", dag.cache_volume("tara-chromium"))
             .with_exec(
                 [
