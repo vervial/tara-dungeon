@@ -139,7 +139,7 @@ dependencies. Optional extras for future components will be added when needed.
 
 ## Remaining work
 
-- This repository has no CI workflow yet. Add one that runs `mise run check`. Remote branch protection has not been checked.
+- GitHub Actions is configured to run the Dagger pipeline on PRs and pushes to `main`. See [CI usage and verification](docs/ci.md). Remote branch protection has not been configured.
 - The ty CLI check passes. A live editor LSP session remains unverified.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future prototype work. Do not present the difficulty presets as calibrated or claim solvability or optimal win rates.
 
