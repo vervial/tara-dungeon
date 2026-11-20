@@ -28,7 +28,7 @@ description = "Run the JSON agent client; pass its command and arguments"
 run = "uv run --locked python -m tara_dungeon.game.client"
 
 [tasks.test]
-description = "Run unit and end-to-end tests"
+description = "Run unit, property, HTTP, and security tests"
 run = "uv run --locked pytest -m 'not browser'"
 
 [tasks.test-e2e]
@@ -60,7 +60,7 @@ description = "Verify uv.lock matches pyproject.toml"
 run = "uv lock --check"
 
 [tasks.check]
-description = "Run lock, lint, format, type, unit, and end-to-end checks"
+description = "Run lock, lint, format, type, test, and security checks"
 depends = ["lock-check", "lint", "format-check", "typecheck", "test", "ci:module-check", "hygiene"]
 
 [tasks.hooks-install]
@@ -76,7 +76,7 @@ description = "Check the locked Dagger SDK module in its own environment"
 run = ["uv lock --check --project .dagger", "uv run --locked --project .dagger ty check .dagger/src"]
 
 [tasks.ci]
-description = "Run quality and smoke in Dagger (requires Docker)"
+description = "Run quality, gentle smoke, and browser checks in Dagger (requires Docker)"
 run = "dagger call all"
 
 [tasks."ci:quality"]
