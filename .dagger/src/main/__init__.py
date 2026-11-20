@@ -28,8 +28,12 @@ Source = Annotated[
     ),
 ]
 
-# Official mise 2026.11.8 image, linux/amd64. Pin the digest as well as the tool version.
-MISE_IMAGE = "ghcr.io/jdx/mise:2026.11.8@sha256:898c2aad4ce48c58683af42f001a52812cea5c3952d3106a3632a2c297eecd27"
+# Debian/glibc supports the Python builds installed by mise. The mise image is Alpine.
+PYTHON_IMAGE = (
+    "python:3.14.10-slim@sha256:ac25e5afbfdb4a94ff99cc24b0345719210133144481480bcba6085efa36a341"
+)
+MISE_URL = "https://github.com/jdx/mise/releases/download/v2026.11.8/mise-v2026.11.8-linux-x64"
+MISE_SHA256 = "32b6abe844efa43d37d7ac4ed21d2ec41e9479d66feb19b0db8d2c548cd6e36d"
 
 
 @object_type
@@ -38,8 +42,11 @@ class TaraCi:
         tools = tomllib.loads(await source.file("mise.toml").contents())["tools"]
         container = (
             dag.container()
-            .from_(MISE_IMAGE)
+            .from_(PYTHON_IMAGE)
             .with_entrypoint([])
+            .with_file("/usr/local/bin/mise", dag.http(MISE_URL), permissions=0o755)
+            .with_new_file("/tmp/mise.sha256", f"{MISE_SHA256}  /usr/local/bin/mise\n")
+            .with_exec(["sha256sum", "--check", "/tmp/mise.sha256"])
             .with_workdir("/src")
             .with_env_variable("MISE_TRUSTED_CONFIG_PATHS", "/src/mise.toml")
             .with_env_variable("UV_CACHE_DIR", "/root/.cache/uv")

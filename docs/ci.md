@@ -45,8 +45,9 @@ developer task.
 
 The container installs Python and uv from `mise.toml`, then uses locked
 dependencies. Local Git hook installation is deliberately outside container
-setup. The base image is the official mise 2026.11.8 linux/amd64 image, pinned
-by digest. Local Docker and the initial GitHub runner target linux/amd64.
+setup. The base is the official Python 3.14.10 slim linux/amd64 image, pinned by
+digest. mise 2026.11.8 is downloaded from its official release and checked against
+its SHA-256 digest. Local Docker and the initial GitHub runner target linux/amd64.
 
 Only project configuration, application source, test source, and CI module files
 are copied into the task container. Host Git metadata, environments, secrets,
@@ -87,5 +88,6 @@ PR. Do not merge the stack without the requested review.
 - Local engine execution and cold/warm cache comparison: pending Docker socket
   access for this user.
 - Container failure injection and input invalidation: pending engine access.
-- GitHub Actions execution: pending the first PR run.
+- First GitHub Actions run: exposed an Alpine/glibc Python bootstrap mismatch.
+  The container now uses Debian/glibc; the replacement run is pending.
 - Post-merge run and required branch checks: pending review and merge.
