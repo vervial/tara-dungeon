@@ -28,6 +28,10 @@ Source = Annotated[
             ".hypothesis",
             "mutants",
             "artifacts",
+            ".codex",
+            ".agents",
+            ".aws",
+            ".ssh",
         ]
     ),
 ]
@@ -51,19 +55,67 @@ class TaraCi:
             .with_file("/usr/local/bin/mise", dag.http(MISE_URL), permissions=0o755)
             .with_new_file("/tmp/mise.sha256", f"{MISE_SHA256}  /usr/local/bin/mise\n")
             .with_exec(["sha256sum", "--check", "/tmp/mise.sha256"])
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "apt-get update && apt-get install -y --no-install-recommends git "
+                    "&& rm -rf /var/lib/apt/lists/*",
+                ]
+            )
             .with_workdir("/src")
             .with_env_variable("MISE_TRUSTED_CONFIG_PATHS", "/src/mise.toml")
             .with_env_variable("UV_CACHE_DIR", "/root/.cache/uv")
             .with_mounted_cache("/root/.cache/uv", dag.cache_volume("tara-uv"))
-            .with_exec(["mise", "install", f"python@{tools['python']}", f"uv@{tools['uv']}"])
+            .with_exec(
+                [
+                    "mise",
+                    "install",
+                    *[
+                        f"{name}@{tools[name]}"
+                        for name in (
+                            "python",
+                            "uv",
+                            "hk",
+                            "gitleaks",
+                            "jactionlint",
+                            "taplo",
+                            "shellcheck",
+                        )
+                    ],
+                ]
+            )
         )
         for name in ("mise.toml", "pyproject.toml", "uv.lock", ".python-version"):
             container = container.with_file(f"/src/{name}", source.file(name))
         return (
             container.with_exec(["mise", "run", "ci:setup"])
-            .with_directory("/src/tara_dungeon", source.directory("tara_dungeon"))
-            .with_directory("/src/tests", source.directory("tests"))
-            .with_directory("/src/.dagger", source.directory(".dagger"))
+            .with_directory(
+                "/src",
+                source,
+                include=[
+                    "tara_dungeon/**",
+                    "tests/**",
+                    ".dagger/**",
+                    ".github/**",
+                    "docs/**",
+                    "scenarios/**",
+                    "experiments/**",
+                    "report/**",
+                    "results/README.md",
+                    "*.toml",
+                    "*.json",
+                    "*.md",
+                    "*.pkl",
+                    "*.lock",
+                    ".gitignore",
+                    ".python-version",
+                ],
+            )
+            # hk needs Git for file selection. This index describes the input snapshot;
+            # it never mounts the host's Git metadata or credentials.
+            .with_exec(["git", "init", "--quiet"])
+            .with_exec(["git", "add", "."])
         )
 
     @function

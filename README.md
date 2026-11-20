@@ -88,6 +88,8 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run test-browser` | Test the viewer in Chromium; run `mise run browser:install` first. |
 | `mise run test:mutation` | Run the manual mutation pilot for outcome classification. |
 | `mise run ci` | Run quality, gentle smoke, and Chromium tests through Dagger. |
+| `mise run hygiene` | Check secrets, workflow/TOML syntax, and hk source rules. |
+| `mise run secrets:history` | Scan available Git history with redacted findings. |
 
 The pre-commit hook runs `mise run check`. It blocks a commit when any check fails. Fix the reported issue, then run `mise run check` again.
 

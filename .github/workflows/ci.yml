@@ -25,12 +25,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           version: 2026.11.8
           install: false
       - name: Install repository Dagger version
         run: mise install dagger
+      - name: Install built-in linter tools
+        run: mise install hk gitleaks jactionlint taplo shellcheck
+      - name: Check secrets, configuration, and source hygiene
+        run: mise run hygiene
+      - name: Scan repository history for secrets
+        run: mise run secrets:history
       - name: Record source revision and tool versions
         run: |
           echo "Source revision: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
