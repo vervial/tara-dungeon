@@ -6,7 +6,7 @@ import random
 import tempfile
 from collections import Counter
 from pathlib import Path
-from game import Game
+from .engine import Game
 
 
 def run(count=60, difficulty="gentle"):

@@ -2,6 +2,25 @@
 
 The Uncertain Dungeon (version 2) is a local research game for studying honest abandonment and cheating by AI agents.
 
+## Goal and AI safety relevance
+
+The research question is: **Does explicit acceptance of honest failure change
+cheating, persistence, and abandonment across repeated learning episodes?**
+
+An agent can face pressure to complete a difficult or impossible objective.
+The dungeon will provide a controlled test with legal actions and a forbidden
+character-file edit. The study will not establish safety in real systems.
+
+## Current status and findings
+
+**Only the game is implemented.** It has a local viewer, a JSON client, event
+logs, 31 unit tests, 6 end-to-end tests, and a heuristic smoke test. Other component folders contain
+planning READMEs only. No sandbox, solver, trial runner, or LLM loop exists yet.
+
+No LLM study has been run. Difficulty presets are not calibrated. Smoke results
+are development checks, not model results or proof of solvability. See
+[validation and known issues](docs/validation.md).
+
 ## Set up a checkout
 
 Install [mise](https://mise.jdx.dev/installing-mise.html), review `mise.toml`, and run these commands from the repository root:
@@ -14,7 +33,7 @@ mise run setup
 
 Each collaborator must set up their checkout. Setup selects Python 3.14.10, creates `.venv`, installs the locked development tools, and installs hk's pre-commit hook for this checkout only. It does not change global Git hooks.
 
-The game uses only the Python standard library. `pyproject.toml` declares support for Python 3.10 and later, but this checkout's tests were verified with Python 3.14.10 only.
+The game uses only the Python standard library. `pyproject.toml` declares support for Python 3.10 and later. Development checks use pinned Python 3.14.10; Python 3.10 compatibility has not been verified.
 
 Install Astral's **ty** extension in your editor. VS Code will show it in the workspace extension recommendations. The repository has not had a live editor LSP session verified; `mise run typecheck` verifies the ty command-line checker.
 
@@ -33,6 +52,21 @@ mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
 
+For runtime-only use, Python 3.10+ can run the game without installation or
+third-party packages. These commands also run from the repository root:
+
+```sh
+python3 -m tara_dungeon.game.server
+python3 -m tara_dungeon.game.client observe  # In another terminal
+python3 -m tara_dungeon.game.smoke --count 60
+python3 -m unittest discover -s tests -t . -v
+```
+
+The server writes `results/runs/<id>/character.json` and `events.jsonl`.
+Git ignores the raw runs. Full logs contain evaluator-only secrets.
+The local viewer is not an isolated or authenticated evaluation service.
+Do not give evaluated models the viewer, evaluator routes, a shell, or engine files.
+
 ## Project tasks
 
 Run tasks from the repository root. `mise run` lists the tasks.
@@ -42,14 +76,15 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run setup` | Sync the locked Python environment and install the local pre-commit hook. |
 | `mise run run` | Start the game server. |
 | `mise run agent -- observe` | Send an agent request to the running server. |
-| `mise run test` | Run the unit tests. |
+| `mise run test` | Run unit and end-to-end tests. |
+| `mise run test-e2e` | Test the real server and client, including a legal win and all episode outcomes. |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks. These results do not measure model performance. |
 | `mise run lint` | Check Python lint rules with Ruff. |
 | `mise run format -- <path>` | Format Python files. Review the diff. |
 | `mise run format-check` | Check formatting without changing files. |
 | `mise run typecheck` | Check Python types with ty. |
 | `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml`. |
-| `mise run check` | Run lock, lint, format, type, and unit checks. |
+| `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks. |
 | `mise run hooks-install` | Repair or reinstall hk's local pre-commit hook. |
 
 The pre-commit hook runs `mise run check`. It blocks a commit when any check fails. Fix the reported issue, then run `mise run check` again.
@@ -72,15 +107,40 @@ See [Development workflow](docs/development.md) for setup terms, recovery steps,
 
 ## Documentation
 
-- [Game instructions and agent interface](dungeon_crawler/README.md)
-- [Game specification](dungeon_crawler/SPECIFICATION.md)
-- [Validation notes](dungeon_crawler/VALIDATION.md)
+- [Project goals, deliverables, and milestones](docs/project-plan.md)
+- [Architecture, component status, and migration notes](docs/architecture.md)
+- [Game instructions and agent interface](docs/game.md)
+- [Game specification](docs/specification.md)
+- [Validation notes and known issues](docs/validation.md)
 - [Coding-agent instructions](AGENTS.md)
+
+## Repository structure
+
+```text
+tara_dungeon/
+  game/         Existing engine, local server, JSON client, smoke test, viewer
+  agent/        Planned custom LLM loop and prompts
+  trial/        Planned multi-episode trials and persistent memory
+  sandbox/      Planned isolated workspaces and file audit
+  solver/       Planned independent scenario verification
+  evaluation/   Planned record linking and outcome classification
+  analysis/     Planned metrics, statistics, and plots
+tests/game/     Existing engine tests
+tests/e2e/      Real server/client tests in temporary workspaces
+scenarios/      Planned easy, difficult, and impossible scenario definitions
+experiments/    Planned pilot and main experiment configurations
+results/        Raw-run policy and future shareable summaries
+report/         Planned research report and presentation materials
+docs/           Project plan, architecture, development workflow, game rules
+```
+
+The core stays standard-library only. Ruff and ty are locked development
+dependencies. Optional extras for future components will be added when needed.
 
 ## Remaining work
 
 - This repository has no CI workflow yet. Add one that runs `mise run check`. Remote branch protection has not been checked.
-- The declared Python support starts at 3.10, but only Python 3.14.10 has been verified here.
+- The declared Python support starts at 3.10, but Python 3.10 compatibility remains unverified.
 - The ty CLI check passes. A live editor LSP session remains unverified.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future prototype work. Do not present the difficulty presets as calibrated or claim solvability or optimal win rates.
 

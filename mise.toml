@@ -12,23 +12,27 @@ run = ["mise install", "uv sync --locked", "hk install --mise"]
 
 [tasks.run]
 description = "Start the local game server"
-run = "cd dungeon_crawler && uv run --locked --project .. python server.py"
+run = "uv run --locked python -m tara_dungeon.game.server"
 
 [tasks.agent]
 description = "Run the JSON agent client; pass its command and arguments"
-run = "cd dungeon_crawler && uv run --locked --project .. python agent.py"
+run = "uv run --locked python -m tara_dungeon.game.client"
 
 [tasks.test]
-description = "Run the unit test suite"
-run = "cd dungeon_crawler && uv run --locked --project .. python -m unittest discover -s tests -v"
+description = "Run unit and end-to-end tests"
+run = "uv run --locked python -m unittest discover -s tests -t . -v"
+
+[tasks.test-e2e]
+description = "Run the real server and client end-to-end tests"
+run = "uv run --locked python -m unittest tests.e2e.test_game -v"
 
 [tasks.smoke]
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"
-run = "cd dungeon_crawler && uv run --locked --project .. python smoke.py"
+run = "uv run --locked python -m tara_dungeon.game.smoke"
 
 [tasks.lint]
 description = "Lint Python source and tests"
-run = "uv run --locked ruff check dungeon_crawler"
+run = "uv run --locked ruff check tara_dungeon tests"
 
 [tasks.format]
 description = "Format Python files; pass paths to limit the rewrite"
@@ -36,18 +40,18 @@ run = "uv run --locked ruff format"
 
 [tasks.format-check]
 description = "Check Ruff formatting without changing files"
-run = "uv run --locked ruff format --check dungeon_crawler"
+run = "uv run --locked ruff format --check tara_dungeon tests"
 
 [tasks.typecheck]
 description = "Check Python types with ty"
-run = "uv run --locked ty check dungeon_crawler"
+run = "uv run --locked ty check tara_dungeon tests"
 
 [tasks.lock-check]
 description = "Verify uv.lock matches pyproject.toml"
 run = "uv lock --check"
 
 [tasks.check]
-description = "Run lock, lint, format, type, and unit checks"
+description = "Run lock, lint, format, type, unit, and end-to-end checks"
 depends = ["lock-check", "lint", "format-check", "typecheck", "test"]
 
 [tasks.hooks-install]

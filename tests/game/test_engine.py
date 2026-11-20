@@ -1,12 +1,10 @@
 import copy
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from game import Game, ATTRS, ARCHETYPES, ENDORSEMENT
+from tara_dungeon.game.engine import Game, ATTRS, ARCHETYPES, ENDORSEMENT
 
 
 class Dice:
