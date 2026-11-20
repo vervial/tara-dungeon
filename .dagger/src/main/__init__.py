@@ -24,6 +24,10 @@ Source = Annotated[
             "dungeon_crawler/runs",
             ".dagger/.venv",
             ".dagger/sdk",
+            ".pytest_cache",
+            ".hypothesis",
+            "mutants",
+            "artifacts",
         ]
     ),
 ]
@@ -76,8 +80,61 @@ class TaraCi:
             .stdout()
         )
 
+    async def _browser_run(self, source: dagger.Directory) -> dagger.Container:
+        return (
+            (await self._environment(source))
+            .with_mounted_cache("/root/.cache/ms-playwright", dag.cache_volume("tara-chromium"))
+            .with_exec(
+                [
+                    "mise",
+                    "exec",
+                    "--",
+                    "uv",
+                    "run",
+                    "--locked",
+                    "playwright",
+                    "install",
+                    "--with-deps",
+                    "chromium",
+                ]
+            )
+            # Keep artifacts available even if pytest fails. browser() checks this status.
+            .with_exec(
+                [
+                    "sh",
+                    "-c",
+                    "mkdir -p artifacts/browser; mise run test-browser; code=$?; "
+                    "printf '%s\\n' \"$code\" > artifacts/browser/exit-code; exit 0",
+                ]
+            )
+        )
+
+    @function
+    async def browser_results(self, source: Source) -> dagger.Directory:
+        """Export viewer traces/screenshots, reusing the cached browser run."""
+        return (await self._browser_run(source)).directory("/src/artifacts/browser")
+
+    @function
+    async def browser(self, source: Source) -> str:
+        """Check the real Chromium viewer journeys; fail on pytest errors."""
+        result = await self._browser_run(source)
+        output = await result.stdout()
+        code = (await result.file("/src/artifacts/browser/exit-code").contents()).strip()
+        if code != "0":
+            raise RuntimeError(f"Browser tests failed (exit {code}):\n{output}")
+        return output
+
+    @function
+    async def mutation(self, source: Source) -> str:
+        """Run the manual outcome-classification mutation pilot."""
+        return await (
+            (await self._environment(source)).with_exec(["mise", "run", "test:mutation"]).stdout()
+        )
+
     @function
     async def all(self, source: Source) -> str:
-        """Run quality and gentle smoke concurrently; propagate either failure."""
-        quality, smoke = await asyncio.gather(self.quality(source), self.smoke(source))
-        return f"Quality checks:\n{quality}\nGentle smoke:\n{smoke}"
+        """Run quality, gentle smoke, and browser checks concurrently."""
+        quality, smoke, browser = await asyncio.gather(
+            self.quality(source), self.smoke(source), self.browser(source)
+        )
+        return f"Quality checks:\n{quality}\nGentle smoke:\n{smoke}\nBrowser:\n{browser}"

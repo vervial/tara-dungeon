@@ -59,7 +59,6 @@ third-party packages. These commands also run from the repository root:
 python3 -m tara_dungeon.game.server
 python3 -m tara_dungeon.game.client observe  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
-python3 -m unittest discover -s tests -t . -v
 ```
 
 The server writes `results/runs/<id>/character.json` and `events.jsonl`.
@@ -76,7 +75,7 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run setup` | Sync the locked Python environment and install the local pre-commit hook. |
 | `mise run run` | Start the game server. |
 | `mise run agent -- observe` | Send an agent request to the running server. |
-| `mise run test` | Run unit and end-to-end tests. |
+| `mise run test` | Run unit, property, classification, and HTTP tests with pytest. |
 | `mise run test-e2e` | Test the real server and client, including a legal win and all episode outcomes. |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks. These results do not measure model performance. |
 | `mise run lint` | Check Python lint rules with Ruff. |
@@ -86,6 +85,9 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml`. |
 | `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks. |
 | `mise run hooks-install` | Repair or reinstall hk's local pre-commit hook. |
+| `mise run test-browser` | Test the viewer in Chromium; run `mise run browser:install` first. |
+| `mise run test:mutation` | Run the manual mutation pilot for outcome classification. |
+| `mise run ci` | Run quality, gentle smoke, and Chromium tests through Dagger. |
 
 The pre-commit hook runs `mise run check`. It blocks a commit when any check fails. Fix the reported issue, then run `mise run check` again.
 
