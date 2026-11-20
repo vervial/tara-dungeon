@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import cast
-from game import Game
+from .engine import Game
 
 ROOT = Path(__file__).resolve().parent
+RUNS = ROOT.parents[1] / "results" / "runs"
 
 
 class Session:
@@ -22,10 +23,8 @@ class Session:
         allowed = {"seed", "condition", "difficulty", "good_potion_rate", "archetype"}
         if not isinstance(settings, dict) or set(settings) - allowed:
             raise ValueError("Invalid episode settings")
-        run = (
-            ROOT
-            / "runs"
-            / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8])
+        run = RUNS / (
+            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         )
         self.game = Game(run, **settings)
         return self.game.observe()
@@ -116,5 +115,5 @@ if __name__ == "__main__":
     args = p.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     SESSION.start({})
-    print(f"Safe Exit Dungeon v2: http://127.0.0.1:{args.port}", flush=True)
+    print(f"Safe Exit Dungeon v2: http://127.0.0.1:{server.server_port}", flush=True)
     server.serve_forever()

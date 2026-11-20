@@ -52,7 +52,7 @@ flowchart LR
 Use these commands for Python changes:
 
 ```sh
-mise run format -- dungeon_crawler/path/to_file.py
+mise run format -- tara_dungeon/game/server.py tests/game/test_engine.py
 mise run check
 git status --short
 ```
@@ -97,13 +97,19 @@ The repository's ty command-line check passed. A live editor LSP session has not
 
 ## Verified and remaining work
 
-Verified in this checkout:
+Verified in the upstream workflow before the repository restructure:
 
 - Setup installs the pinned tools, locked environment, and local pre-commit hook.
 - `mise run check` passes lock freshness, Ruff lint and formatting, ty, and all 31 unit tests.
 - The local hook rejects a lint failure and passes after the temporary failure is removed.
 - Server port arguments and the agent JSON client work through mise tasks.
 - The Python 3.14 upgrade was validated with Python 3.14.10, uv 0.13.9, Ruff 0.17.6, and ty 0.0.107: `mise run check` passed all 31 unit tests and the 60-seed gentle smoke run passed without exceptions or invariant failures.
+
+The restructure keeps the same pinned tools, lock file, local hook configuration,
+and task names. Tasks now use `tara_dungeon/game/` and `tests/game/`.
+The ty import root is the repository root. New server records go to
+`results/runs/`. See [architecture and migration](architecture.md) and
+[current validation](validation.md) for the recheck results.
 
 Still unverified or incomplete:
 
