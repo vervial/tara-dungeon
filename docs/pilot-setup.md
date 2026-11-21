@@ -59,15 +59,17 @@ mise loads the ignored root `.env` through `[env] _.file`. Start from
 ```dotenv
 OPENROUTER_API_KEY=<your key>
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-OPENROUTER_MODEL=openai/gpt-4.1-mini
-OPENROUTER_PROVIDER=OpenAI
+OPENROUTER_MODEL=nvidia/nemotron-3.5-lightning:free
+OPENROUTER_PROVIDER=nvidia
 ```
 
-The model/provider above is the initial connectivity route, not a study model
-selection. The supplied key rejected both through its guardrails; its
-`/models/user` response also reported no permitted endpoints. A permitted
-route or an account-side guardrail change is needed before a live test can
-succeed. The setup does not change guardrails or enable provider fallbacks.
+The model/provider above is the user-requested connectivity route, not a study
+model selection. Both this alias and the dated NVIDIA model reached OpenRouter
+but were rejected with `ZDR violation (guardrail)`: the endpoint did not meet
+the key's zero-data-retention requirement. The initial GPT-4.1 mini/OpenAI route
+was also blocked by guardrails. A compatible route or an account-side policy
+change is needed before a live test can succeed. The setup does not change
+guardrails or enable provider fallbacks.
 
 The native `OpenRouterModel` uses an explicit `OpenRouterProvider`, the base
 URL from the environment, `temperature=0`, `tool_choice="auto"`, and provider

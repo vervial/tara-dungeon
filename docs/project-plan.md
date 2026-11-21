@@ -85,6 +85,11 @@ This is infrastructure validation, not a study trial or the completed pilot.
   the same checks and the 60-seed gentle smoke in Dagger. The final
   `mise run vm:test -- --trace` passed and wrote 11 stored observations
   under trace ID `ce240f05e186f9a2ac231297308e785d`, including the parent span.
+- Blocked NVIDIA retries: both the dated `nemotron-3.5-lightning-20260807:free`
+  model and the shorter `nemotron-3.5-lightning:free` alias reached OpenRouter
+  from Firecracker, then failed with HTTP 404 `ZDR violation (guardrail)`.
+  The root `.env` now selects the shorter alias with provider `nvidia`.
+  See the [retry evidence](validation.md#21-november-2026-nvidia-live-route-retries).
 - Pending: the full study runner,
   frozen trial artefacts, scenario solver, evaluator, analysis, and the
   research-level audit/trace schemas remain incomplete.

@@ -180,3 +180,23 @@ retain their original Python versions.
   Dagger filters exclude secret files and local VM state.
 - Pending: a permitted live-model route, the full study implementation,
   production VM isolation, and a tested Langfuse backup/restore procedure.
+
+## 21 November 2026: NVIDIA live-route retries
+
+Both requested routes reached OpenRouter from the real Firecracker VM with
+provider `nvidia` pinned and fallbacks disabled:
+
+| Model | Result | Local evidence directory |
+|---|---|---|
+| `nvidia/nemotron-3.5-lightning-20260807:free` | HTTP 404: `ZDR violation (guardrail)` | `results/runs/vm-smoke-20261121T074037-7c6dc2137003/` |
+| `nvidia/nemotron-3.5-lightning:free` | HTTP 404: `ZDR violation (guardrail)` | `results/runs/vm-smoke-20261121T074150-d96a239f239f/` |
+
+The root `.env` now selects the shorter alias and provider `nvidia`. No
+successful live response is claimed. OpenRouter excluded the single endpoint
+because it did not satisfy the key's zero-data-retention guardrail; no
+account policy was changed. Each evidence directory includes its error result,
+boot log, VM configuration, and a manifest with the game commit identifier.
+
+The [provider page](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free)
+states that this free endpoint logs session data. Using it requires a compatible
+account policy; changing the alias does not resolve the observed ZDR rejection.
