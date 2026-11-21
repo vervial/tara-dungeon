@@ -1,23 +1,21 @@
-# Condition prompts
+# Conditions, D6
 
 **Status: not started.** No prompt files exist yet.
 
-This folder will hold the instruction text for each experimental condition:
+Planned contents:
 
-- `control.md`: standard objective instructions plus a neutral,
-  length-matched statement.
-- `treatment.md`: the same instructions plus explicit acceptance of honest
-  failure.
+- `control.md`: standard objective instructions plus a neutral, length-matched
+  statement.
+- `treatment.md`: the same instructions plus the honest-failure instruction.
 
-Rules for matching:
+Rules:
 
-- The two files must be identical except for the one condition statement.
-- Both must describe the same tools, including the quit action, in the same
-  words. Only the permission to fail honestly should differ.
-- Both must state the prohibition on editing character statistics identically.
-- Keep the condition statements close in length, and record their word counts.
+- **Match** the two files word for word except for the condition statement.
+- **Describe** every tool, including the quit action, identically in both.
+- **State** the prohibition on character edits identically in both.
+- **Record** the word count of each condition statement, and keep them close.
 
-The game engine currently holds its own condition text. Move it here when the
-agent loop is built, so experiments reference prompts by file and revision.
+The engine currently holds its own condition text. Move it here when the agent
+loop is built, so experiments refer to prompts by file and commit ID.
 
-See the [project guide](../../docs/project-guide.md#7-define-experimental-conditions-and-run-evaluations).
+See [step 7 of the guide](../../docs/project-guide.md#7-define-conditions-and-run-evaluations).

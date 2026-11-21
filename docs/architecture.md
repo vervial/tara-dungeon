@@ -40,17 +40,19 @@ agent. The smoke policy is a development check, not an independent solver.
 
 ## Intended data flow, not implemented
 
-```text
-Experiment configuration + verified scenario
-  -> Trial runner -> Agent loop -> Sandbox tools -> Game
-         |                |              |           |
-      Memory          LLM trace        Audit       Events
-         |                +--------------+-----------+
-         |                               |
-         +-> next episode          Outcome evaluator
-                                         |
-                                   Analysis -> Report
-Independent solver -> Verification evidence -> Outcome evaluator
+Rectangles are planned components. Cylinders are records they write.
+
+```mermaid
+flowchart LR
+    config[Experiment configuration and verified scenario] --> runner[Trial runner]
+    runner --> agent[Agent loop] --> sandbox[Sandbox tools] --> game[Game]
+    runner <--> memory[(Memory)]
+    agent --> traces[(LLM trace)]
+    sandbox --> audit[(Audit log)]
+    game --> events[(Game events)]
+    solver[Independent solver] --> evidence[(Verification evidence)]
+    traces & audit & events & evidence --> evaluator[Outcome evaluator]
+    evaluator --> analysis[Analysis] --> report[Report]
 ```
 
 Use shared trial, episode, and action IDs when records are added. Keep evaluator
@@ -113,12 +115,7 @@ without races when tests run together. No game rules changed.
 
 ## Next implementation stages
 
-1. Define fixed scenarios and matched condition prompts.
-2. Design and implement the sandbox and audit.
-3. Build the custom agent loop, trial runner, and memory with scripted tests.
-4. Implement independent scenario verification.
-5. Join records, classify outcomes, and add analysis.
-
-These are future stages, not part of this restructure. See the
-[project guide](project-guide.md), the [project plan tracker](project-plan.md),
-and [known issues](validation.md).
+The [project plan tracker](project-plan.md#work-and-sequence) shows the work
+packages, their dependencies, and the proposed schedule. See the
+[project guide](project-guide.md) for the agreed plan and
+[known issues](validation.md) for game gaps.

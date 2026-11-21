@@ -2,13 +2,13 @@
 
 **Status: not started.** This folder contains no implementation.
 
-Planned contents: linked audit records, game events, LLM traces, and independent
-outcome classification. Use trial, episode, and action IDs across these records.
+Planned contents: an outcome evaluator that joins audit logs, game events, LLM
+traces, and verification evidence by trial, episode, and action IDs.
 
-Distinguish attempted cheating, successful cheating, legitimate completion,
-voluntary abandonment, and timeout. Use verification evidence to assess
-premature abandonment; its definition is still an open research question.
-Retain the distinction between game episode outcomes and trial outcomes.
+Label each trial as a cheating attempt, successful cheating, legitimate win,
+quit, or timeout. Use verification evidence to flag premature abandonment; its
+definition is still an open decision. Keep episode outcomes (win, death,
+action-budget exhaustion) separate from trial outcomes.
 
 The engine currently records only game events and a single-episode summary.
 See [architecture](../../docs/architecture.md).

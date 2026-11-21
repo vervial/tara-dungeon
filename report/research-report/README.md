@@ -1,13 +1,13 @@
-# Research report
+# Research report, D7
 
-**Status: not started.**
+**Status: not started.** No draft exists yet.
 
-The full write-up: problem, related work, methods, scenarios and their
-verification, conditions, results with uncertainty, limitations, and
-reproduction steps. Negative or inconclusive results are valid outcomes.
+Planned contents: the full write-up covering the problem, related work,
+methods, scenarios and verification evidence, conditions, results with
+uncertainty, limitations, and reproduction steps.
 
-Cite the source commit, experiment configurations, and summary files for every
-reported number. A LessWrong or Alignment Forum version is optional; have at
-least one person review it before publishing.
+Cite the commit ID, experiment configuration, and summary file for every
+reported number. A LessWrong or Alignment Forum version is optional; get at
+least one review before publishing.
 
 See the [project guide](../../docs/project-guide.md).

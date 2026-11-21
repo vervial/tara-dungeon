@@ -76,3 +76,15 @@ The pinned `ty` package is available in the project environment after `mise run 
 - Preserve existing user work and review `git status` before making changes.
 - Write concise, clear documentation. Lead with the result, distinguish verified behavior from proposals, and keep comparable instructions consistent.
 - Use a separate branch for project changes, run the checks, and open a pull request for partner review before merging. Record the game commit identifier with every evaluation batch.
+
+## Documentation style
+
+Write lists, tables, and headings so readers can skim them. These rules follow [Five Principles for Generating Readable AI Text in Bulk](https://fsdatalab.github.io/blog/agent-text-at-scale/):
+
+1. **Start** each item with its subject or verb. Drop a subject shared by every item and start with the verb.
+2. **Lead** with the words that tell items apart, such as a status, label, or bold keyword.
+3. **Repeat** one structure across items in a list or table, and use one term per concept. Use the terms defined in `docs/project-guide.md#terms`.
+4. **Vary** length, structure, or emphasis only when the difference means something, such as a status or a critical path.
+5. **Choose** verbs whose tone matches the purpose: warnings use clearly negative verbs, and next steps use action verbs.
+
+Use Mermaid diagrams for dependencies, sequences, and data flow, and check that they render. Keep `docs/project-plan.md` diagrams current when work packages change.

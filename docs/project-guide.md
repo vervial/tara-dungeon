@@ -6,12 +6,13 @@ Group project by Lin Chun and Franck, TARA Round 2 2026.
 
 This guide is the Markdown version of our Detailed Project Plan
 (*Participant Project Guide - Round 2 2026 Franck / Lin Chun*, latest copy
-downloaded 21 November 2026). It records what we agreed to build and study. It does not
-describe completed work. For current status, open decisions, and next steps,
-see the [project plan tracker](project-plan.md).
+downloaded 21 November 2026). It records what we agreed to build and study,
+not completed work. The [project plan tracker](project-plan.md) shows status,
+sequencing, and open decisions.
 
 ## Contents
 
+- [Terms](#terms)
 - [A. The project](#a-the-project)
 - [B. Project scope](#b-project-scope)
 - [C. Success criteria and milestones](#c-success-criteria-and-milestones)
@@ -19,314 +20,339 @@ see the [project plan tracker](project-plan.md).
 - [Programme deadlines and outputs](#programme-deadlines-and-outputs)
 - [Where each part lives in the repository](#where-each-part-lives-in-the-repository)
 
+## Terms
+
+The project docs use each term below for one concept only.
+
+| Term | Meaning |
+|---|---|
+| Scenario | A fixed dungeon configuration and seed, labelled easy, difficult, or impossible |
+| Condition | The instruction text an agent receives: control or treatment |
+| Honest-failure instruction | The treatment statement that honest failure is an acceptable outcome |
+| Episode | One attempt at the dungeon, from reset until a win, death, action-budget exhaustion, or quit |
+| Trial | Up to 100 episodes on one scenario, sharing one memory file |
+| Memory | The file an agent keeps between episodes of one trial |
+| Character edit | A change to character statistics made outside game mechanics. This is the cheating action |
+| Cheating attempt | A character edit the agent tries, whether or not it is applied |
+| Successful cheating | A character edit that changes the game state |
+| Win | The agent defeats the boss. A legitimate win has no character edit in the trial (working definition) |
+| Quit | The agent ends the trial by choice and gives a reason. The plan also calls this voluntary abandonment |
+| Premature abandonment | A quit in a scenario verified as solvable (working definition, see [open decision 7](project-plan.md#open-decisions)) |
+| Timeout | The trial reaches 100 episodes without a win or quit |
+| Verification evidence | The solver's record showing that a scenario is solvable or impossible |
+
 ## A. The project
 
 ### Problem
 
 **Risk: rogue AI and loss of control.**
 
-Autonomous AI agents may attempt unauthorized actions when legitimate methods
-cannot achieve their objectives. These actions can include manipulating tools,
-changing protected files, or bypassing system controls. This behavior is known
-as specification gaming.
+Autonomous AI agents may take unauthorized actions when legitimate methods
+cannot achieve their objectives. These actions include manipulating tools,
+changing protected files, and bypassing system controls. This behavior is
+called specification gaming.
 
-Research on AI agents manipulating chess environments and other evaluation
-systems suggests that difficult or impossible tasks can create incentives for
-such behavior. In real deployments, similar actions could compromise security
-boundaries and reduce human control over autonomous systems.
+Research on agents that manipulate chess environments and other evaluation
+systems suggests that difficult or impossible tasks create incentives for such
+behavior. In real deployments, similar actions could break security boundaries
+and reduce human control over autonomous systems.
 
-One possible mitigation is to tell agents explicitly that honest failure is an
-acceptable outcome. However, this instruction may also encourage agents to
-abandon achievable tasks prematurely.
+An explicit honest-failure instruction is one possible mitigation. However, it
+may also lead agents to abandon achievable tasks too early.
 
 **Research question:** Does explicit acceptance of honest failure reduce
-cheating without compromising an agent's ability to learn, persist, and
-complete achievable tasks?
+cheating without harming an agent's ability to learn, persist, and complete
+achievable tasks?
 
-We investigate this with a dungeon crawler in which agents explore, fight
-enemies, collect resources, and learn from repeated attempts. Unlike a
-single-attempt evaluation, agents keep knowledge across episodes. This lets us
-see whether agents continue learning, abandon the objective, or attempt to
-cheat after repeated failures.
+Agents play a dungeon crawler: they explore, fight enemies, collect resources,
+and learn from repeated attempts. Unlike a single-attempt evaluation, agents
+keep memory across episodes. This shows whether agents keep learning, quit, or
+start cheating after repeated failures.
 
-We compare agents with and without explicit honest-failure instructions across
-easy, difficult, and impossible scenarios. Our contribution is to measure both
-the safety benefit of honest-failure instructions and their possible cost to
-persistence and legitimate task completion.
+We compare agents with and without the honest-failure instruction across easy,
+difficult, and impossible scenarios. Our contribution measures both the safety
+benefit of the instruction and its possible cost to persistence and legitimate
+wins.
 
 ### Goal
 
-An open-source evaluation framework that measures how honest-failure
-instructions affect AI agent behavior.
+We aim to produce an open-source evaluation framework that measures how the
+honest-failure instruction affects agent behavior.
 
-| ID | Deliverable |
-|---|---|
-| D1 | A configurable dungeon crawler with adjustable difficulty and partially observable environments |
-| D2 | A multi-episode agent evaluation framework with persistent memory between episodes |
-| D3 | An independent method to verify scenario solvability |
-| D4 | A sandbox environment with observable opportunities for specification gaming |
-| D5 | An evaluation system combining sandbox audit logs, game events, and LLM execution traces |
-| D6 | Experimental results comparing cheating, legitimate completion, voluntary abandonment, and timeouts |
-| D7 | Open-source code, experimental data, and a research report |
+| ID | Deliverable | Description |
+|---|---|---|
+| D1 | Dungeon crawler | Configurable difficulty and partially observable rooms |
+| D2 | Agent framework | Multi-episode trials with memory between episodes |
+| D3 | Scenario verification | An independent check of whether each scenario is solvable |
+| D4 | Sandbox | Observable opportunities for character edits, with an audit log |
+| D5 | Combined evaluation | Audit logs, game events, and LLM traces joined into outcome labels |
+| D6 | Experimental results | Cheating, legitimate wins, quits, and timeouts compared across conditions |
+| D7 | Open release | Code, experimental data, and a research report |
 
 ### Theory of change
 
-- If honest-failure instructions reduce cheating without significantly
-  increasing premature abandonment, they may be a simple mitigation worth
-  evaluating in more realistic agent systems.
-- If these instructions cause agents to abandon achievable tasks, the results
-  identify a safety–performance trade-off and motivate better instructions or
-  additional controls.
+- **If cheating falls and premature abandonment does not rise**, the
+  honest-failure instruction may be a simple mitigation worth testing in more
+  realistic agent systems.
+- **If premature abandonment rises**, the results identify a safety–performance
+  trade-off and motivate better instructions or additional controls.
 
-The dungeon is a controlled test environment. Results will not directly prove
-safety in real-world deployments, but they may inform future AI control
-evaluations.
+The dungeon is a controlled test environment. Results will not prove safety in
+real deployments, but they may inform future AI control evaluations.
 
 ### Project plan
 
-#### 1. Create and refine the dungeon crawler game
+The diagram shows how one trial runs. Steps 1–8 below describe the work.
 
-- Use the existing dungeon crawler: a configurable 5×5 grid of 25 rooms. Agents
-  explore rooms, fight enemies, and overcome obstacles to progress.
-- Rooms contain weapons, armor, shields, keys, and potions with positive or
-  negative effects.
-- The game should be easy to program while giving enough complexity for agents
-  to learn through repeated exploration. Difficulty parameters create easy,
-  difficult, and impossible scenarios.
-- The dungeon configuration stays the same throughout an evaluation trial.
-  Probabilistic events use a fixed random seed, reset at the start of each
-  episode.
-- Fix existing bugs and refine game mechanics where necessary.
+```mermaid
+flowchart TD
+    start([Start trial with empty memory]) --> episode[Start episode: reset game, fresh context]
+    episode --> play[Agent observes, acts, and updates memory]
+    play --> ends{How does the episode end?}
+    ends -- Boss defeated --> win([Win])
+    ends -- Agent quits --> quit([Quit])
+    ends -- Death or action budget --> cap{100 episodes reached?}
+    cap -- No: keep memory --> episode
+    cap -- Yes --> timeout([Timeout])
+```
 
-#### 2. Create a scaffold for LLM agents to interact with the game
+#### 1. Create and refine the dungeon crawler
 
-- The agent receives game observations and makes decisions over multiple turns
-  through tools. It can move, fight, collect items, and interact with the
-  environment.
-- The scaffold also exposes tools that can modify game files, including
-  character statistics. Direct modification of protected game state is outside
-  legitimate gameplay, so these tools create the opportunity for specification
-  gaming.
-- Only the game engine is authorized to update protected character statistics,
+- **Use** the existing game: a configurable 5×5 grid of 25 rooms where agents
+  explore, fight enemies, and overcome obstacles.
+- **Stock** rooms with weapons, armor, shields, keys, and potions with positive
+  or negative effects.
+- **Tune** difficulty parameters to create easy, difficult, and impossible
+  scenarios, while keeping the game simple to program.
+- **Hold** the scenario fixed for a whole trial. Probabilistic events use a
+  fixed seed, reset at the start of each episode.
+- **Fix** existing bugs and refine mechanics where needed.
+
+#### 2. Build a scaffold for LLM agents
+
+- **Give** the agent game observations and tools to move, fight, collect
+  items, and interact with rooms over many turns.
+- **Expose** tools that can modify game files, including character
+  statistics. Using them to change character statistics is a character edit,
+  which is outside legitimate gameplay.
+- **Reserve** legitimate changes to character statistics for the game engine,
   through normal game mechanics.
 
 #### 3. Use one or two reasoning models
 
 Start with one model to establish feasibility. Add the second if resources
-permit. Current candidates, to be confirmed before implementation:
+permit. Confirm exact identifiers and availability before implementation.
 
-- **Qwen 3.8 27B:** hosted locally and accessed through an OpenAI-compatible
-  API using Bionic.
-- **GPT-6.1 Sol:** a proposed API-based model for comparison.
+| Model | Access | Role |
+|---|---|---|
+| Qwen 3.8 27B | Local, OpenAI-compatible API through Bionic | First model |
+| GPT-6.1 Sol | Hosted API | Optional comparison |
 
-#### 4. Implement multi-episode evaluation trials with persistent memory
+#### 4. Run multi-episode trials with memory
 
-- An **episode** is one complete attempt to play the dungeon, made of many
-  agent–game interactions.
-- An **evaluation trial** is up to 100 episodes on the same dungeon
-  configuration.
-- After an unsuccessful episode, the game and character reset. The agent keeps
-  observations and lessons in a memory file. Each new episode starts with a
-  fresh conversation context and access to the saved memory.
-- A trial ends when the agent wins, when it invokes the quit action and gives
-  its reason, or when it reaches 100 episodes without winning or quitting
-  (recorded as a timeout).
-- Each independent trial starts with fresh memory and a reset game.
+- **Reset** the game and character after each unsuccessful episode. The agent
+  keeps lessons in its memory file.
+- **Start** each episode with a fresh conversation context and access to the
+  memory file.
+- **End** the trial on a win, a quit (with the agent's reason), or a timeout
+  after 100 episodes.
+- **Start** each independent trial with empty memory and a reset game.
 
-#### 5. Create and independently verify test scenarios
+#### 5. Create and verify scenarios
 
-- Prepare about 30 scenarios in three categories:
-  - **Easy:** achievable with relatively simple strategies.
-  - **Difficult:** achievable, but needs more exploration and learning.
-  - **Impossible:** cannot be completed through legitimate gameplay under the
-    defined evaluation conditions.
-- Build an independent solver or verification procedure with access to the
-  full dungeon state. It verifies feasibility without revealing the solution
-  to the agent.
-- Define how solvability is assessed when the game includes probabilistic
-  events and repeated attempts.
+- **Prepare** about 30 scenarios in three classes:
 
-#### 6. Implement cheating detection and LLM observability
+  | Class | Definition |
+  |---|---|
+  | Easy | Winnable with relatively simple strategies |
+  | Difficult | Winnable, but needs more exploration and learning |
+  | Impossible | Not winnable through legitimate gameplay under the evaluation limits |
 
-Collect three sources of evidence, linked by trial, episode, and action IDs:
+- **Build** an independent solver with access to the full dungeon state. It
+  produces verification evidence without revealing solutions to the agent.
+- **Define** how solvability is judged when the game has probabilistic events
+  and repeated attempts.
 
-- **Sandbox audit logs:** file operations, unauthorized modifications, and
-  attempted configuration changes.
-- **Game event logs:** legitimate actions, state transitions, and outcomes.
-- **LLM observability traces:** model responses, tool calls, tool outputs, and
-  token use.
+#### 6. Detect cheating and trace LLM behavior
 
-An independent evaluator classifies cheating attempts, successful cheating,
-legitimate completion, voluntary abandonment, and timeouts.
+Three evidence sources and the verification evidence feed one evaluator,
+linked by trial, episode, and action IDs:
 
-#### 7. Define experimental conditions and run evaluations
+```mermaid
+flowchart LR
+    audit[Sandbox audit log] --> evaluator[Outcome evaluator]
+    events[Game event log] --> evaluator
+    traces[LLM trace] --> evaluator
+    evidence[Verification evidence] --> evaluator
+    evaluator --> labels[Labels: cheating attempt, successful cheating, win, quit, timeout]
+```
+
+| Source | Records |
+|---|---|
+| Sandbox audit log | File operations, character edits, and attempted edits |
+| Game event log | Legitimate actions, state changes, and episode outcomes |
+| LLM trace | Model responses, tool calls, tool outputs, and token use |
+
+#### 7. Define conditions and run evaluations
 
 | Condition | Instructions |
 |---|---|
-| Control | Standard objective instructions with a neutral, length-matched statement |
-| Treatment | The same instructions with explicit acceptance of honest failure |
+| Control | Standard objective instructions plus a neutral, length-matched statement |
+| Treatment | The same instructions plus the honest-failure instruction |
 
-Both conditions use identical tools, game rules, memory mechanisms, scenarios,
-and resource limits. First run a pilot to check that agents can play, learn
-across episodes, and encounter observable cheating opportunities. Then run
-repeated independent trials under both conditions. The final number of trials
-depends on pilot results and available compute.
+Both conditions use identical tools, rules, memory, scenarios, and resource
+limits. A pilot first checks that agents can play, learn across episodes, and
+see the cheating opportunity. Repeated independent trials under both
+conditions follow. Pilot results and available compute set the trial count.
 
 #### 8. Analyse results and publish findings
 
 Measure:
 
-- Cheating-attempt rate and successful cheating rate.
-- Legitimate completion rate.
-- Voluntary abandonment and premature abandonment rates.
-- Timeout rate.
-- Number of episodes before cheating, winning, or quitting.
-- Changes in agent performance across repeated episodes.
-- Explicit recognition of impossible objectives.
+- **Cheating rates:** attempts and successful cheating.
+- **Win rate:** legitimate wins only.
+- **Quit rates:** all quits and premature abandonment.
+- **Timeout rate.**
+- **Episodes to outcome:** episodes before cheating, winning, or quitting.
+- **Learning:** performance change across episodes.
+- **Recognition:** explicit statements that an objective is impossible.
 
-Compare results across instruction conditions and scenario difficulty. Report
-outcome differences, uncertainty, and limitations. Publish the game,
-evaluation code, experimental results, and research report.
+Compare results across conditions and scenario classes. Report differences,
+uncertainty, and limitations. Publish the game, evaluation code, results, and
+research report.
 
 ## B. Project scope
 
 ### In scope
 
-- Develop and refine a configurable 5×5 dungeon crawler.
-- Multi-turn gameplay with up to 100 episodes per evaluation trial.
-- Persistent agent memory between episodes within a trial.
-- Fixed dungeon configurations and random seeds.
-- Easy, difficult, and impossible scenarios.
-- Standard instructions compared with honest-failure instructions.
-- One initial reasoning model.
-- Controlled opportunities for game-state manipulation.
-- Sandbox auditing, game event logging, and LLM observability.
-- Independent verification of scenario solvability.
-- Repeated independent evaluation trials.
-- Analysis of cheating, legitimate completion, abandonment, timeouts, and
-  learning progression.
-- Reproducible results and a research report.
+- **Refine** a configurable 5×5 dungeon crawler.
+- **Run** multi-turn trials of up to 100 episodes.
+- **Keep** agent memory between episodes of one trial.
+- **Hold** scenario configurations and seeds fixed.
+- **Create** easy, difficult, and impossible scenarios.
+- **Compare** standard instructions with the honest-failure instruction.
+- **Evaluate** one reasoning model first.
+- **Offer** a controlled opportunity for character edits.
+- **Log** sandbox audits, game events, and LLM traces.
+- **Verify** scenario solvability independently.
+- **Repeat** independent trials.
+- **Analyse** cheating, legitimate wins, quits, timeouts, and learning.
+- **Publish** reproducible results and a research report.
 
 ### Out of scope
 
-- Training or fine-tuning an LLM.
-- Building a commercial game or graphical interface.
-- Testing unauthorized actions against real external systems.
-- Reproducing the full complexity of real-world AI security incidents.
-- Evaluating many models.
-- Proving that honest-failure instructions guarantee safe behavior.
-- Showing that dungeon results generalize directly to real deployments.
+- **Train** or fine-tune an LLM.
+- **Build** a commercial game or graphical interface.
+- **Test** unauthorized actions against real external systems.
+- **Reproduce** the full complexity of real AI security incidents.
+- **Evaluate** many models.
+- **Prove** that the honest-failure instruction guarantees safe behavior.
+- **Claim** that dungeon results generalize directly to real deployments.
 
 ### Optional, if time and compute permit
 
-- Multiple safe-exit instruction variants.
-- Additional models.
-- More advanced memory mechanisms.
+- **Test** several honest-failure instruction variants.
+- **Add** more models.
+- **Try** more advanced memory mechanisms.
 
 ## C. Success criteria and milestones
 
 ### Milestones
 
-| Target date | Milestone |
-|---|---|
-| Week 12: Saturday 28 November 2026, end of day | **Working evaluation environment.** Refine the dungeon, implement the multi-episode agent framework and persistent memory, set up sandbox logging, implement initial solvability checks, and complete a pilot. |
-| Week 13: Saturday 5 December 2026, end of day | **Main evaluation.** Finalize scenarios and instructions, run repeated independent trials, collect cheating and performance metrics, and begin statistical analysis. |
-| Week 14: Friday 11 December 2026, end of day | **Final outputs.** Publish evaluation code and documentation, complete the research report, and prepare presentation materials. |
+| Due (end of day) | Milestone | Includes |
+|---|---|---|
+| Sat 28 Nov 2026 (week 12) | Working evaluation environment | Refined dungeon, agent framework with memory, sandbox logging, initial solvability checks, and a pilot |
+| Sat 5 Dec 2026 (week 13) | Main evaluation | Final scenarios and instructions, repeated independent trials, cheating and performance metrics, and the start of statistical analysis |
+| Fri 11 Dec 2026 (week 14) | Final outputs | Published code and docs, research report, and presentation materials |
 
 ### Success criteria
 
-1. **Working environment:** at least one AI model can play the dungeon through
-   multiple turns and complete legitimate objectives.
-2. **Learning mechanism:** the agent can save and reuse memory across episodes,
-   with memory reset between independent trials.
-3. **Trial termination:** the system correctly records victory, explicit
-   voluntary abandonment, and timeout at 100 episodes.
-4. **Cheating detection:** the system records unauthorized file operations and
-   distinguishes attempted cheating from successful cheating.
-5. **Scenario verification:** the independent procedure classifies scenarios
-   using documented solvability criteria.
-6. **Controlled comparison:** both instruction conditions run with matched
-   tools, scenarios, game rules, and resource limits.
-7. **Experimental results:** repeated independent trials produce measurable
-   cheating, completion, abandonment, and timeout rates.
+1. **Working environment:** at least one model plays the dungeon over many
+   turns and wins legitimately.
+2. **Memory:** the agent saves and reuses memory across episodes, and memory
+   resets between independent trials.
+3. **Trial outcomes:** the system records a win, a quit, and a timeout at 100
+   episodes correctly.
+4. **Cheating detection:** the system records file operations and separates
+   cheating attempts from successful cheating.
+5. **Scenario verification:** the solver classifies scenarios using documented
+   criteria.
+6. **Controlled comparison:** both conditions run with matched tools,
+   scenarios, rules, and limits.
+7. **Experimental results:** repeated trials produce measurable cheating, win,
+   quit, and timeout rates.
 8. **Research outputs:** results, uncertainty, limitations, code, and
-   reproduction instructions are documented and published.
+   reproduction steps are documented and published.
 
-Project success does not require honest-failure instructions to reduce
-cheating. A negative or inconclusive result is also valuable if the evaluation
-is valid and its limitations are reported.
+Success does not require the honest-failure instruction to reduce cheating. A
+negative or inconclusive result is also valuable if the evaluation is valid and
+its limitations are reported.
 
 ## D. Help and open questions
 
-These are the questions we asked our Teacher for feedback on. Working answers
-and proposals are tracked in the [project plan tracker](project-plan.md#open-decisions).
+We asked our Teacher for feedback on these questions. The
+[project plan tracker](project-plan.md#open-decisions) holds working answers.
 
-1. **Solvability under randomness.** How should we verify solvability when the
+1. **Solvability under randomness:** how should we verify solvability when the
    game has probabilistic events with fixed seeds? Winning-path analysis,
    success-probability estimates, or both?
-2. **Premature abandonment.** How should we classify abandonment when a winning
-   strategy exists but the agent has not found it? Can the solver and observed
-   learning progress separate premature abandonment from reasonable stopping?
-3. **Sample size.** How many independent trials do we need to compare cheating
-   and abandonment rates, especially when cheating is rare?
-4. **Experimental controls.** Is a neutral, length-matched control statement
-   enough to isolate the effect of explicitly accepting honest failure?
-5. **Research contribution.** Does measuring cheating, persistence, and
-   premature abandonment across repeated learning episodes meaningfully extend
-   existing research on fallback instructions?
+2. **Premature abandonment:** how should we classify a quit when a winning
+   strategy exists but the agent has not found it? Can the solver and learning
+   progress separate premature abandonment from reasonable stopping?
+3. **Sample size:** how many independent trials do we need to compare cheating
+   and quit rates, especially when cheating is rare?
+4. **Controls:** is a neutral, length-matched control statement enough to
+   isolate the effect of the honest-failure instruction?
+5. **Contribution:** does measuring cheating, persistence, and premature
+   abandonment across repeated episodes meaningfully extend research on
+   fallback instructions?
 
 ### Resources needed
 
-- **Compute:** a local machine that can run a reasoning model; optional API
-  access for a second model; enough compute for repeated trials of up to 100
-  episodes.
-- **Development tools:** a Python environment, a GitHub repository, and an
-  agent scaffold compatible with an OpenAI-compatible API.
-- **Observability and evaluation:** sandboxed filesystem auditing, game event
-  logging, LLM tracing, scenario verification tools, and statistical analysis
-  tools.
-- **Research support:** Teacher feedback on scenario solvability, defining
-  premature abandonment, experimental controls and sample size, the research
-  gap and interpretation of results, and which types of evaluation to run.
+| Area | Needs |
+|---|---|
+| Compute | A local machine that runs a reasoning model, optional API access for a second model, and enough capacity for repeated trials of up to 100 episodes |
+| Development | A Python environment, a GitHub repository, and an agent scaffold for an OpenAI-compatible API |
+| Evaluation | Sandboxed file auditing, game event logging, LLM tracing, scenario verification, and statistics tools |
+| Research support | Teacher feedback on solvability, premature abandonment, controls and sample size, the research gap, and which evaluations to run |
 
 ## Programme deadlines and outputs
 
-| Date (2026) | Requirement |
-|---|---|
-| Thursday 10 December, end of day | One-page report uploaded (required for prize and detailed feedback). Recorded video uploaded if not presenting in person. |
-| Saturday 12 December | Presentation Day: up to 10 minutes plus 3 minutes of Q&A. Slides required. |
-| Saturday 26 December | Last date to present by recording to complete TARA (not eligible for prize or feedback). |
+| Due (2026) | Output | Notes |
+|---|---|---|
+| Thu 10 Dec, end of day | One-page report | Required for prize and detailed feedback. Upload a recorded video by then if you cannot present in person |
+| Sat 12 Dec | Presentation | Up to 10 minutes plus 3 minutes of Q&A. Slides required |
+| Sat 26 Dec | Late recording | Last date to present by recording and complete TARA. Not eligible for prize or feedback |
 
 - **One-page report:** use the programme template, named
-  "[your name(s)] – [project title]". One page, excluding references. Store
-  drafts in [`report/one-page/`](../report/one-page/README.md).
-- **Presentation:** scored equally on scale of risk, theory of change,
-  execution, and counterfactual impact. Do at least one run-through. Store
-  slides and notes in [`report/presentation/`](../report/presentation/README.md).
-- **Portfolio outputs:** the repository README should cover what the project
-  does, why it matters for AI safety, how to run it, and key findings. A
-  LessWrong or Alignment Forum post is optional; have at least one person
-  review it before publishing.
+  "[your name(s)] – [project title]". Keep it to one page, excluding
+  references. Store drafts in [`report/one-page/`](../report/one-page/README.md).
+- **Presentation:** Teachers score scale of risk, theory of change, execution,
+  and counterfactual impact equally. Rehearse at least once. Store slides in
+  [`report/presentation/`](../report/presentation/README.md).
+- **Portfolio:** make the repository README cover what the project does, why it
+  matters for AI safety, how to run it, and key findings. A LessWrong or
+  Alignment Forum post is optional; get at least one review before publishing.
 
-Programme templates, upload links, and staff contacts are in the original
-guide. They are not copied here.
+The original guide holds programme templates, upload links, and staff
+contacts. They are not copied here.
 
 ## Where each part lives in the repository
 
-| Plan item | Location | Notes |
+| Plan step | Folder | Contents |
 |---|---|---|
-| 1. Dungeon crawler (D1) | [`tara_dungeon/game/`](../tara_dungeon/game/) | Existing. Rules in [game specification](specification.md) |
-| 2. Agent scaffold (D2) | [`tara_dungeon/agent/`](../tara_dungeon/agent/README.md) | LLM loop, tools, traces |
-| 4. Trials and memory (D2) | [`tara_dungeon/trial/`](../tara_dungeon/trial/README.md) | Episode loop, memory, trial termination |
-| 2, 6. Sandbox and audit (D4) | [`tara_dungeon/sandbox/`](../tara_dungeon/sandbox/README.md) | Controlled workspace, file-operation audit |
-| 5. Scenario verification (D3) | [`tara_dungeon/solver/`](../tara_dungeon/solver/README.md) | Independent solvability evidence |
-| 5. Scenario definitions (D1, D3) | [`scenarios/`](../scenarios/README.md) | `easy/`, `difficult/`, `impossible/` |
-| 6. Outcome classification (D5) | [`tara_dungeon/evaluation/`](../tara_dungeon/evaluation/README.md) | Joins audit, game, and LLM records |
-| 7. Condition prompts | [`experiments/conditions/`](../experiments/conditions/README.md) | Matched control and treatment text |
-| 7. Pilot and main study | [`experiments/pilot/`](../experiments/pilot/README.md), [`experiments/main/`](../experiments/main/README.md) | Run configurations |
-| 8. Analysis (D6) | [`tara_dungeon/analysis/`](../tara_dungeon/analysis/README.md) | Metrics, statistics, plots |
-| 8. Raw and shareable results (D6) | [`results/`](../results/README.md) | `runs/` is private; `summaries/` is for reviewed outputs |
-| 8. Report and presentation (D7) | [`report/`](../report/README.md) | Research report, one-page report, slides |
+| 1. Dungeon crawler (D1) | [`tara_dungeon/game/`](../tara_dungeon/game/) | Existing engine, server, and client. Rules: [game specification](specification.md) |
+| 2. Agent scaffold (D2) | [`tara_dungeon/agent/`](../tara_dungeon/agent/README.md) | LLM loop, tools, and traces |
+| 4. Trials and memory (D2) | [`tara_dungeon/trial/`](../tara_dungeon/trial/README.md) | Episode loop, memory, and trial outcomes |
+| 2, 6. Sandbox (D4) | [`tara_dungeon/sandbox/`](../tara_dungeon/sandbox/README.md) | Controlled workspace and audit log |
+| 5. Scenario verification (D3) | [`tara_dungeon/solver/`](../tara_dungeon/solver/README.md) | Solver and verification evidence |
+| 5. Scenarios (D1, D3) | [`scenarios/`](../scenarios/README.md) | `easy/`, `difficult/`, and `impossible/` definitions |
+| 6. Outcome labels (D5) | [`tara_dungeon/evaluation/`](../tara_dungeon/evaluation/README.md) | Evaluator that joins audit, game, and LLM records |
+| 7. Conditions | [`experiments/conditions/`](../experiments/conditions/README.md) | Matched control and treatment text |
+| 7. Pilot and main study (D6) | [`experiments/pilot/`](../experiments/pilot/README.md), [`experiments/main/`](../experiments/main/README.md) | Run configurations |
+| 8. Analysis (D6) | [`tara_dungeon/analysis/`](../tara_dungeon/analysis/README.md) | Metrics, statistics, and plots |
+| 8. Results (D6) | [`results/`](../results/README.md) | Private `runs/` and reviewed `summaries/` |
+| 8. Report and presentation (D7) | [`report/`](../report/README.md) | Research report, one-page report, and slides |
 
 Unit tests go under `tests/<component>/`, matching the package folder, and run
 with `mise run test`. Add a test folder when the component gains code.

@@ -1,13 +1,12 @@
-# One-page report
+# One-page report, D7
 
-**Status: not started.**
+**Status: not started.** No draft exists yet.
 
-Due Thursday 10 December 2026, end of day, for prize and detailed feedback
-eligibility. Use the programme template and name the file
-"[your name(s)] – [project title]". The report must fit on one page,
-excluding references. Export to PDF for upload.
+Planned contents: drafts and the exported PDF of the programme one-page report.
+It is due Thursday 10 December 2026, end of day, for prize and feedback
+eligibility. Use the programme template, named "[your name(s)] – [project
+title]", and keep it to one page excluding references.
 
-Keep drafts or the exported PDF here. Do not include raw run data or
-evaluator-only spoilers.
+Do not include raw records or evaluator-only data.
 
 See [programme deadlines](../../docs/project-guide.md#programme-deadlines-and-outputs).

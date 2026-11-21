@@ -1,13 +1,12 @@
-# Result summaries
+# Result summaries, D6
 
-**Status: no summaries yet.**
+**Status: not started.** No summaries exist yet.
 
-Reviewed, shareable outputs go here: aggregate tables, figures, and per-trial
-outcome records with spoilers removed. Each summary should name the source
-commit, experiment configuration, model version, and the raw run IDs it came
-from.
+Planned contents: aggregate tables, figures, and per-trial outcome labels with
+evaluator-only data removed. Each summary names its commit ID, experiment
+configuration, model version, and source run IDs.
 
-Raw records stay in the Git-ignored `results/runs/`. Do not commit hidden world
+Keep raw records in the Git-ignored `results/runs/`. Do not commit hidden world
 data, potion effects, or full LLM traces without review.
 
 See the [results policy](../README.md).
