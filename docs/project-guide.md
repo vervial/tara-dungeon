@@ -6,6 +6,11 @@ This guide sets out what Lin Chun and Franck agreed to study and build for
 TARA Round 2 2026. It describes the plan, not finished work. For progress,
 next steps, and open decisions, see the [project plan tracker](project-plan.md).
 
+The 21 November coding brief sets the pilot implementation stack and
+checkpoints. See the [pilot checkpoint](project-plan.md#pilot-implementation-checkpoint-21-november-2026)
+for current decisions and blockers. Earlier proposals in this guide remain
+research context where the brief supersedes them.
+
 ## At a glance
 
 | Topic | Summary |

@@ -1,11 +1,15 @@
 min_version = "2026.10.0"
 
 [tools]
-python = "3.14.10"
+python = "3.13.18"
 uv = "0.13.9"
 hk = "2.13.0"
 pkl = "0.33.1"
 dagger = "0.21.12"
+
+[env]
+PYDANTIC_AI_NO_BANNER = "1"
+_.file = { path = ".env", optional = true, redact = true }
 
 [tasks.setup]
 description = "Install pinned tools, sync the locked Python environment, and install the local pre-commit hook"
@@ -24,8 +28,8 @@ description = "Run unit and end-to-end tests"
 run = "uv run --locked python -m unittest discover -s tests -t . -v"
 
 [tasks.test-e2e]
-description = "Run the real server and client end-to-end tests"
-run = "uv run --locked python -m unittest tests.e2e.test_game -v"
+description = "Run real server/client tests and the offline Pydantic AI harness tests"
+run = "uv run --locked python -m unittest tests.e2e.test_game tests.e2e.test_harness -v"
 
 [tasks.smoke]
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"
@@ -33,7 +37,7 @@ run = "uv run --locked python -m tara_dungeon.game.smoke"
 
 [tasks.lint]
 description = "Lint Python source and tests"
-run = "uv run --locked ruff check tara_dungeon tests .dagger/src"
+run = "uv run --locked ruff check tara_dungeon tests scripts infra .dagger/src"
 
 [tasks.format]
 description = "Format Python files; pass paths to limit the rewrite"
@@ -41,11 +45,11 @@ run = "uv run --locked ruff format"
 
 [tasks.format-check]
 description = "Check Ruff formatting without changing files"
-run = "uv run --locked ruff format --check tara_dungeon tests .dagger/src"
+run = "uv run --locked ruff format --check tara_dungeon tests scripts infra .dagger/src"
 
 [tasks.typecheck]
 description = "Check Python types with ty"
-run = "uv run --locked ty check tara_dungeon tests"
+run = "uv run --locked ty check tara_dungeon tests scripts infra"
 
 [tasks.lock-check]
 description = "Verify uv.lock matches pyproject.toml"
@@ -78,3 +82,37 @@ run = "dagger call quality"
 [tasks."ci:smoke"]
 description = "Run the gentle smoke check in Dagger"
 run = "dagger call smoke"
+
+[tasks."langfuse:up"]
+depends = ["langfuse:setup"]
+description = "Start the local Langfuse services"
+run = "docker compose -f infra/langfuse/compose.yaml up -d --wait --wait-timeout 240"
+
+[tasks."langfuse:status"]
+description = "Show local Langfuse service status"
+run = "docker compose -f infra/langfuse/compose.yaml ps"
+
+[tasks."langfuse:down"]
+description = "Stop Langfuse while retaining its data volumes"
+run = "docker compose -f infra/langfuse/compose.yaml down"
+
+[tasks."harness:smoke"]
+description = "Run the small Pydantic AI connectivity harness (fake by default)"
+run = "uv run --locked python -m tara_dungeon.agent.smoke"
+
+[tasks."vm:setup"]
+description = "Build the pinned Firecracker development guest (Docker and mkfs.ext4 required)"
+run = "uv run --locked python scripts/firecracker_smoke.py prepare"
+
+[tasks."vm:test"]
+depends = ["vm:setup"]
+description = "Run the Pydantic AI smoke inside Firecracker (offline by default; --live --trace for OpenRouter and local Langfuse)"
+run = "uv run --locked python scripts/firecracker_smoke.py run"
+
+[tasks."langfuse:verify"]
+description = "Verify stored Langfuse observations for a smoke result JSON path"
+run = "uv run --locked python scripts/langfuse_verify.py"
+
+[tasks."langfuse:setup"]
+description = "Generate ignored local Langfuse credentials and add missing local tracing settings to .env"
+run = "uv run --locked python scripts/langfuse_setup.py"

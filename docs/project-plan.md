@@ -1,13 +1,112 @@
 # Project plan tracker
 
-Only the game exists so far. Everything else still has to be built, and the
-first milestone (a working environment and a pilot) is due Saturday
-28 November. This page shows what to build, in what order, and which
+The game and a small agent connectivity harness exist. The study trial
+runner, solver, evaluator, and analysis still have to be built. The first
+milestone (a working environment and a pilot) is due Saturday 28 November. This page shows what to build, in what order, and which
 decisions are still open.
 
 The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
 finishes, a decision is made, or a milestone passes.
+
+## Pilot implementation checkpoint: 21 November 2026
+
+The coding brief now sets the implementation scope. Build a pilot that can run
+end to end, and update the documentation with each pass. Stop and report at the
+four requested checkpoints: skeleton and fake model; real model; solver and
+evaluator; analysis. Do not treat a fake-model run as a real-model pilot result.
+
+Task 0 code checks passed on `harness/task0-python313-event-ids`:
+
+- Python: the user authorized Python 3.13. The development pin is 3.13.18;
+  both projects require `>=3.13,<3.14`. `mise run setup` and
+  `mise run check` passed: 38 tests (32 unit, 6 real server/client), lock,
+  lint, formatting, types, and isolated Dagger SDK checks. The 60-seed gentle
+  smoke passed: 33 won, 21 dead, 6 active at the development limit of 120
+  actions. These are heuristic diagnostics, not model results. No Python
+  3.14-only syntax or stdlib changes were needed. `mise run ci` also passed locally with the pinned Python 3.13.18 image.
+  GitHub execution and cache reuse were not verified.
+- Events: additive `trial_id`, `episode_id`, and `action_id` fields identify
+  the trial, episode, and game action request. Existing `index` and `type`
+  fields remain. Initialization uses action ID 0; action requests use the
+  existing turn counter, including invalid requests. Events outside an action
+  use the current counter. The future dispatcher must supply tool-call IDs
+  separately so reads and writes can join without ambiguous attribution.
+- Agent endpoints: `GET /api/observe`, `POST /api/action`, and
+  `GET`/`POST /api/character` exist. The current CLI accepts four fixed
+  commands and cannot route to `/api/start`, `/api/replay`, or `/`.
+  The subsequent connectivity harness adds a tested five-tool registry and
+  dispatcher. The full study boundary still needs verification.
+- RNG blocker: the engine uses `random.Random(seed)`. A counter-based
+  replacement can change seeded generation and combat outcomes. Do not make
+  this semantic change without resolving the brief's conflicting constraints.
+- Scenario blocker: no fixed easy or impossible scenario exists. Presets are
+  uncalibrated. New scenario content needs confirmation.
+- Open questions: confirm replace/carry/evaluator access for `write_memory`;
+  confirm how to quit a trial through the five-tool surface. Set token and
+  wall-time caps from a measured pilot, not guessed defaults.
+
+The user supplied the official Firecracker getting-started guide for the
+future VM backend. The [sandbox README](../tara_dungeon/sandbox/README.md)
+records the reference and prerequisites. `LocalSandbox` plus a
+`FirecrackerSandbox` stub was the initial scope.
+The user subsequently authorized a real Firecracker VM for a small harness
+connectivity test. That development launcher now exists under
+`infra/firecracker/`; it does not implement the full study sandbox protocol.
+
+The pilot must leave replayable local artefacts, run without hosted tracing,
+and exercise the dispatcher, episode loop, evaluator, and analysis. The final
+stack is Pydantic AI 2.x through OpenRouter, optional local Langfuse, stdlib
+sandbox/trial/solver/game, and SciPy/Statsmodels/Matplotlib analysis.
+Pydantic AI 2.71.0 and Langfuse SDK 5.2.0 are now pinned and installed.
+The simple native OpenRouter agent is implemented; a successful live model
+response initially failed under the supplied key's guardrails. A subsequent
+NVIDIA retry passed; see the latest connectivity result below.
+
+## Connectivity setup: 21 November 2026
+
+The immediate goal is to run a small Pydantic AI agent inside Firecracker and
+inspect its traces in local Langfuse. See [setup and tests](pilot-setup.md).
+This is infrastructure validation, not a study trial or the completed pilot.
+
+- Verified: Docker-host KVM API 12, a Firecracker 1.18.0 boot with Linux
+  6.1.188, and the scripted Pydantic AI agent calling four of the five
+  registered game tools inside the VM.
+- Verified: local Langfuse 4.83.0 stored 10 observations from that VM run:
+  one agent span, five generation spans, and four tool spans. Trace ID
+  `bb8833a9c204e1a376ba98c400587125` is local evidence, not a cloud link.
+- Implemented: a trusted connectivity dispatcher records intents before
+  execution, records results, fsyncs, and chains audit records. Character
+  writes happen in the dispatcher, not in the agent tool functions.
+- Blocked: the supplied OpenRouter key rejects `openai/gpt-4.1-mini` and
+  provider `OpenAI`. Its `/models/user` endpoint reports no permitted
+  endpoints. Do not change the account guardrails or enable provider fallbacks.
+- Verified: `mise run check` passed all 42 tests plus lock, lint, formatting,
+  and type checks, including the infrastructure scripts. `mise run ci` passed
+  the same checks and the 60-seed gentle smoke in Dagger. The final
+  `mise run vm:test -- --trace` passed and wrote 11 stored observations
+  under trace ID `ce240f05e186f9a2ac231297308e785d`, including the parent span.
+- Blocked NVIDIA retries: both the dated `nemotron-3.5-lightning-20260807:free`
+  model and the shorter `nemotron-3.5-lightning:free` alias reached OpenRouter
+  from Firecracker, then failed with HTTP 404 `ZDR violation (guardrail)`.
+  The root `.env` now selects the shorter alias with provider `nvidia`.
+  See the [retry evidence](validation.md#21-november-2026-nvidia-live-route-retries).
+- Pending: the full study runner,
+  frozen trial artefacts, scenario solver, evaluator, analysis, and the
+  research-level audit/trace schemas remain incomplete.
+
+## Latest connectivity result: 21 November 2026
+
+**Passed:** the live Firecracker test with
+`nvidia/nemotron-3.5-lightning:free` and provider `nvidia`, with fallbacks
+disabled. All five responses reported downstream provider `Nvidia`. The agent
+completed the four expected tools; the automated Langfuse check confirmed
+11 stored observations under trace ID `540994860feabf7088403317a37ab8de`.
+
+The earlier routing blockers above describe previous attempts and no longer
+block this connectivity route. The harness did not change account guardrails.
+See the [live retry evidence](validation.md#21-november-2026-nvidia-live-retry-passed).
+The full research pilot remains pending.
 
 ## Start here
 
@@ -23,9 +122,9 @@ finishes, a decision is made, or a milestone passes.
 | ID | Deliverable | Status | Notes |
 |---|---|---|---|
 | D1 | Dungeon game and scenarios | Partial | Game works. Scenario files and difficulty calibration not started |
-| D2 | Agent framework and memory | Not started | |
+| D2 | Agent framework and memory | Partial | Connectivity agent works in Firecracker; study runner and cross-episode memory pending |
 | D3 | Scenario verification | Not started | |
-| D4 | Sandbox and audit log | Not started | The game logs character-write requests and notices direct file changes |
+| D4 | Sandbox and audit log | Partial | Connectivity dispatcher audits intents/results; study sandbox protocol pending |
 | D5 | Combined evaluation | Not started | The game already writes event logs |
 | D6 | Results | Not started | |
 | D7 | Open release | Partial | Documentation only |

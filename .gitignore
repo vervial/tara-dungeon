@@ -10,3 +10,5 @@ dungeon_crawler/runs/
 results/runs/
 .dagger/sdk/
 artifacts/
+
+infra/firecracker/.cache/

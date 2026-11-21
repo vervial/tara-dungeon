@@ -8,7 +8,7 @@
 - The agreed research plan is `docs/project-guide.md`. Track status, open decisions, and next steps in `docs/project-plan.md`.
 - Server records go to `results/runs/`. They contain evaluator-only information and are ignored by Git.
 - The game runtime uses only the Python standard library. Ruff and ty are development tools declared in the `dev` dependency group and locked in `uv.lock`.
-- `requires-python` records the supported minimum (Python 3.14); mise pins the maintained Python 3.14 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
+- `requires-python` records the supported minimum (Python 3.13); mise pins the maintained Python 3.13 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
 
 ## Setup and tasks
 

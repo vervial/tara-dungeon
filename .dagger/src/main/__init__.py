@@ -20,6 +20,10 @@ Source = Annotated[
             ".ruff_cache",
             ".env",
             ".env.*",
+            "**/.env",
+            "**/.env.*",
+            "infra/firecracker/.cache",
+            "mutants",
             "results/runs",
             "dungeon_crawler/runs",
             ".dagger/.venv",
@@ -30,7 +34,7 @@ Source = Annotated[
 
 # Debian/glibc supports the Python builds installed by mise. The mise image is Alpine.
 PYTHON_IMAGE = (
-    "python:3.14.10-slim@sha256:ac25e5afbfdb4a94ff99cc24b0345719210133144481480bcba6085efa36a341"
+    "python:3.13.18-slim@sha256:48d884813cf44e927cf64c5529dd630dd3b18338c6dc727991eef9b71e934a20"
 )
 MISE_URL = "https://github.com/jdx/mise/releases/download/v2026.11.8/mise-v2026.11.8-linux-x64"
 MISE_SHA256 = "32b6abe844efa43d37d7ac4ed21d2ec41e9479d66feb19b0db8d2c548cd6e36d"
@@ -59,6 +63,8 @@ class TaraCi:
             container.with_exec(["mise", "run", "ci:setup"])
             .with_directory("/src/tara_dungeon", source.directory("tara_dungeon"))
             .with_directory("/src/tests", source.directory("tests"))
+            .with_directory("/src/scripts", source.directory("scripts"))
+            .with_directory("/src/infra", source.directory("infra"))
             .with_directory("/src/.dagger", source.directory(".dagger"))
         )
 

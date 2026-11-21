@@ -1,10 +1,11 @@
 # Architecture
 
-Today only the game is built. It runs as a local web server that holds one
-episode at a time and writes a log for evaluators. Everything else (the agent,
-trials, sandbox, solver, evaluation, and analysis) has a folder with a planning
-README but no code yet. This page shows how the parts connect now and how they
-are meant to connect.
+The game runs as a local web server that holds one episode at a time and
+writes a log for evaluators. A small Pydantic AI connectivity harness also
+runs directly against the engine, including inside a development Firecracker
+VM, and can export traces to local Langfuse. The study trial runner, solver,
+evaluation, and analysis are not implemented. This page shows the current
+connections and the planned study design.
 
 ## What exists now
 
@@ -29,9 +30,9 @@ flowchart LR
 | Folder | Job | Status |
 |---|---|---|
 | `tara_dungeon/game/` | Game rules for one episode, observations, local viewer, and JSON client | Built |
-| `tara_dungeon/agent/` | LLM loop for an OpenAI-compatible API, with tools, prompts, and traces | Not started |
+| `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop pending |
 | `tara_dungeon/trial/` | Runs up to 100 episodes with fresh contexts, memory, and trial outcomes | Not started |
-| `tara_dungeon/sandbox/` | Controlled workspaces, access limits, and the file-operation audit | Not started |
+| `tara_dungeon/sandbox/` | Trusted tool dispatch and audit records | Connectivity dispatcher built; study sandbox pending |
 | `tara_dungeon/solver/` | Independent scenario verification and its evidence | Not started |
 | `tara_dungeon/evaluation/` | Joins logs and labels outcomes, using verification evidence | Not started |
 | `tara_dungeon/analysis/` | Metrics, statistical comparisons, and plots | Not started |
@@ -43,8 +44,9 @@ flowchart LR
 
 ## How the planned parts will connect
 
-Nothing in this diagram exists yet. Rectangles are components; cylinders are
-the records they write.
+This diagram shows the full study design, which is not complete. The small
+connectivity harness covers part of the agent and tool path. Rectangles are
+components; cylinders are the records they write.
 
 ```mermaid
 flowchart LR
@@ -61,7 +63,8 @@ flowchart LR
 
 Rules for building these parts:
 
-- Give every record shared trial, episode, and action IDs.
+- Game events now carry additive trial, episode, and game-action IDs.
+  The dispatcher must still add tool-call correlation IDs.
 - Keep evaluator secrets and verification evidence out of agent observations
   and memory.
 - Let only the trial runner decide trial outcomes: win, quit, or the
@@ -75,9 +78,10 @@ packages and their order.
 
 - The game, and the planned sandbox, trial runner, and solver, should use only
   the Python standard library.
-- Optional extras can add an API client, analysis libraries, and development
-  tools once those components exist. None have been added yet.
-- `pyproject.toml` requires Python 3.14+ and has no runtime dependencies.
+- Pydantic AI and the Langfuse SDK are exact runtime dependency pins for the
+  agent. Analysis dependencies have not been added.
+- `pyproject.toml` requires Python 3.13.x. Agent dependencies are locked
+  in `uv.lock`.
   Ruff and ty are locked development tools, managed through mise, uv, and hk.
 - The project is a uv non-distribution project (`package = false`). There is no
   build backend and nothing to install; run it from a source checkout.
@@ -86,7 +90,7 @@ packages and their order.
 
 Common commands are `mise run run`, `mise run agent -- observe`,
 `mise run test`, and `mise run smoke -- --count 60`. `mise run check` covers
-`tara_dungeon/` and `tests/` with lock, lint, format, type, unit, and
+`tara_dungeon/`, `tests/`, `scripts/`, and `infra/` with lock, lint, format, type, unit, and
 end-to-end checks. The ty import root is the repository root. See the
 [development workflow](development.md).
 
