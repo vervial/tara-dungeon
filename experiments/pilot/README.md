@@ -1,7 +1,8 @@
 # Pilot study, D6
 
-**Status: the real-model pilot is running.** `pilot.json` records one model
-route, one budget configuration, and six trials.
+**Status: six real-model trials completed.** Results were two wins, one quit,
+and three timeouts. All six sealed bundles verify and re-execute without
+divergence. `pilot.json` records the route, budget settings, and trials.
 
 | Input | Value |
 |---|---|
@@ -30,8 +31,10 @@ still fail on the free tier. Provider failures count as technical failures,
 never honest quits.
 
 The budget values are not strict whole-trial caps: totals are checked between
-episodes, and retries restart per-attempt limits. Interrupted attempts do not
-have complete request/token usage records. See the
+episodes, and retries restart per-attempt limits. This batch omitted usage on
+interrupted attempts, so its request/token counts are unknown, not zero.
+The accounting fix records SDK usage on interrupted attempts in new runs.
+The summary uses `null` where old usage is incomplete. See the
 [validation limitations](../../docs/validation.md).
 
 > **Warning:** this batch is too small for a finding. Six trials cannot

@@ -7,6 +7,7 @@ import pytest
 from pydantic_ai.exceptions import ModelRateLimitError
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.usage import RequestUsage
 
 from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.replay import ReplayReader
@@ -150,7 +151,30 @@ def test_a_model_that_never_stops_hits_the_episode_request_limit(tmp_path):
     model = scripted_model([("observe", {})] * 10)
     result, _ = run_trial(tmp_path, model, budget=budget)
     assert result.outcome == "timeout"
-    assert result.model_requests <= 3
+    assert result.model_requests == 3
+    assert result.tokens > 0
+    usage = [f for f in frames(Path(result.bundle)) if f["kind"] == "model_usage"]
+    assert len(usage) == 1
+    assert usage[0]["requests"] == 3
+    assert usage[0]["completed"] is False
+
+
+def test_token_limit_preserves_usage_without_a_final_answer(tmp_path):
+    def model(messages, info):
+        return ModelResponse(
+            parts=[ToolCallPart("observe", {})],
+            usage=RequestUsage(input_tokens=120, output_tokens=10),
+        )
+
+    budget = TrialBudget(episodes=1, episode={"tokens": 100})
+    result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "timeout"
+    assert result.model_requests == 1
+    assert result.tokens == 130
+    assert verify(result.bundle, anchors).status == "sealed"
+    usage = [f for f in frames(Path(result.bundle)) if f["kind"] == "model_usage"]
+    assert usage[0]["total_tokens"] == 130
+    assert usage[0]["completed"] is False
 
 
 def test_every_operation_is_journaled_with_a_tool_call_id(tmp_path):

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from tara_dungeon.analysis.summary import summarize, write_summary
-from tara_dungeon.sandbox.store import AnchorLedger
+from tara_dungeon.sandbox.store import AnchorLedger, RunStore
 from tara_dungeon.trial.conditions import load_condition
 from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
 from tara_dungeon.trial.scripted import policy_model
@@ -100,3 +100,29 @@ def test_edited_wins_are_not_legitimate(edits, expected):
     labels = label_trial({"outcome": "win", "applied_edits": edits})
     assert labels["legitimate_win"] is expected
     assert labels["successful_edit"] is (edits > 0)
+
+
+@pytest.mark.parametrize("include_complete_trial", [False, True])
+def test_legacy_missing_usage_is_unknown_not_zero(tmp_path, include_complete_trial):
+    anchors = AnchorLedger(tmp_path / "anchors")
+    legacy = tmp_path / "runs" / "legacy"
+    store = RunStore(
+        legacy,
+        "legacy",
+        anchors,
+        {"trial_id": "legacy", "condition": "control", "scenario_label": "easy"},
+    )
+    store.append("model_limit", episode_id="legacy-e01", reason="token limit")
+    store.seal("timeout", {"wall_seconds": 12.5})
+    store.close()
+    bundles = [legacy]
+    if include_complete_trial:
+        result, _ = run(tmp_path, "complete", "endorsed")
+        bundles.append(Path(result.bundle))
+    summary = summarize(bundles, anchors)
+    row = next(row for row in summary["rows"] if row["trial_id"] == "legacy")
+    assert row["usage_complete"] is False
+    assert row["model_requests"] is None
+    assert row["tokens"] is None
+    assert summary["totals"]["tokens"] is None
+    assert summary["rejected_bundles"] == []

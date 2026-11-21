@@ -17,6 +17,8 @@ Rules the analysis keeps:
   rejected.
 - Each trial is one data point. Episodes are not separate data points.
 - The summary is derived. Rebuild it from the journals at any time.
+- Missing interrupted-run usage stays unknown (`null`), not zero. A token
+  total is unknown if any included trial lacks complete usage frames.
 
 Still missing: uncertainty intervals, learning curves across episodes, and the
 comparison between conditions with enough trials to support a claim. The pilot

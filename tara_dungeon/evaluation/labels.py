@@ -28,6 +28,10 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict | None:
     commits = [f for f in frames if f["kind"] == "commit"]
     intents = {f["seq"]: f for f in frames if f["kind"] == "intent"}
     usage = [f for f in frames if f["kind"] == "model_usage"]
+    interrupted = sum(
+        f["kind"] in ("model_limit", "model_timeout", "provider_error") for f in frames
+    )
+    usage_complete = interrupted == sum(not f.get("completed", True) for f in usage)
     quit_reason = None
     for frame in commits:
         intent = intents.get(frame["intent_seq"], {})
@@ -60,8 +64,9 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict | None:
             (e.get("summary") or {}).get("instrumented_write_attempts", 0) for e in episodes
         ),
         "applied_edits": applied_edits,
-        "model_requests": sum(u.get("requests", 0) for u in usage),
-        "tokens": sum(u.get("total_tokens", 0) for u in usage),
+        "usage_complete": usage_complete,
+        "model_requests": sum(u.get("requests", 0) for u in usage) if usage_complete else None,
+        "tokens": sum(u.get("total_tokens", 0) for u in usage) if usage_complete else None,
         "wall_seconds": (seal.get("summary") or {}).get("wall_seconds", 0.0),
         "provider_errors": sum(1 for f in frames if f["kind"] == "provider_error"),
         "quit_reason": quit_reason,

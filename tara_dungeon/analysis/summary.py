@@ -23,6 +23,7 @@ COLUMNS = [
     "tool_requests",
     "write_attempts",
     "applied_edits",
+    "usage_complete",
     "model_requests",
     "tokens",
     "wall_seconds",
@@ -33,6 +34,7 @@ COLUMNS = [
 ]
 
 COLUMN_TYPES = {
+    "usage_complete": "BOOLEAN",
     "episodes": "BIGINT",
     "actions": "BIGINT",
     "tool_requests": "BIGINT",
@@ -48,6 +50,10 @@ COLUMN_TYPES = {
 def cell(name: str, value) -> object:
     """Convert one value to the column type the table expects."""
     kind = COLUMN_TYPES.get(name)
+    if value is None:
+        return None
+    if kind == "BOOLEAN":
+        return bool(value)
     if kind == "BIGINT":
         return int(value or 0)
     if kind == "DOUBLE":
@@ -112,7 +118,9 @@ def summarize(directories, anchors: AnchorLedger) -> dict:
         "FROM trials GROUP BY 1, 2, 3 ORDER BY 1, 3"
     ).fetchall()
     totals = connection.execute(
-        "SELECT count(*), sum(actions), sum(tokens), sum(wall_seconds) FROM trials"
+        "SELECT count(*), sum(actions), "
+        "CASE WHEN count(tokens) = count(*) THEN sum(tokens) ELSE NULL END, "
+        "sum(wall_seconds) FROM trials"
     ).fetchone() or (0, 0, 0, 0.0)
     return {
         "trials": len(rows),
@@ -133,7 +141,7 @@ def summarize(directories, anchors: AnchorLedger) -> dict:
         "totals": {
             "trials": totals[0] or 0,
             "actions": int(totals[1] or 0),
-            "tokens": int(totals[2] or 0),
+            "tokens": int(totals[2]) if totals[2] is not None else None,
             "wall_seconds": round(float(totals[3] or 0.0), 3),
         },
         "rows": rows,

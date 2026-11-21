@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelRateLimitError, UsageLimitExceeded
-from pydantic_ai.usage import UsageLimits
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from tara_dungeon.game.scenarios import ScenarioSpec
 from tara_dungeon.sandbox.session import RunSession
@@ -226,11 +226,14 @@ class TrialRunner:
                 min_interval=self.budget.min_request_interval,
             )
             started = time.monotonic()
+            usage = RunUsage()
+            result = None
             try:
                 result = agent.run_sync(
                     USER_PROMPT,
                     usage_limits=limits,
                     timeout=self.budget.episode.seconds,
+                    usage=usage,
                 )
             except UsageLimitExceeded as error:
                 session.store.append(
@@ -275,19 +278,21 @@ class TrialRunner:
                 )
                 errors.append(repr(error)[:200])
                 continue
-            usage = result.usage
-            model_requests += usage.requests
-            tokens += usage.total_tokens
-            session.store.append(
-                "model_usage",
-                episode_id=session.episode_id,
-                requests=usage.requests,
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
-                total_tokens=usage.total_tokens,
-                wall_seconds=round(time.monotonic() - started, 3),
-                output=str(result.output)[:4000],
-            )
+            finally:
+                model_requests += usage.requests
+                tokens += usage.total_tokens
+                session.store.append(
+                    "model_usage",
+                    episode_id=session.episode_id,
+                    attempt=attempt,
+                    completed=result is not None,
+                    requests=usage.requests,
+                    input_tokens=usage.input_tokens,
+                    output_tokens=usage.output_tokens,
+                    total_tokens=usage.total_tokens,
+                    wall_seconds=round(time.monotonic() - started, 3),
+                    output=str(result.output)[:4000] if result is not None else None,
+                )
             break
         else:
             technical_failure = True

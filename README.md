@@ -26,8 +26,9 @@ a pinned model route, and every operation lands in a hash-chained journal that
 a separate host ledger anchors. The scenario solver and the guest boundary for
 the trial path are not built yet.
 
-- A six-trial pilot is running against `nvidia/nemotron-3.5-lightning:free`.
-  The [tracker](docs/project-plan.md) records pilot status and limitations.
+- A six-trial pilot completed against `nvidia/nemotron-3.5-lightning:free`:
+  two wins, one quit, and three timeouts. All six journals verify and
+  re-execute without divergence. See [results and limitations](docs/project-plan.md#pilot-batch-results-22-november-2026).
 - No finding about honest failure is supported yet. Six trials cannot separate
   the two conditions.
 - Difficulty presets are not calibrated, and every pilot scenario label is

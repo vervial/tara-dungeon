@@ -21,7 +21,7 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
 
 ## Current state
 
-- `mise run check` passed 200 tests on Python 3.13.18, plus lock freshness,
+- `mise run check` passed 207 tests on Python 3.13.18, plus lock freshness,
   lint, formatting, types, and isolated Dagger SDK checks (22 November).
   Coverage includes the in-memory engine, trusted journal, checked replay,
   trial pipeline, legacy HTTP, and connectivity paths.
@@ -61,6 +61,9 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
 
 `mise run check` passed: 200 tests in 42.94 seconds. Lock freshness, Ruff
 lint and formatting, ty, and the isolated Dagger SDK checks also passed.
+After the reporting and interrupted-usage fixes, the final check passed
+207 tests in 42.63 seconds, with the same lock, lint, formatting, and type
+checks passing.
 The fake-model tests exercise wins, reasoned quits, deaths, memory carry and
 reset, character edit/revert attempts, provider errors, rate-limit retry, and
 hash-for-hash bundle re-execution. These are not real-model pilot results.
@@ -68,17 +71,30 @@ hash-for-hash bundle re-execution. These are not real-model pilot results.
 All four Mermaid diagrams in `docs/architecture.md` and
 `docs/project-plan.md` rendered with Mermaid CLI 11.17.1.
 
-The real-model pilot is running on the configured free NVIDIA route. The
+The real-model pilot completed on the configured free NVIDIA route. The
 initial unpaced attempt produced one win and five provider failures due to
 the free-tier request limit. The rerun adds best-effort tool pacing and
-rate-limit retries. Final counts and bundle verification remain pending.
+rate-limit retries. The rerun completed with two wins, one quit, three
+timeouts, no provider errors, and no character-write attempts. All six sealed
+journals verified and re-executed without divergence: 20 episodes and 190
+mutating operations. The total sealed trial wall time was 786.580 seconds.
+
+All 20 episodes hit their 200,000-token allowance before a normal model
+return. The previous exception path omitted usage frames, recording zero
+requests and tokens even though model calls occurred. The original bundles
+remain unchanged. The summary now marks those metrics unknown (`null`), and
+the runner records SDK usage on interrupted attempts in new runs. Regression
+tests cover request and token exhaustion, plus mixed complete/incomplete
+summary inputs.
 
 Budget limitations: total trial limits are checked between episodes.
 Provider retries start a fresh per-attempt request and time allowance.
-Usage frames record completed model runs only, so interrupted attempts can
-underreport requests and tokens. Do not use these counters as hard resource
-caps or complete provider billing records. The summary uses sealed trial wall
-time, including failures and retry waits.
+Usage is SDK-reported, not a complete provider billing record. The older
+pilot bundles have incomplete usage evidence as described above. Do not use
+these counters as hard resource caps. The summary uses sealed trial wall
+time, including failures and retry waits. All six manifests report a dirty
+worktree; commit identifiers and per-trial counts are in the
+[tracker](project-plan.md#pilot-batch-results-22-november-2026).
 
 Scenario labels remain unverified. The solver is on hold pending the user's
 research. The full trial path has not been tested inside Firecracker.
