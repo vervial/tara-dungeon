@@ -40,7 +40,9 @@ The server accepts arguments after `--`, including `--port`. The agent task acce
 
 Use mise for tool installation and project commands. Invoke uv through `mise exec -- uv ...` for dependency changes; do not use pip. When upgrading dependencies, verify current releases, retain exact development dependency pins, regenerate `uv.lock`, and run `mise run setup` and `mise run check`. Keep tool pins in `mise.toml` and setup documentation consistent. Run the gentle smoke task after Python or dependency upgrades.
 
-CI is not configured yet. Keep pipeline proposals distinct from verified GitHub Actions runs. When adding Dagger, use it to run mise tasks and preserve `mise.toml` as the source of project commands. Keep container setup separate from local Git hook installation.
+Dagger CI is configured in `dagger.json` and `.dagger/`; GitHub Actions runs `mise run ci` on pull requests and pushes to `main`. Dagger is pinned in `mise.toml`. Install or upgrade it through mise, and update `dagger.json` and the SDK pin together. Do not connect Dagger Cloud.
+
+Run `mise run ci` locally before submitting pipeline changes; run it twice when checking cache reuse. Keep `mise.toml` as the source of project commands. `ci:setup` installs locked dependencies without Git hooks; local `setup` retains the hook. `check` includes lint, formatting, and isolated SDK type checks for the Dagger module. Keep verified local execution, cache evidence, and GitHub run status distinct in `docs/ci.md`.
 
 ## Formatting
 

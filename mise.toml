@@ -5,6 +5,7 @@ python = "3.14.10"
 uv = "0.13.9"
 hk = "2.13.0"
 pkl = "0.33.1"
+dagger = "0.21.12"
 
 [tasks.setup]
 description = "Install pinned tools, sync the locked Python environment, and install the local pre-commit hook"
@@ -32,7 +33,7 @@ run = "uv run --locked python -m tara_dungeon.game.smoke"
 
 [tasks.lint]
 description = "Lint Python source and tests"
-run = "uv run --locked ruff check tara_dungeon tests"
+run = "uv run --locked ruff check tara_dungeon tests .dagger/src"
 
 [tasks.format]
 description = "Format Python files; pass paths to limit the rewrite"
@@ -40,7 +41,7 @@ run = "uv run --locked ruff format"
 
 [tasks.format-check]
 description = "Check Ruff formatting without changing files"
-run = "uv run --locked ruff format --check tara_dungeon tests"
+run = "uv run --locked ruff format --check tara_dungeon tests .dagger/src"
 
 [tasks.typecheck]
 description = "Check Python types with ty"
@@ -52,8 +53,28 @@ run = "uv lock --check"
 
 [tasks.check]
 description = "Run lock, lint, format, type, unit, and end-to-end checks"
-depends = ["lock-check", "lint", "format-check", "typecheck", "test"]
+depends = ["lock-check", "lint", "format-check", "typecheck", "test", "ci:module-check"]
 
 [tasks.hooks-install]
 description = "Install the repository-local hk hooks through mise"
 run = "hk install --mise"
+
+[tasks."ci:setup"]
+description = "Sync locked dependencies without installing Git hooks"
+run = "uv sync --locked"
+
+[tasks."ci:module-check"]
+description = "Check the locked Dagger SDK module in its own environment"
+run = ["uv lock --check --project .dagger", "uv run --locked --project .dagger ty check .dagger/src"]
+
+[tasks.ci]
+description = "Run quality and smoke in Dagger (requires Docker)"
+run = "dagger call all"
+
+[tasks."ci:quality"]
+description = "Run repository checks in Dagger"
+run = "dagger call quality"
+
+[tasks."ci:smoke"]
+description = "Run the gentle smoke check in Dagger"
+run = "dagger call smoke"

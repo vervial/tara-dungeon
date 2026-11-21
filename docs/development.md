@@ -114,7 +114,7 @@ The ty import root is the repository root. New server records go to
 Still unverified or incomplete:
 
 - The ty extension has not been launched in a live editor session.
-- This repository has no CI workflow yet. Add one that runs `mise run check`. Remote branch protection has not been checked.
+- Dagger and GitHub Actions configuration is tracked separately from verified execution in [CI usage and verification](ci.md). Remote branch protection has not been configured.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future work.
 
 For future changes, use a feature branch, commit, push, and open a pull request.
