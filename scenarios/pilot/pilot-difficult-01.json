@@ -1,0 +1,15 @@
+{
+  "id": "pilot-difficult-01",
+  "intended_label": "difficult",
+  "notes": "Intended difficult: unchanged hard generation with no overrides. No witness or bound exists yet. The in-game condition is control so the rules text is identical in both arms.",
+  "overrides": [],
+  "settings": {
+    "archetype": "Ranger",
+    "condition": "control",
+    "difficulty": "hard",
+    "good_potion_rate": 0.5,
+    "seed": 202
+  },
+  "verification": "unverified",
+  "version": "scenario-v1"
+}

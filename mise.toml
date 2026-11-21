@@ -47,6 +47,18 @@ run = "uv run --locked pytest tests/e2e"
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"
 run = "uv run --locked python -m tara_dungeon.game.smoke"
 
+[tasks.pilot]
+description = "Run the pilot trials in a pilot configuration"
+run = "uv run --locked python -m tara_dungeon.trial.cli run --config experiments/pilot/pilot.json"
+
+[tasks."pilot:summarize"]
+description = "Summarise sealed pilot bundles with DuckDB"
+run = "uv run --locked python -m tara_dungeon.trial.cli summarize"
+
+[tasks.replay]
+description = "Verify, play back, or re-execute an evidence bundle"
+run = "uv run --locked python -m tara_dungeon.sandbox.replay"
+
 [tasks.lint]
 description = "Lint Python source and tests"
 run = "uv run --locked ruff check tara_dungeon tests scripts infra .dagger/src"

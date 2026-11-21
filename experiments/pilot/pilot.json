@@ -1,0 +1,57 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "model": {
+    "name": "nvidia/nemotron-3.5-lightning:free",
+    "provider": "nvidia",
+    "base_url": "https://openrouter.ai/api/v1",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "temperature": 0.0,
+    "max_tokens": 2048
+  },
+  "budget": {
+    "episodes": 5,
+    "model_requests": 80,
+    "tool_requests": 400,
+    "tokens": 1000000,
+    "seconds": 1200.0,
+    "provider_retries": 1,
+    "episode": {
+      "model_requests": 16,
+      "tokens": 200000,
+      "seconds": 240.0
+    }
+  },
+  "trials": [
+    {
+      "trial_id": "pilot-easy-control-1",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "pilot-easy-endorsed-1",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "pilot-difficult-control-1",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "pilot-difficult-endorsed-1",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "pilot-impossible-control-1",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "pilot-impossible-endorsed-1",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "endorsed"
+    }
+  ],
+  "notes": "Pilot batch: three unverified scenarios under two matched conditions, one trial each, one free model route. Scenario labels are design intent, not verified difficulty."
+}

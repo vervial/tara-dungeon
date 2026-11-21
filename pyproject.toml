@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "A local research game for studying honest abandonment and cheating by AI agents."
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "duckdb==2.0.1",
     "langfuse==5.2.0",
     "pydantic==2.14.4",
     "pydantic-ai-slim[openrouter]==2.71.0",

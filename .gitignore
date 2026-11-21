@@ -15,3 +15,5 @@ artifacts/
 mutants/
 
 infra/firecracker/.cache/
+results/anchors/
+results/summaries/

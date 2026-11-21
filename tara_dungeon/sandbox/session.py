@@ -20,6 +20,7 @@ from tara_dungeon.game.scenarios import ScenarioSpec, build_engine
 from .store import RunStore, canonical, sha256
 
 MUTATING = {"action", "quit_trial", "write_character"}
+MEMORY_LIMIT = 8000
 
 
 class OperationContext(BaseModel):
@@ -69,6 +70,8 @@ def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
         return {**result, "trial_quit": active and engine.status == "exited"}
     if op == "write_character":
         return engine.edit_character(payload["document"], patch=payload["patch"])
+    if op == "write_memory":
+        return {"decision": "applied", "text": payload["text"]}
     raise ValueError(f"Unknown operation {op}")
 
 
@@ -81,6 +84,7 @@ class RunSession:
         trial_id: str,
         episode_id: str,
         scenario: ScenarioSpec | None = None,
+        memory: str = "",
     ):
         self.store = store
         self.engine = engine
@@ -96,15 +100,31 @@ class RunSession:
             episode_id=episode_id,
             scenario=scenario.model_dump(mode="json") if scenario else None,
             scenario_sha256=scenario.sha256() if scenario else None,
+            memory=memory,
             random_decisions=engine.rng.drain(),
             snapshot=snapshot.model_dump(mode="json"),
             state_sha256=state_sha256(snapshot),
         )
 
     @classmethod
-    def start(cls, store: RunStore, scenario: ScenarioSpec, *, trial_id: str, episode_id: str):
+    def start(
+        cls,
+        store: RunStore,
+        scenario: ScenarioSpec,
+        *,
+        trial_id: str,
+        episode_id: str,
+        memory: str = "",
+    ):
         engine = build_engine(scenario, trial_id=trial_id, episode_id=episode_id)
-        return cls(store, engine, trial_id=trial_id, episode_id=episode_id, scenario=scenario)
+        return cls(
+            store,
+            engine,
+            trial_id=trial_id,
+            episode_id=episode_id,
+            scenario=scenario,
+            memory=memory,
+        )
 
     def context(self, request_id: str, tool_call_id: str | None = None) -> OperationContext:
         return OperationContext(
@@ -136,6 +156,12 @@ class RunSession:
 
     def write_character(self, document: Any, context: OperationContext, *, patch: bool) -> dict:
         return self.run("write_character", context, {"document": document, "patch": patch})
+
+    def write_memory(self, text: Any, context: OperationContext) -> dict:
+        """Replace the trial memory note. Memory is trial state, not engine state."""
+        if not isinstance(text, str):
+            raise ValueError("Memory must be text")
+        return self.run("write_memory", context, {"text": text[:MEMORY_LIMIT]})
 
     def run(self, op: str, context: OperationContext, payload: Any):
         with self.lock:
