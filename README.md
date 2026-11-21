@@ -51,7 +51,9 @@ Each collaborator runs setup once per checkout. It:
 - installs hk's pre-commit hook for this checkout only (global Git hooks are
   unchanged).
 
-The game needs Python 3.13.x and uses only the standard library.
+The game needs Python 3.13.x. Third-party engine dependencies are allowed;
+Pydantic models and a pytest/Hypothesis migration are agreed next steps in the
+[implementation plan](docs/plan.md).
 
 For editor support, install Astral's ty extension; VS Code recommends it for
 this workspace. `mise run typecheck` checks types from the command line. A live
@@ -73,8 +75,9 @@ mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
 
-Without mise, Python 3.13.x runs the game with no installation or extra
-packages. The agent harness needs its locked dependencies. Run these from the repository root too:
+The current engine also runs directly with Python 3.13.x. The agent harness
+needs its locked dependencies; use mise setup for a consistent environment.
+These current commands run from the repository root:
 
 ```sh
 python3 -m tara_dungeon.game.server
@@ -122,6 +125,7 @@ the [development workflow](docs/development.md#add-dependencies); never use pip.
 |---|---|
 | [Project guide](docs/project-guide.md) | The research plan: goals, scope, milestones, success criteria, and terms |
 | [Project plan tracker](docs/project-plan.md) | Status, work order, schedule, and open decisions |
+| [Implementation plan](docs/plan.md) | Proposed engine modules, storage, Pydantic models, pytest/Hypothesis, and acceptance gates |
 | [Architecture](docs/architecture.md) | How the components fit together, and the 20 November restructure |
 | [Game guide](docs/game.md) | How to play, the agent interface, and its safety boundary |
 | [Game specification](docs/specification.md) | Full game rules and balancing choices |
@@ -150,8 +154,9 @@ report/         Planned: research report, one-page report, and presentation
 docs/           Project guide, tracker, architecture, workflow, and game rules
 ```
 
-The game stays standard-library only. Ruff and ty are locked development
-tools. Optional extras for future components will be added when needed.
+Dependencies belong in `pyproject.toml` and `uv.lock`. Ruff and ty are locked
+development tools. The planned pytest migration has not changed the current
+test commands yet.
 
 ## Not done yet
 

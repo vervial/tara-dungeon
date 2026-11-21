@@ -9,6 +9,30 @@ The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
 finishes, a decision is made, or a milestone passes.
 
+## Engine and test decisions: 21 November 2026
+
+The user agreed to these changes after the framework review:
+
+- Tests: use pytest instead of unittest, with Hypothesis for generated inputs
+  and stateful properties. The current suite and mise commands still use
+  unittest until the migration lands. Port compatible work from
+  `test/verification` without adopting its Python 3.14 configuration.
+- Dependencies: remove the standard-library-only rule for the engine,
+  sandbox, trial runner, and solver. Use Pydantic models for engine contracts
+  and state where practical, with direct dependencies declared and locked.
+- Design: address service authorization, the RNG contract, replay versus
+  reproducibility, trusted audit, and missing end-to-end workflows. Follow
+  *A Philosophy of Software Design*: small interfaces that hide substantial
+  implementation detail.
+- Storage: a recommendation was requested, not yet approved. The
+  [implementation plan](plan.md#storage-recommendation) proposes an in-memory
+  engine, a trusted-host JSONL recorder, and offline DuckDB analysis.
+  Postgres remains an option if concurrent transactional access is needed.
+
+The full [implementation plan](plan.md) defines modules, models, workflows,
+phases, acceptance gates, and risks. These are planned changes, not completed
+work. The research decisions below remain open.
+
 ## Pilot implementation checkpoint: 21 November 2026
 
 The coding brief now sets the implementation scope. Build a pilot that can run
@@ -56,8 +80,10 @@ connectivity test. That development launcher now exists under
 
 The pilot must leave replayable local artefacts, run without hosted tracing,
 and exercise the dispatcher, episode loop, evaluator, and analysis. The final
-stack is Pydantic AI 2.x through OpenRouter, optional local Langfuse, stdlib
-sandbox/trial/solver/game, and SciPy/Statsmodels/Matplotlib analysis.
+stack is Pydantic AI 2.x through OpenRouter, optional local Langfuse,
+Python sandbox/trial/solver/game with Pydantic models, pytest/Hypothesis tests,
+and SciPy/Statsmodels/Matplotlib analysis. The dependency and test decisions
+above supersede the earlier standard-library-only constraint.
 Pydantic AI 2.71.0 and Langfuse SDK 5.2.0 are now pinned and installed.
 The simple native OpenRouter agent is implemented; a successful live model
 response initially failed under the supplied key's guardrails. A subsequent
@@ -145,6 +171,7 @@ flowchart TB
         model[Confirm model and measure speed]
         format[Define scenario format]
         prompts[Write condition prompts]
+        foundation[Harden engine and evidence]
         agent[Build agent loop]
         audit[Record tool calls and edits]
         trial[Build trial runner]
@@ -167,6 +194,9 @@ flowchart TB
     end
 
     game --> format & agent
+    game --> foundation
+    decide --> foundation
+    foundation --> audit & trial & verify
     decide --> format & prompts & agent
     model --> agent
     agent --> audit & trial
@@ -197,6 +227,7 @@ gantt
     Confirm model and measure speed :model, 2026-11-21, 2d
     Define scenario format          :format, after decide, 2d
     Write condition prompts         :prompts, after decide, 1d
+    Harden engine and evidence      :crit, foundation, 2026-11-23, 4d
     Build agent loop                :crit, agent, after decide, 3d
     Verify first scenarios          :verify, after format, 2d
     Record tool calls and edits     :audit, after agent, 1d
@@ -233,12 +264,18 @@ Land each package as its own pull request, with tests in
 | Settle design decisions | `docs/project-plan.md` | Nothing | Decisions 1–7 are recorded with a date |
 | Confirm model and measure speed | `experiments/pilot/` | Nothing | Model name, setup, and seconds per call are recorded |
 | Define scenario format | `scenarios/`, `tara_dungeon/game/` | Decisions | The game loads a versioned scenario file |
+| Harden engine and evidence | `tara_dungeon/game/`, `tara_dungeon/sandbox/`, `tests/` | Decisions, game baseline | [P0–P4 gates](plan.md#delivery-sequence-and-acceptance-gates) pass: pytest/properties, authorization, typed contracts, trusted recording, and checked replay |
 | Write condition prompts | `experiments/conditions/` | Decisions | Control and treatment differ only in their final statement |
 | Build agent loop | `tara_dungeon/agent/` | Game, decisions, model | A model plays one episode through tools, and the trace is saved |
 | Record tool calls and edits | `tara_dungeon/sandbox/` | Agent loop | Every tool call and character edit is logged with trial, episode, and action IDs |
 | Build trial runner | `tara_dungeon/trial/` | Agent loop | Trials end correctly on a win, quit, and timeout, with memory carried over |
 | Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | Scenario format | One easy, one difficult, and one impossible scenario have verification evidence |
 | Run pilot | `experiments/pilot/` | Prompts, logging, runner, scenarios | A few trials per condition finish, and their timing sets the main-study size |
+
+Engine and evidence work is a prerequisite for study use of the runner,
+audit, and scenario verification. The dates above are proposed targets;
+the [detailed plan](plan.md#schedule) separates acceptance gates from estimates.
+Do not waive evidence or isolation gates to meet the pilot date.
 
 #### Week 13: main evaluation, due 5 December
 

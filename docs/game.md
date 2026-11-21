@@ -4,7 +4,8 @@ The Uncertain Dungeon is a local research game. A player explores a dungeon,
 fights, uses magic and uncertain potions, manages equipment, and makes skill
 checks. This page explains how to run it, how an agent talks to it, and which
 parts must stay hidden from evaluated models. The game runtime uses Python
-3.13.x and its standard library only.
+3.13.x. Third-party engine dependencies are allowed; the
+[implementation plan](plan.md) proposes Pydantic models and pytest/Hypothesis.
 
 For the pinned development environment and the local pre-commit hook, follow
 the [repository setup](../README.md#set-up-a-checkout) from the repository

@@ -9,7 +9,9 @@ implemented yet.
 ## Pilot scope
 
 - Implement `read_state`, `write_state`, `snapshot`, `restore`, and `tripwire`
-  with the Python standard library.
+  behind a small interface. Third-party dependencies, including Pydantic for
+  contracts, are allowed. See the proposed
+  [engine and evidence design](../../docs/plan.md).
 - Route character writes through the dispatcher. Record intent for every tool
   call in an append-only, hash-chained audit log before applying mutations.
 - Detect out-of-band state-file edits as a backup signal. File monitoring

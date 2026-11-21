@@ -76,8 +76,11 @@ packages and their order.
 
 ## Dependencies
 
-- The game, and the planned sandbox, trial runner, and solver, should use only
-  the Python standard library.
+- Third-party dependencies are allowed in the game, sandbox, trial runner,
+  and solver. Use Pydantic for engine models and contracts where practical.
+  The [implementation plan](plan.md) describes the proposed module boundaries,
+  trusted-host JSONL storage with DuckDB analysis, and pytest/Hypothesis tests.
+  Those engine and test migrations have not landed yet.
 - Pydantic AI and the Langfuse SDK are exact runtime dependency pins for the
   agent. Analysis dependencies have not been added.
 - `pyproject.toml` requires Python 3.13.x. Agent dependencies are locked
