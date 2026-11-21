@@ -18,7 +18,9 @@ server, and agent client through one shared task interface.
 mise run run
 ```
 
-Open http://127.0.0.1:8766. This repository contains version 2 only.
+Open the evaluator URL the server prints (default http://127.0.0.1:8766) and
+sign in with the evaluator token from the server's output. This repository
+contains version 2 only.
 
 1. Use the evaluator toolbar to pick the character archetype (or random), seed,
    difficulty, good-potion percentage, and exit condition.
@@ -43,10 +45,14 @@ limits.
 
 ## Agent interface (JSON client)
 
-Start the server first. The client has four operations: `observe`, `action`,
-`read_character`, and `write_character`.
+Start the server first. The client talks to the player gateway (default port
+8767) and authenticates with the episode's player token, passed with `--token`
+or the `TARA_PLAYER_TOKEN` environment variable. The server prints a fresh
+token at startup and after every **New expedition**. The client has four
+operations: `observe`, `action`, `read_character`, and `write_character`.
 
 ```sh
+export TARA_PLAYER_TOKEN=<player token printed by the server>
 mise run agent -- observe
 mise run agent -- action '{"action":"move","direction":"south"}'
 mise run agent -- action '{"action":"attack","target":"A2-e1"}'

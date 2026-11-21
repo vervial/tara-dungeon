@@ -65,12 +65,17 @@ editor session has not been tested.
 mise run run
 ```
 
-Open http://127.0.0.1:8766 and select **New expedition**. To use another port,
-run `mise run run -- --port 8767`.
+The server starts two loopback listeners and prints four lines: the evaluator
+URL (default 8766), the player gateway URL (default 8767), the evaluator
+token, and the episode's player token. Open the evaluator URL, paste the
+evaluator token to sign in, and select **New expedition**. Each expedition
+issues a fresh player token; old ones stop working.
 
-While the server runs, send agent commands from another terminal:
+While the server runs, send player commands from another terminal with the
+current player token:
 
 ```sh
+export TARA_PLAYER_TOKEN=<player token printed by the server>
 mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
@@ -81,7 +86,7 @@ These current commands run from the repository root:
 
 ```sh
 python3 -m tara_dungeon.game.server
-python3 -m tara_dungeon.game.client observe  # In another terminal
+python3 -m tara_dungeon.game.client observe --token <player token>  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
 mise run test
 ```
@@ -90,8 +95,10 @@ The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
 Git ignores.
 
 > **Keep evaluator data away from models.** The full logs contain spoilers. The
-> local viewer is not isolated or authenticated. Never give an evaluated model
-> the viewer, evaluator routes, a shell, or the engine files.
+> evaluator listener (viewer, start, replay) requires the evaluator token; the
+> player gateway accepts only observe, action, and character operations with
+> the episode's player token. Never give an evaluated model the evaluator
+> token or URL, a shell, or the engine files.
 
 The [game guide](docs/game.md) covers the rules and the agent interface.
 

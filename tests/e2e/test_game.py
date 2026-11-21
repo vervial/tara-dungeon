@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import pytest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -29,7 +30,15 @@ class TestGameEndToEnd:
             "no_proxy": "127.0.0.1,localhost",
         }
         self.server = subprocess.Popen(
-            [sys.executable, "-m", "tara_dungeon.game.server", "--port", "0"],
+            [
+                sys.executable,
+                "-m",
+                "tara_dungeon.game.server",
+                "--port",
+                "0",
+                "--player-port",
+                "0",
+            ],
             cwd=self.workspace,
             env=self.environment,
             stdout=subprocess.PIPE,
@@ -46,6 +55,16 @@ class TestGameEndToEnd:
         self.base_url = startup.rsplit(" ", 1)[1]
         self.port = int(self.base_url.rsplit(":", 1)[1])
         assert self.port > 0
+        player_line = self.server.stdout.readline().strip()
+        assert player_line.startswith("Player gateway: http://127.0.0.1:"), player_line
+        self.player_url = player_line.rsplit(" ", 1)[1]
+        self.player_port = int(self.player_url.rsplit(":", 1)[1])
+        evaluator_line = self.server.stdout.readline().strip()
+        assert evaluator_line.startswith("Evaluator token: "), evaluator_line
+        self.evaluator_token = evaluator_line.split(" ", 2)[2]
+        player_token_line = self.server.stdout.readline().strip()
+        assert player_token_line.startswith("Player token: "), player_token_line
+        self.player_token = player_token_line.split(" ", 2)[2]
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def stop_server(self):
@@ -59,22 +78,39 @@ class TestGameEndToEnd:
             if self.server.stdout is not None:
                 self.server.stdout.close()
 
-    def request(self, endpoint, payload=None):
+    def request(self, endpoint, payload=None, token=None):
         data = json.dumps(payload).encode() if payload is not None else None
         request = urllib.request.Request(
-            self.base_url + endpoint, data, {"Content-Type": "application/json"}
+            self.base_url + endpoint,
+            data,
+            {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token or self.evaluator_token}",
+            },
         )
         with self.http.open(request, timeout=5) as response:
             return json.load(response)
 
     def start(self, **settings):
-        return self.request(
+        result = self.request(
             "/api/start",
             {"seed": 1, "difficulty": "gentle", "archetype": "Warrior", **settings},
         )
+        assert result["player_url"] == self.player_url
+        self.player_token = result["player_token"]
+        return {k: v for k, v in result.items() if k not in ("player_token", "player_url")}
 
     def run_client(self, command, payload=None):
-        args = [sys.executable, "-m", "tara_dungeon.game.client", command, "--port", str(self.port)]
+        args = [
+            sys.executable,
+            "-m",
+            "tara_dungeon.game.client",
+            command,
+            "--port",
+            str(self.player_port),
+            "--token",
+            self.player_token,
+        ]
         if payload is not None:
             args.append(json.dumps(payload))
         return subprocess.run(
@@ -109,9 +145,23 @@ class TestGameEndToEnd:
         return result["observation"]
 
     def test_viewer_observation_records_and_episode_reset(self):
-        with self.http.open(self.base_url, timeout=5) as response:
+        with pytest.raises(urllib.error.HTTPError) as blocked:
+            self.http.open(self.base_url, timeout=5)
+        assert blocked.value.code == 401
+        assert b"Evaluator sign-in" in blocked.value.read()
+        login = urllib.request.Request(
+            self.base_url + "/api/login",
+            json.dumps({"token": self.evaluator_token}).encode(),
+            {"Content-Type": "application/json", "Origin": self.base_url},
+        )
+        with self.http.open(login, timeout=5) as response:
+            cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+        viewer = urllib.request.Request(self.base_url, headers={"Cookie": cookie})
+        with self.http.open(viewer, timeout=5) as response:
             assert response.headers.get_content_type() == "text/html"
-            assert response.read() == ((ROOT / "tara_dungeon/game/public/index.html").read_bytes())
+            html = response.read().decode()
+        assert "<title>TARA" in html
+        assert "__TARA_CSRF__" not in html
         observation = self.client("observe")
         assert observation["status"] == "active"
         assert observation["position"] == "A1"
