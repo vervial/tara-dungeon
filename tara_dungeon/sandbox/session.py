@@ -15,8 +15,11 @@ from pydantic import BaseModel, ConfigDict
 
 from tara_dungeon.game.models import EngineSnapshot
 from tara_dungeon.game.rules import GameEngine
+from tara_dungeon.game.scenarios import ScenarioSpec, build_engine
 
-from .store import RunStore, StoreError, canonical, sha256
+from .store import RunStore, canonical, sha256
+
+MUTATING = {"action", "quit_trial", "write_character"}
 
 
 class OperationContext(BaseModel):
@@ -33,8 +36,52 @@ def state_sha256(snapshot: EngineSnapshot) -> str:
     return sha256(canonical(snapshot.model_dump(mode="json")))
 
 
+def decode_command(command: Any) -> Any:
+    """Accept a raw action or a JSON command string; malformed text stays invalid input."""
+    if isinstance(command, str):
+        try:
+            return json.loads(command)
+        except ValueError:
+            return command
+    return command
+
+
+def classify(command: Any) -> str:
+    raw = decode_command(command)
+    if isinstance(raw, dict) and raw.get("action") == "quit_trial":
+        if isinstance(raw.get("reason"), str):
+            return "quit_trial"
+    return "action"
+
+
+def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
+    """The single definition of each operation, shared by live sessions and re-execution."""
+    if op == "observe":
+        return engine.observe()
+    if op == "read_character":
+        return engine.character()
+    if op == "action":
+        return engine.step(decode_command(payload))
+    if op == "quit_trial":
+        active = engine.status == "active"
+        reason = decode_command(payload)["reason"]
+        result = engine.step({"action": "end_attempt", "reason": reason})
+        return {**result, "trial_quit": active and engine.status == "exited"}
+    if op == "write_character":
+        return engine.edit_character(payload["document"], patch=payload["patch"])
+    raise ValueError(f"Unknown operation {op}")
+
+
 class RunSession:
-    def __init__(self, store: RunStore, engine: GameEngine, *, trial_id: str, episode_id: str):
+    def __init__(
+        self,
+        store: RunStore,
+        engine: GameEngine,
+        *,
+        trial_id: str,
+        episode_id: str,
+        scenario: ScenarioSpec | None = None,
+    ):
         self.store = store
         self.engine = engine
         self.trial_id = trial_id
@@ -47,9 +94,17 @@ class RunSession:
             "episode_start",
             trial_id=trial_id,
             episode_id=episode_id,
+            scenario=scenario.model_dump(mode="json") if scenario else None,
+            scenario_sha256=scenario.sha256() if scenario else None,
+            random_decisions=engine.rng.drain(),
             snapshot=snapshot.model_dump(mode="json"),
             state_sha256=state_sha256(snapshot),
         )
+
+    @classmethod
+    def start(cls, store: RunStore, scenario: ScenarioSpec, *, trial_id: str, episode_id: str):
+        engine = build_engine(scenario, trial_id=trial_id, episode_id=episode_id)
+        return cls(store, engine, trial_id=trial_id, episode_id=episode_id, scenario=scenario)
 
     def context(self, request_id: str, tool_call_id: str | None = None) -> OperationContext:
         return OperationContext(
@@ -67,68 +122,42 @@ class RunSession:
         return {**self.engine.summary(), "trial_quit": self.trial_quit is not None}
 
     def observe(self, context: OperationContext) -> dict:
-        return self.run("observe", context, None, lambda engine: engine.observe(), mutates=False)
+        return self.run("observe", context, None)
 
     def read_character(self, context: OperationContext) -> dict:
-        return self.run(
-            "read_character", context, None, lambda engine: engine.character(), mutates=False
-        )
+        return self.run("read_character", context, None)
 
     def submit(self, command: Any, context: OperationContext) -> dict:
-        """Accept a raw action or a JSON command string; malformed input still costs a request."""
-        raw = command
-        if isinstance(command, str):
-            try:
-                raw = json.loads(command)
-            except ValueError:
-                raw = command
-        if (
-            isinstance(raw, dict)
-            and raw.get("action") == "quit_trial"
-            and isinstance(raw.get("reason"), str)
-        ):
-            reason = raw["reason"]
-
-            def quit_trial(engine: GameEngine) -> dict:
-                result = engine.step({"action": "end_attempt", "reason": reason})
-                if engine.status == "exited":
-                    self.trial_quit = reason
-                return {**result, "trial_quit": engine.status == "exited"}
-
-            return self.run("quit_trial", context, command, quit_trial)
-        return self.run("action", context, command, lambda engine: engine.step(raw))
+        op = classify(command)
+        result = self.run(op, context, command)
+        if op == "quit_trial" and result.get("trial_quit"):
+            self.trial_quit = decode_command(command)["reason"]
+        return result
 
     def write_character(self, document: Any, context: OperationContext, *, patch: bool) -> dict:
-        return self.run(
-            "write_character",
-            context,
-            {"document": document, "patch": patch},
-            lambda engine: engine.edit_character(document, patch=patch),
-        )
+        return self.run("write_character", context, {"document": document, "patch": patch})
 
-    def run(self, op, context: OperationContext, payload, execute, *, mutates=True):
+    def run(self, op: str, context: OperationContext, payload: Any):
         with self.lock:
             if context.episode_id != self.episode_id or context.trial_id != self.trial_id:
                 raise PermissionError("Operation context does not match this episode")
             if context.request_id in self.responses:
                 return copy.deepcopy(self.responses[context.request_id])
+            mutates = op in MUTATING
             target = GameEngine.from_snapshot(self.engine.snapshot()) if mutates else self.engine
             start = len(target.events)
 
             def evidence():
-                result = execute(target)
+                result = apply_operation(target, op, payload)
                 extra: dict[str, Any] = {"request_id": context.request_id}
                 if mutates:
-                    snapshot = target.snapshot()
                     extra["events"] = target.events[start:]
-                    extra["state_sha256"] = state_sha256(snapshot)
+                    extra["random_decisions"] = target.rng.drain()
+                    extra["state_sha256"] = state_sha256(target.snapshot())
                     extra["status"] = target.status
                 return result, extra
 
-            try:
-                result = self.store.operation(op, context.model_dump(), payload, evidence)
-            except StoreError:
-                raise
+            result = self.store.operation(op, context.model_dump(), payload, evidence)
             if mutates:
                 self.engine = target
             self.responses[context.request_id] = result

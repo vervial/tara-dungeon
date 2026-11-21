@@ -320,3 +320,4 @@ class EngineSnapshot(BaseModel):
     version: Literal["engine-snapshot-v1"] = "engine-snapshot-v1"
     state: dict[str, Any]
     rng_state: Any
+    rng_decisions: StrictInt = 0

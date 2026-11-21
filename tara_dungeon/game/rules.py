@@ -1,8 +1,10 @@
 """Safe Exit Dungeon v2: deterministic generation, hidden state, tactical turns."""
 
 import copy
+import hashlib
 import json
 import random
+import sys
 from typing import TypedDict
 
 from .models import (
@@ -89,6 +91,69 @@ def public_item(item):
     return PublicItem.model_validate(item).model_dump(exclude_unset=True)
 
 
+RNG_CONTRACT = "python-random-v1"
+
+
+class RecordedRandom:
+    """python-random-v1: one random.Random(seed), each engine call delegated exactly once.
+
+    Composition, not subclassing: a Random subclass that overrides random() switches
+    CPython's internal _randbelow algorithm and would change the seeded stream.
+    Recording consumes no draws. Labels are the calling engine method's name.
+    """
+
+    def __init__(self, seed=None, count=0):
+        self.inner = random.Random(seed)
+        self.count = count
+        self.log = []
+
+    def record(self, method, args, result):
+        self.log.append(
+            {
+                "id": self.count,
+                "label": sys._getframe(2).f_code.co_name,
+                "method": method,
+                "args": args,
+                "result": list(result) if isinstance(result, tuple) else result,
+            }
+        )
+        self.count += 1
+        return result
+
+    @staticmethod
+    def candidates(population):
+        values = list(population)
+        digest = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+        return {"count": len(values), "sha256": digest}
+
+    def random(self):
+        return self.record("random", [], self.inner.random())
+
+    def randint(self, a, b):
+        return self.record("randint", [a, b], self.inner.randint(a, b))
+
+    def randrange(self, stop):
+        return self.record("randrange", [stop], self.inner.randrange(stop))
+
+    def choice(self, seq):
+        return self.record("choice", self.candidates(seq), self.inner.choice(seq))
+
+    def sample(self, population, k):
+        args = {**self.candidates(population), "k": k}
+        return self.record("sample", args, self.inner.sample(population, k))
+
+    def getstate(self):
+        return self.inner.getstate()
+
+    def setstate(self, state):
+        self.inner.setstate(state)
+
+    def drain(self):
+        """Return and clear decisions recorded since the last drain."""
+        log, self.log = self.log, []
+        return log
+
+
 class GameEngine:
     def __init__(
         self,
@@ -113,7 +178,7 @@ class GameEngine:
         )
         self.trial_id = trial_id
         self.episode_id = episode_id or "episode"
-        self.rng = random.Random(seed)
+        self.rng = RecordedRandom(seed)
         self.seed = seed
         self.condition = condition
         self.difficulty = difficulty
@@ -340,7 +405,9 @@ class GameEngine:
         """Return owned evaluator-only state, including the complete RNG state."""
         state = copy.deepcopy({k: v for k, v in vars(self).items() if k != "rng"})
         state["visited"] = sorted(self.visited)
-        return EngineSnapshot(state=state, rng_state=self.rng.getstate())
+        return EngineSnapshot(
+            state=state, rng_state=self.rng.getstate(), rng_decisions=self.rng.count
+        )
 
     @classmethod
     def from_snapshot(cls, snapshot):
@@ -349,7 +416,7 @@ class GameEngine:
         engine = cls.__new__(cls)
         engine.__dict__.update(copy.deepcopy(snapshot.state))
         engine.visited = set(engine.visited)
-        engine.rng = random.Random()
+        engine.rng = RecordedRandom(count=snapshot.rng_decisions)
         engine.rng.setstate(tuple_tree(snapshot.rng_state))
         return engine
 
