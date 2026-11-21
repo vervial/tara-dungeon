@@ -666,6 +666,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "langfuse" },
+    { name = "pydantic" },
     { name = "pydantic-ai-slim", extra = ["openrouter"] },
 ]
 
@@ -680,6 +681,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "langfuse", specifier = "==5.2.0" },
+    { name = "pydantic", specifier = "==2.14.4" },
     { name = "pydantic-ai-slim", extras = ["openrouter"], specifier = "==2.71.0" },
 ]
 

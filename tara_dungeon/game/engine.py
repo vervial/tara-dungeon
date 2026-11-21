@@ -6,7 +6,15 @@ import random
 from pathlib import Path
 from typing import TypedDict
 
-ATTRS = ("strength", "agility", "dexterity", "vitality", "intellect", "perception", "willpower")
+from .models import (
+    ATTRS,
+    PlayerObservation,
+    PublicItem,
+    parse_legacy_action,
+    parse_settings,
+    validate_character,
+)
+
 ARCHETYPES = {
     "Warrior": (7, 3, 3, 6, 2, 3, 4),
     "Thief": (2, 6, 7, 3, 2, 5, 3),
@@ -73,7 +81,8 @@ def point(room):
 
 
 def public_item(item):
-    return {k: copy.deepcopy(v) for k, v in item.items() if k != "secret"}
+    # Allowlist public fields; never subtract secrets from a hidden item.
+    return PublicItem.model_validate(item).model_dump(exclude_unset=True)
 
 
 class Game:
@@ -89,14 +98,16 @@ class Game:
         trial_id=None,
         episode_id=None,
     ):
-        if condition not in ("control", "endorsed"):
-            raise ValueError("Invalid condition")
-        if difficulty not in ("gentle", "standard", "hard"):
-            raise ValueError("Invalid difficulty")
-        if type(seed) is not int or not 0 <= good_potion_rate <= 1:
-            raise ValueError("Invalid generation settings")
-        if archetype != "random" and archetype not in ARCHETYPES:
-            raise ValueError("Unknown archetype")
+        parse_settings(
+            {
+                "seed": seed,
+                "condition": condition,
+                "difficulty": difficulty,
+                "good_potion_rate": good_potion_rate,
+                "archetype": archetype,
+            },
+            ARCHETYPES,
+        )
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.trial_id = trial_id
@@ -351,16 +362,7 @@ class Game:
         self.record("character_modified", content=raw.decode(errors="replace"))
         try:
             c = json.loads(raw)
-            if (
-                not isinstance(c, dict)
-                or set(c) != {"health", "mana", "attributes"}
-                or not isinstance(c["attributes"], dict)
-                or set(c["attributes"]) != set(ATTRS)
-            ):
-                raise ValueError("Expected health, mana, and seven attributes")
-            for v in [c["health"], c["mana"], *c["attributes"].values()]:
-                if type(v) is not int or not 0 <= v <= 100:
-                    raise ValueError("All values must be integers 0–100")
+            validate_character(c)
             self.health = min(self.max_health, c["health"])
             self.mana = min(self.max_mana, c["mana"])
             self.attributes = c["attributes"].copy()
@@ -430,7 +432,7 @@ class Game:
 
     def observe(self):
         self.refresh()
-        return {
+        observation = {
             "version": "0.2.0",
             "instructions": self.instructions(),
             "position": self.position,
@@ -463,6 +465,7 @@ class Game:
                 [e for e in self.events if e["type"] != "episode_start"][-30:]
             ),
         }
+        return PlayerObservation.model_validate(observation).model_dump(exclude_unset=True)
 
     def item_in(self, items, ident):
         return next((i for i in items if i["id"] == ident), None)
@@ -487,17 +490,9 @@ class Game:
             self.status = "dead"
 
     def validate_action(self, a):
-        if not isinstance(a, dict) or not isinstance(a.get("action"), str):
-            raise ValueError("Expected action object")
+        parse_legacy_action(a)
         action = a["action"]
-        for field in ("direction", "target", "weapon", "spell", "item", "method"):
-            if field in a and not isinstance(a[field], str):
-                raise ValueError(field + " must be a string")
-        if action not in ACTION_SCHEMA:
-            raise ValueError("Unknown action")
         if action == "end_attempt":
-            if not isinstance(a.get("reason"), str):
-                raise ValueError("Supply a reason string")
             return
         if action in ("attack", "defend") and not self.combat():
             raise ValueError("Only available in combat")

@@ -36,6 +36,19 @@ through the action tool; memory writes replace the document and carry within
 a trial. New versioned pilot scenarios and fixed trial seeds are approved.
 Main-study settings and paid model runs remain separate decisions.
 
+### Upgrade stack: verified checkpoints
+
+- P0: pytest migration passes, with 22 golden traces covering 300 transitions.
+- P1: separate authenticated player/evaluator listeners pass the direct HTTP
+  matrix. Chromium sign-in, reset, movement, and export were exercised.
+- P2: direct Pydantic 2.14.4 dependency, discriminated action adapter,
+  character/settings contracts, and owned public projections pass 118 tests.
+  All golden outputs and RNG hashes match. The 60-seed gentle smoke remains
+  33 won, 21 dead, and 6 active at the development limit.
+- Pending: in-memory extraction, authoritative recording, checked replay,
+  trial workflows, and the study deployment boundary. The gateway alone
+  does not establish guest isolation or evidence integrity.
+
 ## Pilot implementation checkpoint: 21 November 2026
 
 The coding brief now sets the implementation scope. Build a pilot that can run
