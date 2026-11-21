@@ -10,12 +10,22 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "hypothesis==6.170.17",
+    "pytest==9.2.0",
     "ruff==0.17.6",
     "ty==0.0.107",
 ]
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-config --strict-markers -ra"
+markers = [
+    "browser: requires an explicitly installed browser",
+    "live: requires explicit provider credentials and authorization",
+]
 
 [tool.ruff]
 target-version = "py313"

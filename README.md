@@ -52,7 +52,7 @@ Each collaborator runs setup once per checkout. It:
   unchanged).
 
 The game needs Python 3.13.x. Third-party engine dependencies are allowed;
-Pydantic models and a pytest/Hypothesis migration are agreed next steps in the
+Tests use pytest and Hypothesis. Pydantic engine models are next in the
 [implementation plan](docs/plan.md).
 
 For editor support, install Astral's ty extension; VS Code recommends it for
@@ -83,7 +83,7 @@ These current commands run from the repository root:
 python3 -m tara_dungeon.game.server
 python3 -m tara_dungeon.game.client observe  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
-python3 -m unittest discover -s tests -t . -v
+mise run test
 ```
 
 The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
@@ -155,8 +155,8 @@ docs/           Project guide, tracker, architecture, workflow, and game rules
 ```
 
 Dependencies belong in `pyproject.toml` and `uv.lock`. Ruff and ty are locked
-development tools. The planned pytest migration has not changed the current
-test commands yet.
+development tools. pytest runs the suite, and Hypothesis checks generated
+action sequences. Golden fixtures preserve legacy observations and RNG states.
 
 ## Not done yet
 

@@ -25,11 +25,11 @@ run = "uv run --locked python -m tara_dungeon.game.client"
 
 [tasks.test]
 description = "Run unit and end-to-end tests"
-run = "uv run --locked python -m unittest discover -s tests -t . -v"
+run = "uv run --locked pytest"
 
 [tasks.test-e2e]
 description = "Run real server/client tests and the offline Pydantic AI harness tests"
-run = "uv run --locked python -m unittest tests.e2e.test_game tests.e2e.test_harness -v"
+run = "uv run --locked pytest tests/e2e"
 
 [tasks.smoke]
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"

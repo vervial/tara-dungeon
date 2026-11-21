@@ -14,8 +14,8 @@ finishes, a decision is made, or a milestone passes.
 The user agreed to these changes after the framework review:
 
 - Tests: use pytest instead of unittest, with Hypothesis for generated inputs
-  and stateful properties. The current suite and mise commands still use
-  unittest until the migration lands. Port compatible work from
+  and stateful properties. The suite and mise commands now use pytest.
+  Compatible properties and summary tests were ported from
   `test/verification` without adopting its Python 3.14 configuration.
 - Dependencies: remove the standard-library-only rule for the engine,
   sandbox, trial runner, and solver. Use Pydantic models for engine contracts
@@ -24,14 +24,17 @@ The user agreed to these changes after the framework review:
   reproducibility, trusted audit, and missing end-to-end workflows. Follow
   *A Philosophy of Software Design*: small interfaces that hide substantial
   implementation detail.
-- Storage: a recommendation was requested, not yet approved. The
-  [implementation plan](plan.md#storage-recommendation) proposes an in-memory
+- Storage: approved for implementation on 21 November. The
+  [implementation plan](plan.md#storage-recommendation) uses an in-memory
   engine, a trusted-host JSONL recorder, and offline DuckDB analysis.
   Postgres remains an option if concurrent transactional access is needed.
 
 The full [implementation plan](plan.md) defines modules, models, workflows,
 phases, acceptance gates, and risks. These are planned changes, not completed
-work. The research decisions below remain open.
+work unless acceptance evidence is recorded. Trial quit uses `quit_trial`
+through the action tool; memory writes replace the document and carry within
+a trial. New versioned pilot scenarios and fixed trial seeds are approved.
+Main-study settings and paid model runs remain separate decisions.
 
 ## Pilot implementation checkpoint: 21 November 2026
 
