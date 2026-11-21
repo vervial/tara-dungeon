@@ -47,7 +47,8 @@ if(r.ok){location.replace('/')}else{document.getElementById('message').textConte
 class Session:
     def __init__(self):
         self.lock = threading.Lock()
-        self.evaluator_token = secrets.token_urlsafe(32)
+        # Hex tokens never start with "-", which argparse would parse as an option.
+        self.evaluator_token = secrets.token_hex(32)
         self.csrf_token = secrets.token_urlsafe(32)
         self.game: Game | None = None
         self.player_token = ""
@@ -60,7 +61,7 @@ class Session:
             datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         )
         self.game = Game(run, **settings)
-        self.player_token = secrets.token_urlsafe(32)
+        self.player_token = secrets.token_hex(32)
         return self.game.observe()
 
     def current_game(self) -> Game:

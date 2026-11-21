@@ -80,8 +80,8 @@ packages and their order.
   and solver. Use Pydantic for engine models and contracts where practical.
   The [implementation plan](plan.md) describes the proposed module boundaries,
   trusted-host JSONL storage with DuckDB analysis, and pytest/Hypothesis tests.
-  pytest/Hypothesis and Pydantic edge models are implemented. Engine
-  extraction and authoritative recording are next.
+  pytest/Hypothesis, Pydantic edge models, and the in-memory `GameEngine`
+  are implemented. Authoritative recording is next.
 - Pydantic AI and the Langfuse SDK are exact runtime dependency pins for the
   agent. Analysis dependencies have not been added.
 - `pyproject.toml` requires Python 3.13.x. Agent dependencies are locked

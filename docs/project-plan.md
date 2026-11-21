@@ -45,7 +45,13 @@ Main-study settings and paid model runs remain separate decisions.
   character/settings contracts, and owned public projections pass 118 tests.
   All golden outputs and RNG hashes match. The 60-seed gentle smoke remains
   33 won, 21 dead, and 6 active at the development limit.
-- Pending: in-memory extraction, authoritative recording, checked replay,
+- P3a: rules moved to an in-memory `GameEngine` (`game/rules.py`); `Game`
+  remains the file-polling facade. Engine play, snapshot/restore, and virtual
+  character writes run with filesystem calls blocked. Restored snapshots
+  continue identically, including RNG state. 135 tests pass; golden traces
+  match; the 60-seed gentle smoke is unchanged at 33 won, 21 dead, 6 active.
+  Server and dispatcher writes still use the legacy file path.
+- Pending: authoritative recording and host anchor, checked replay,
   trial workflows, and the study deployment boundary. The gateway alone
   does not establish guest isolation or evidence integrity.
 

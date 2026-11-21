@@ -310,3 +310,13 @@ def validate_character(data) -> CharacterDocument:
         return CharacterDocument.model_validate(data)
     except ValidationError as error:
         raise ValueError("All values must be integers 0–100") from error
+
+
+class EngineSnapshot(BaseModel):
+    """Evaluator-only engine state. Never serialize this to a player surface."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal["engine-snapshot-v1"] = "engine-snapshot-v1"
+    state: dict[str, Any]
+    rng_state: Any
