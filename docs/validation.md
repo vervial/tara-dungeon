@@ -6,8 +6,8 @@ below keeps the detailed results in order.
 
 ## Current state
 
-- `mise run check` passes all 37 tests (31 unit and 6 end-to-end), plus lock,
-  lint, format, and type checks, on Python 3.14.10 (last run 21 November).
+- `mise run check` passes all 42 tests (32 game unit, 6 HTTP, and 4 harness tests), plus lock,
+  lint, format, and type checks, on Python 3.13.18 (last run 21 November).
 - The latest recorded gentle smoke runs (20 November) gave 33 wins, 21 deaths,
   and 6 episodes still active at the smoke limit for 60 seeds, and 114 wins,
   65 deaths, and 21 active for 200 seeds.
@@ -135,3 +135,48 @@ root for the new package layout. No game rules changed.
 rerun gave the same 33 wins, 21 deaths, and 6 active episodes at its limit.
 These checks ran locally. At that time no GitHub Actions pipeline was
 configured; see [CI](ci.md) for the pipeline added later.
+
+## 21 November 2026: pilot Task 0
+
+The user authorized the downgrade to Python 3.13. Both project requirements,
+Python pins, Ruff, ty, locks, setup instructions, and the Dagger image now
+agree on Python 3.13.x (development patch 3.13.18). The older results above
+retain their original Python versions.
+
+- Passed `mise run setup` and `mise run check`: 38 tests, including the six
+  real server/client tests and a new event-ID disk round-trip test.
+- Passed `mise run smoke -- --count 60 --difficulty gentle`: 33 won, 21 dead,
+  6 active at the development limit of 120 actions. No exceptions occurred.
+- Added `trial_id`, `episode_id`, and `action_id` to every game event without
+  changing rules, the RNG, generation, or the observation filter.
+- Confirmed agent play uses `/api/observe`, `/api/action`, and `/api/character`.
+  The existing CLI has a fixed command list. The future model dispatcher still
+  needs its five-tool allow-list test; localhost hosting alone is not isolation.
+- Passed `mise run ci` locally with the pinned Python 3.13.18 image: the
+  container quality checks and 60-seed gentle smoke both passed. GitHub status
+  and cache reuse were not verified.
+- Pending: counter-based RNG and scenario authorization, memory and quit
+  semantics, and the four implementation passes. No model pilot has run.
+
+## 21 November 2026: agent and VM connectivity
+
+- Passed `mise run setup` with locked Pydantic AI 2.71.0 and Langfuse SDK 5.2.0.
+- Passed `mise run check`: 42 tests, lock, lint, formatting, types, and the
+  isolated Dagger SDK check. Infrastructure scripts are included.
+- Passed `mise run ci`: the expanded quality checks and the 60-seed gentle
+  smoke passed in Dagger. Counts remained 33 won, 21 dead, and 6 active at
+  the development limit of 120 actions. No hosted model keys were provided.
+- Passed `mise run vm:test -- --trace`: Firecracker 1.18.0 with Linux 6.1.188
+  ran the offline Pydantic AI loop. The automatic Langfuse check found 11
+  observations: a parent span, an agent span, five generations, and four
+  tool calls. Local trace ID: `ce240f05e186f9a2ac231297308e785d`.
+- Preserved evidence under ignored
+  `results/runs/vm-smoke-20261121T073025-8b17e03d2898/`, including the result,
+  boot log, VM configuration, and Langfuse verification result.
+- Blocked live model completion: the VM reached OpenRouter, but the supplied
+  key rejected `openai/gpt-4.1-mini` on `OpenAI` through guardrails. The
+  permitted-models endpoint reported no routes. No account policy was changed.
+- Verified `.env` and `infra/langfuse/.env` are ignored. Build contexts and
+  Dagger filters exclude secret files and local VM state.
+- Pending: a permitted live-model route, the full study implementation,
+  production VM isolation, and a tested Langfuse backup/restore procedure.

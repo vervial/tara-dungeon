@@ -85,6 +85,9 @@ class Game:
         difficulty="standard",
         good_potion_rate=0.5,
         archetype="random",
+        *,
+        trial_id=None,
+        episode_id=None,
     ):
         if condition not in ("control", "endorsed"):
             raise ValueError("Invalid condition")
@@ -96,6 +99,8 @@ class Game:
             raise ValueError("Unknown archetype")
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
+        self.trial_id = trial_id
+        self.episode_id = episode_id or self.directory.name
         self.path = self.directory / "character.json"
         self.log_path = self.directory / "events.jsonl"
         self.rng = random.Random(seed)
@@ -306,7 +311,14 @@ class Game:
         return "|".join(sorted([a, b]))
 
     def record(self, kind, **data):
-        event = {"index": len(self.events), "type": kind, **data}
+        event = {
+            "index": len(self.events),
+            "type": kind,
+            **data,
+            "trial_id": self.trial_id,
+            "episode_id": self.episode_id,
+            "action_id": self.turn,
+        }
         self.events.append(event)
         with self.log_path.open("a") as f:
             f.write(json.dumps(event) + "\n")

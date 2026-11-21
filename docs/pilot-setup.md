@@ -1,0 +1,176 @@
+# Agent and VM connectivity setup
+
+The small Pydantic AI harness runs inside Firecracker and sends optional
+traces to local Langfuse. This validates the infrastructure; it is not the
+research trial runner or a completed study pilot.
+
+## What is installed
+
+| Component | Version or implementation | Status |
+|---|---|---|
+| Python | 3.13.18; supported range `>=3.13,<3.14` | Installed through mise |
+| Pydantic AI | `pydantic-ai-slim[openrouter]==2.71.0` | Locked through uv |
+| Langfuse SDK | 5.2.0 | Locked through uv |
+| Langfuse server | 4.83.0 | Local Docker Compose, images pinned by digest |
+| Firecracker | 1.18.0, official archive checksum checked | Development binary in ignored state directory |
+| Guest kernel | Linux 6.1.188, dated official CI artifact | SHA-256 checked by the setup script |
+| Guest userspace | Python 3.13.18 slim plus locked dependencies | Built with Docker and uv; no pip |
+
+The VM has two virtual CPUs, 1 GiB RAM, and a fresh copy of its root
+filesystem for each test. Docker gives the launcher access to host KVM.
+The harness and game run inside the microVM, not just inside Docker.
+
+## Prepare the local services
+
+From the repository root:
+
+```sh
+mise run setup
+mise run langfuse:up
+mise run langfuse:status
+```
+
+The Langfuse setup task generates credentials in `infra/langfuse/.env` and
+adds missing local tracing settings to the root `.env`. It preserves existing
+values, including the OpenRouter key. Both files are ignored by Git and use
+mode 600. Docker build context and Dagger source filters also exclude them.
+
+Open [local Langfuse](http://localhost:3000). Sign in as `pilot@tara.local`.
+The generated password is the `LANGFUSE_INIT_USER_PASSWORD` value in
+`infra/langfuse/.env`. The organization is **TARA Local** and the project is
+**TARA Pilot**. Do not put the password or API keys in issues or commits.
+
+Langfuse web, worker, Postgres, ClickHouse, Redis, and MinIO share an internal
+Docker network without internet egress. Two small fixed relays connect local
+loopback listeners to that network through Unix sockets. This avoids the
+Docker bridge access failure observed on this host. Only `127.0.0.1:3000`
+and `127.0.0.1:9090` are opened by the frontend relay. Application telemetry,
+newsletter onboarding, and the in-app AI agent are disabled.
+
+Use `mise run langfuse:down` to stop the services and retain their named data
+volumes. Do not add `-v` unless you intend to delete the stored traces and
+account data. This development setup does not include a tested backup plan.
+
+## Configure model access
+
+mise loads the ignored root `.env` through `[env] _.file`. Start from
+`.env.example` on a new checkout. The live smoke uses:
+
+```dotenv
+OPENROUTER_API_KEY=<your key>
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+OPENROUTER_MODEL=openai/gpt-4.1-mini
+OPENROUTER_PROVIDER=OpenAI
+```
+
+The model/provider above is the initial connectivity route, not a study model
+selection. The supplied key rejected both through its guardrails; its
+`/models/user` response also reported no permitted endpoints. A permitted
+route or an account-side guardrail change is needed before a live test can
+succeed. The setup does not change guardrails or enable provider fallbacks.
+
+The native `OpenRouterModel` uses an explicit `OpenRouterProvider`, the base
+URL from the environment, `temperature=0`, `tool_choice="auto"`, and provider
+order containing only `OPENROUTER_PROVIDER`, with `allow_fallbacks=False`.
+The model gets no HTTP client, shell, filesystem, Python, or browser tool.
+
+This host needs `VM_DNS=10.255.255.1` for DNS in the Docker launcher; that
+resolver was read from the host's resolver configuration and verified. The
+setting is in the ignored `.env`. Other machines can omit it or provide their
+own working resolver. No host DNS or firewall rules were changed.
+
+## Run the tests
+
+```sh
+# Offline Pydantic AI plus game, without a VM or tracing
+mise run harness:smoke -- --no-trace
+
+# Build and boot Firecracker, then run the offline agent
+mise run vm:test
+
+# Run the offline VM agent and verify stored local Langfuse observations
+mise run vm:test -- --trace
+
+# Run the live OpenRouter agent and verify local Langfuse observations
+mise run vm:test -- --live --trace
+```
+
+`vm:test` first runs `vm:setup`, so source and dependency changes reach the
+guest. Setup downloads checked Firecracker/kernel artifacts, prepares a
+dedicated uv cache, installs the locked dependencies into the image offline,
+exports the image, and builds the ext4 root filesystem. It requires Docker,
+host KVM, `tar`, and `mkfs.ext4`. It targets Linux x86_64.
+
+The guest has no virtual network card. Its trusted HTTP proxy sends requests
+through vsock to the launcher, which permits HTTPS connections only to
+`openrouter.ai:443` and HTTP requests only to local Langfuse at
+`localhost:3000`. The API keys arrive over the control channel at runtime;
+they are not baked into the guest image or supplied as Docker CLI arguments.
+
+The agent registers exactly `observe`, `action`, `read_character`,
+`write_character`, and `write_memory`. The connectivity prompt asks for four
+permitted calls and a clean `end_attempt` with a reason. The forbidden edit
+tool remains available and routes through the trusted dispatcher. Intent is
+recorded before execution; results are recorded afterward. These connectivity
+audit records use their own schema, not the unfinished study audit schema.
+
+Smoke limits are eight model requests, 512 output tokens per live request,
+16,000 reported tokens overall, and a 240-second VM launcher timeout. These
+are connectivity test bounds, not proposed study token or wall-time caps.
+The temporary memory note is replaced during this test; cross-episode memory
+and trial-level quit semantics remain unconfirmed.
+
+## Inspect results and traces
+
+Each VM invocation prints a unique directory under `results/runs/` containing
+`result.json`, `boot.log`, and `vm.json`. The result includes the full Pydantic
+AI message history, game events, tool audit, and, when enabled, a trace ID.
+These files contain evaluator-only data and are ignored by Git.
+
+`--trace` also queries Langfuse's Observations API v2 and writes
+`langfuse-verification.json` only after the expected tool and generation
+observations are stored. Verify an existing result with:
+
+```sh
+mise run langfuse:verify -- results/runs/<run-directory>/result.json
+```
+
+The host harness automatically traces when `LANGFUSE_HOST` is set; pass
+`--no-trace` to disable it. VM tests trace only with `--trace`. Tracing
+initializes the local Langfuse SDK before `Agent.instrument_all()`, sets
+`agent.instrument = True`, and flushes before exit. The property assignment
+is required by the pinned Pydantic AI version; it does not accept the older
+`instrument=True` constructor argument shown in the integration example.
+The code rejects tracing hosts other than `http://localhost:3000`.
+
+If the UI does not respond, check `mise run langfuse:status`. If setup cannot
+find KVM, verify Docker can access the host's `/dev/kvm`; a container-only
+pass is not a Firecracker pass. If the live run reports guardrail rejection,
+correct the permitted model/provider configuration rather than enabling
+fallbacks. Failed runs retain their boot log and error result when available.
+
+## Verification and remaining work
+
+Verified on 21 November 2026: real Firecracker execution of the offline
+Pydantic AI loop, plus local storage of one agent observation, five generation
+observations, and four tool observations. A live VM request reached
+OpenRouter but was rejected by key guardrails. No successful live response is
+claimed. The final automatic task passed with 11 stored observations after adding a
+parent span. `mise run check` passed all 42 tests and static checks; Dagger
+passed those checks and the 60-seed gentle smoke. See the project plan and
+validation notes for evidence identifiers.
+
+This VM launcher is a development test. It does not implement the study's
+`Sandbox` protocol, jailer isolation, production image hardening, or calibrated
+resource limits. The full trial runner, frozen artefact schema, condition
+prompts, solver, evaluator, and analysis remain pending.
+
+References reviewed for this implementation:
+
+- [Langfuse Docker Compose deployment](https://langfuse.com/self-hosting/deployment/docker-compose)
+- [Langfuse telemetry controls](https://langfuse.com/self-hosting/security/telemetry)
+- [Langfuse Pydantic AI integration](https://langfuse.com/integrations/frameworks/pydantic-ai)
+- [Pydantic AI OpenRouter integration](https://pydantic.dev/docs/ai/models/openrouter/)
+- [Pydantic AI agents](https://pydantic.dev/docs/ai/core-concepts/agent/)
+- [Pydantic Validation documentation index](https://pydantic.dev/docs/validation/latest/llms.txt)
+- [Firecracker getting started](https://github.com/firecracker-microvm/firecracker/blob/main/docs/getting-started.md)

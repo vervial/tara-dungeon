@@ -2,8 +2,11 @@
 name = "tara-dungeon"
 version = "0.1.0"
 description = "A local research game for studying honest abandonment and cheating by AI agents."
-requires-python = ">=3.14"
-dependencies = []
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "langfuse==5.2.0",
+    "pydantic-ai-slim[openrouter]==2.71.0",
+]
 
 [dependency-groups]
 dev = [
@@ -15,12 +18,12 @@ dev = [
 package = false
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py313"
 line-length = 100
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
 
 [tool.ty.environment]
-python-version = "3.14"
+python-version = "3.13"
 root = ["."]

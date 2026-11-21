@@ -46,12 +46,12 @@ mise run setup
 
 Each collaborator runs setup once per checkout. It:
 
-- selects Python 3.14.10,
+- selects Python 3.13.18,
 - creates `.venv` and installs the locked development tools,
 - installs hk's pre-commit hook for this checkout only (global Git hooks are
   unchanged).
 
-The game needs Python 3.14 or later and uses only the standard library.
+The game needs Python 3.13.x and uses only the standard library.
 
 For editor support, install Astral's ty extension; VS Code recommends it for
 this workspace. `mise run typecheck` checks types from the command line. A live
@@ -73,8 +73,8 @@ mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
 
-Without mise, Python 3.14+ runs everything with no installation or extra
-packages. Run these from the repository root too:
+Without mise, Python 3.13.x runs the game with no installation or extra
+packages. The agent harness needs its locked dependencies. Run these from the repository root too:
 
 ```sh
 python3 -m tara_dungeon.game.server
@@ -170,3 +170,10 @@ tools. Optional extras for future components will be added when needed.
   pull request for review.
 - Track decisions in issues or the [project plan tracker](docs/project-plan.md).
 - Record the game's commit ID with every evaluation batch.
+
+## Agent, local tracing, and VM connectivity
+
+A small Pydantic AI harness can call the game tools inside a Firecracker VM
+and export traces to local Docker-hosted Langfuse. See
+[setup and tests](docs/pilot-setup.md). The full research trial runner,
+solver, evaluator, and analysis are still pending.

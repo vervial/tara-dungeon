@@ -39,7 +39,8 @@ mise run ci
 | Gentle smoke | `mise run smoke -- --count 60 --difficulty gentle` | An exception occurs or a resource or inventory invariant fails |
 
 - Quality and smoke run at the same time.
-- Quality already includes the six real HTTP server and client tests, so CI does
+- Quality includes six real HTTP server/client tests and four offline harness
+  tests. The fake model uses no provider credentials or network calls. CI does
   not run a second HTTP suite.
 - Smoke outcome counts are diagnostics, not a win-rate gate or a measure of
   model performance.
@@ -49,7 +50,7 @@ mise run ci
 
 - Python and uv come from `mise.toml`; dependencies come from the lock files.
 - Git hook installation is deliberately left out of container setup.
-- The base image is the official Python 3.14.10 slim linux/amd64 image, pinned
+- The base image is the official Python 3.13.18 slim linux/amd64 image, pinned
   by digest.
 - mise 2026.11.8 is downloaded from its official release and checked against
   its SHA-256 digest.
@@ -59,6 +60,11 @@ mise run ci
   raw episode records stay out.
 - HTTP tests write to temporary workspaces and stop their servers during
   cleanup.
+- Agent, dispatcher, launcher, relay, and verification scripts are included in
+  lint, formatting, and type checks. `.env` files at every depth and the local
+  VM cache are excluded from Dagger inputs.
+- Firecracker execution and local Langfuse delivery are tested separately with
+  `mise run vm:test -- --trace`; hosted CI does not assume KVM or run services.
 
 ## Check caching and failures
 
@@ -103,9 +109,10 @@ requested review.
 
 | Item | Status |
 |---|---|
-| Native `mise run check` | Passed: all 37 existing tests, lock checks, Ruff, ty, and the separate Dagger module type check |
+| Native `mise run check` | Passed on Python 3.13.18: all 42 tests, lock checks, Ruff, ty, and the separate Dagger module type check |
 | Dagger CLI | Installed with mise; `dagger version` reports 0.21.12 |
-| Local engine run and cold/warm cache comparison | Pending Docker socket access for this user |
+| Local engine run | Passed `mise run ci` on 21 November with the Python 3.13.18 image: quality and 60-seed smoke |
+| Cold/warm cache comparison | Not verified for the Python 3.13.18 image |
 | Container failure injection and input invalidation | Pending engine access |
 | First GitHub Actions run | Exposed an Alpine/glibc Python bootstrap mismatch. The container now uses Debian/glibc; the replacement run is pending |
 | Post-merge run and required branch checks | Pending review and merge |

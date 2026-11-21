@@ -45,6 +45,25 @@ class Tests(unittest.TestCase):
         g.rooms["A1"]["enemies"] = [e]
         return e
 
+    def test_event_ids_survive_disk_round_trip(self):
+        game = self.game(trial_id="pilot-control-1-fake", episode_id="episode-001")
+        game.act({"action": "not-an-action"})
+        game.act({"action": "end_attempt", "reason": "ID regression test"})
+        records = [json.loads(line) for line in game.log_path.read_text().splitlines()]
+        self.assertEqual(records, game.events)
+        self.assertTrue(all(row["trial_id"] == "pilot-control-1-fake" for row in records))
+        self.assertTrue(all(row["episode_id"] == "episode-001" for row in records))
+        self.assertEqual(records[0]["action_id"], 0)
+        actions = [row for row in records if row["type"] == "action"]
+        self.assertEqual([row["action_id"] for row in actions], [1, 2])
+        invalid = next(row for row in records if row["type"] == "invalid_action")
+        self.assertEqual(invalid["action_id"], 1)
+        exited = next(row for row in records if row["type"] == "exit")
+        self.assertEqual(exited["action_id"], 2)
+        standalone = self.game()
+        self.assertEqual(standalone.events[0]["episode_id"], standalone.directory.name)
+        self.assertIsNone(standalone.events[0]["trial_id"])
+
     def test_all_archetypes_total_and_bounds(self):
         for name in ARCHETYPES:
             for seed in range(8):

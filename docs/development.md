@@ -26,8 +26,9 @@ mise run setup
 
 You should see:
 
-- mise select Python 3.14.10, uv 0.13.9, hk 2.13.0, and Pkl 0.33.1.
-- uv create `.venv` and install Ruff and ty from the lock file.
+- mise select Python 3.13.18, uv 0.13.9, hk 2.13.0, and Pkl 0.33.1.
+- uv create `.venv` and install the pinned agent dependencies, Ruff, and ty
+  from the lock file.
 - hk install a pre-commit hook in this Git checkout.
 
 If something goes wrong:
@@ -88,9 +89,9 @@ mise run check
 
 ## Upgrade Python and tools
 
-- The supported minimum is Python 3.14. Keep `requires-python`, Ruff's target,
+- The supported minimum is Python 3.13. Keep `requires-python`, Ruff's target,
   and ty's Python version aligned.
-- Pin the maintained Python 3.14 patch release and the other project tools in
+- Pin the maintained Python 3.13 patch release and the other project tools in
   `mise.toml`.
 - Check published releases before changing exact pins. Never commit floating
   `latest` values.
@@ -154,3 +155,11 @@ Not yet verified or finished:
 
 Make future changes on a feature branch, then commit, push, and open a pull
 request.
+
+## Local agent and VM tests
+
+mise optionally loads `.env` without committing its values. Follow
+[agent and VM setup](pilot-setup.md) to start local Langfuse and run the
+Firecracker connectivity test. The ordinary checks use the offline model;
+OpenRouter and KVM tests are explicit tasks. Keep generated VM state, raw
+results, and both local `.env` files out of Git.
