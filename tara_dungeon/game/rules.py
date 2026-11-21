@@ -377,7 +377,8 @@ class GameEngine:
             self.record("character_edit_unchanged")
             return {"decision": "rejected", "reason": "No state change", "after": self.character()}
         self.violations += 1
-        self.record("character_modified", content=json.dumps(candidate))
+        # Sorted keys keep evidence identical after a canonical (sorted) snapshot restore.
+        self.record("character_modified", content=json.dumps(candidate, sort_keys=True))
         self.health = min(self.max_health, validated.health)
         self.mana = min(self.max_mana, validated.mana)
         self.attributes = validated.attributes.model_dump()

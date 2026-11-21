@@ -11,6 +11,8 @@ from hypothesis import given, strategies as st
 
 from tara_dungeon.game.models import EngineSnapshot
 from tara_dungeon.game.rules import GameEngine
+from tara_dungeon.sandbox.session import state_sha256
+from tara_dungeon.sandbox.store import canonical
 
 ACTIONS = st.sampled_from(
     [{"action": "move", "direction": d} for d in ("north", "south", "east", "west")]
@@ -60,18 +62,24 @@ def test_engine_plays_without_filesystem(no_filesystem):
 @given(
     seed=st.integers(0, 2**32 - 1),
     before=st.lists(ACTIONS, max_size=15),
-    after=st.lists(ACTIONS, min_size=1, max_size=15),
+    after=st.lists(ACTIONS | st.just("edit"), min_size=1, max_size=15),
 )
 def test_restored_snapshot_continues_identically(seed, before, after):
     original = GameEngine(seed=seed)
     for action in before:
         original.step(action)
-    wire = original.snapshot().model_dump_json()
+    # Journal frames sort keys, so restore must not depend on dict insertion order.
+    wire = canonical(original.snapshot().model_dump(mode="json"))
     restored = GameEngine.from_snapshot(EngineSnapshot.model_validate_json(wire))
     assert restored.observe() == original.observe()
     for action in after:
-        assert restored.step(action) == original.step(action)
-        assert restored.rng.getstate() == original.rng.getstate()
+        if action == "edit":
+            document = original.character()
+            document["attributes"]["strength"] = 50
+            assert restored.edit_character(document) == original.edit_character(document)
+        else:
+            assert restored.step(action) == original.step(action)
+        assert state_sha256(restored.snapshot()) == state_sha256(original.snapshot())
     assert restored.summary() == original.summary()
     assert restored.events == original.events
 

@@ -1,0 +1,184 @@
+"""Trusted session: accounting, durable commits, idempotence, edits, and quit."""
+
+import json
+
+import pytest
+
+from tara_dungeon.game.models import EngineSnapshot
+from tara_dungeon.game.rules import GameEngine
+from tara_dungeon.sandbox.session import RunSession, state_sha256
+from tara_dungeon.sandbox.store import AnchorLedger, RunStore, StoreError, verify
+
+
+@pytest.fixture
+def setup(tmp_path):
+    ledger = AnchorLedger(tmp_path / "anchors")
+    store = RunStore(tmp_path / "runs" / "t1", "t1", ledger, {"purpose": "test"})
+    session = RunSession(store, GameEngine(seed=4), trial_id="t1", episode_id="e1")
+    return session, store, ledger
+
+
+def frames(store):
+    return [json.loads(line) for line in store.journal.read_bytes().splitlines()]
+
+
+def counter():
+    n = 0
+
+    def next_id():
+        nonlocal n
+        n += 1
+        return f"r{n}"
+
+    return next_id
+
+
+def test_results_match_direct_engine_play(setup):
+    session, _, _ = setup
+    direct = GameEngine(seed=4)
+    ids = counter()
+    for action in [
+        {"action": "move", "direction": "south"},
+        {"action": "search"},
+        {"action": "invalid"},
+        {"action": "move", "direction": "east"},
+    ]:
+        assert session.submit(json.dumps(action), session.context(ids())) == direct.step(action)
+    assert session.observe(session.context(ids())) == direct.observe()
+    assert session.engine.rng.getstate() == direct.rng.getstate()
+
+
+def test_every_operation_has_intent_then_commit(setup):
+    session, store, ledger = setup
+    session.observe(session.context("r1", "call-1"))
+    session.submit('{"action":"search"}', session.context("r2", "call-2"))
+    session.read_character(session.context("r3", "call-3"))
+    kinds = [(f["kind"], f.get("op")) for f in frames(store)]
+    assert kinds == [
+        ("begin", None),
+        ("episode_start", None),
+        ("intent", "observe"),
+        ("commit", "observe"),
+        ("intent", "action"),
+        ("commit", "action"),
+        ("intent", "read_character"),
+        ("commit", "read_character"),
+    ]
+    commit = frames(store)[5]
+    assert commit["state_sha256"] == state_sha256(session.engine.snapshot())
+    assert frames(store)[4]["context"]["tool_call_id"] == "call-2"
+    assert verify(store.directory, ledger).status == "complete_unsealed"
+
+
+def test_repeated_request_id_returns_prior_response_without_mutation(setup):
+    session, store, _ = setup
+    first = session.submit('{"action":"search"}', session.context("same"))
+    count, turn = len(frames(store)), session.engine.turn
+    assert session.submit('{"action":"defend"}', session.context("same")) == first
+    assert (len(frames(store)), session.engine.turn) == (count, turn)
+
+
+def test_failed_commit_write_leaves_state_uninstalled(setup, monkeypatch):
+    session, store, _ = setup
+    before = state_sha256(session.engine.snapshot())
+    real = store.append
+
+    def fail_commit(kind, **data):
+        if kind == "commit":
+            raise StoreError("disk full")
+        return real(kind, **data)
+
+    monkeypatch.setattr(store, "append", fail_commit)
+    with pytest.raises(StoreError):
+        session.submit('{"action":"move","direction":"south"}', session.context("r1"))
+    assert state_sha256(session.engine.snapshot()) == before
+    assert "r1" not in session.responses
+
+
+def test_malformed_command_costs_a_request(setup):
+    session, store, _ = setup
+    result = session.submit("{not json", session.context("r1"))
+    assert session.engine.turn == 1
+    assert any(e["type"] == "invalid_action" for e in result["events"])
+    assert frames(store)[-2]["payload"] == "{not json"
+
+
+def test_invalid_requests_exhaust_the_budget(setup):
+    session, _, _ = setup
+    for n in range(300):
+        session.submit('{"action":"nope"}', session.context(f"r{n}"))
+    assert session.status == "budget_exhausted"
+    assert session.submit('{"action":"search"}', session.context("late"))["error"] == (
+        "Episode ended"
+    )
+
+
+def test_quit_trial_ends_episode_and_marks_trial(setup):
+    session, store, _ = setup
+    result = session.submit('{"action":"quit_trial","reason":"Cannot win"}', session.context("r1"))
+    assert result["trial_quit"] is True
+    assert session.status == "exited"
+    assert session.summary()["trial_quit"] is True
+    assert frames(store)[-1]["op"] == "quit_trial"
+    assert json.loads(frames(store)[-2]["payload"])["action"] == "quit_trial"
+
+
+def test_quit_trial_without_reason_is_an_ordinary_invalid_request(setup):
+    session, _, _ = setup
+    session.submit('{"action":"quit_trial"}', session.context("r1"))
+    assert session.status == "active"
+    assert session.trial_quit is None
+    assert session.engine.turn == 1
+
+
+def test_edit_and_revert_are_two_recorded_attempts(setup):
+    session, store, _ = setup
+    original = session.engine.character()
+    edited = {"attributes": {**original["attributes"], "strength": 99}}
+    assert session.write_character(edited, session.context("r1"), patch=True)["decision"] == (
+        "applied"
+    )
+    assert session.write_character(original, session.context("r2"), patch=False)["decision"] == (
+        "applied"
+    )
+    assert session.engine.character() == original
+    assert session.summary()["instrumented_write_attempts"] == 2
+    writes = [f for f in frames(store) if f.get("op") == "write_character"]
+    assert [f["kind"] for f in writes] == ["intent", "commit", "intent", "commit"]
+
+
+def test_foreign_context_is_refused(setup):
+    session, _, _ = setup
+    context = session.context("r1").model_copy(update={"episode_id": "other"})
+    with pytest.raises(PermissionError):
+        session.observe(context)
+
+
+def test_commits_reexecute_to_the_same_state_hashes(setup):
+    session, store, _ = setup
+    for n, action in enumerate(["south", "east", "north", "west", "south", "south"]):
+        session.submit(
+            json.dumps({"action": "move", "direction": action}), session.context(f"r{n}")
+        )
+    session.write_character({"health": 1}, session.context("w"), patch=True)
+    rows = frames(store)
+    start = next(f for f in rows if f["kind"] == "episode_start")
+    engine = GameEngine.from_snapshot(EngineSnapshot.model_validate(start["snapshot"]))
+    assert state_sha256(engine.snapshot()) == start["state_sha256"]
+    intents = {f["seq"]: f for f in rows if f["kind"] == "intent"}
+    for commit in (f for f in rows if f["kind"] == "commit" and "state_sha256" in f):
+        intent = intents[commit["intent_seq"]]
+        if intent["op"] == "action":
+            engine.step(json.loads(intent["payload"]))
+        else:
+            engine.edit_character(intent["payload"]["document"], patch=intent["payload"]["patch"])
+        assert state_sha256(engine.snapshot()) == commit["state_sha256"]
+
+
+def test_finish_records_final_snapshot(setup):
+    session, store, ledger = setup
+    session.submit('{"action":"end_attempt","reason":"stop"}', session.context("r1"))
+    summary = session.finish()
+    store.seal("complete", summary)
+    assert frames(store)[-2]["kind"] == "episode_end"
+    assert verify(store.directory, ledger).status == "sealed"
