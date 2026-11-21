@@ -200,3 +200,23 @@ boot log, VM configuration, and a manifest with the game commit identifier.
 The [provider page](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free)
 states that this free endpoint logs session data. Using it requires a compatible
 account policy; changing the alias does not resolve the observed ZDR rejection.
+
+## 21 November 2026: NVIDIA live retry passed
+
+`mise run vm:test -- --live --trace` passed on retry using
+`nvidia/nemotron-3.5-lightning:free`, pinned to provider `nvidia` with
+fallbacks disabled. All five returned model responses identify downstream
+provider `Nvidia`. The earlier guardrail rejection is historical evidence;
+this run completed successfully. The harness did not change account settings.
+
+- Completed four tool calls in order: `observe`, `read_character`,
+  `write_memory`, and `action`, followed by the final answer.
+- Recorded five model responses, including 229 reported reasoning tokens.
+  No provider-reported version was returned.
+- Verified 11 observations in local Langfuse under trace ID
+  `540994860feabf7088403317a37ab8de`.
+- Preserved the result, boot log, VM configuration, manifest with game commit,
+  and Langfuse verification under ignored
+  `results/runs/vm-smoke-20261121T074725-9c3a8b041e38/`.
+
+This is a successful live connectivity test, not a completed study trial.

@@ -64,12 +64,12 @@ OPENROUTER_PROVIDER=nvidia
 ```
 
 The model/provider above is the user-requested connectivity route, not a study
-model selection. Both this alias and the dated NVIDIA model reached OpenRouter
-but were rejected with `ZDR violation (guardrail)`: the endpoint did not meet
-the key's zero-data-retention requirement. The initial GPT-4.1 mini/OpenAI route
-was also blocked by guardrails. A compatible route or an account-side policy
-change is needed before a live test can succeed. The setup does not change
-guardrails or enable provider fallbacks.
+model selection. The live Firecracker test passed on 21 November 2026; all five
+responses reported downstream provider `Nvidia`, and local Langfuse stored
+11 observations. Earlier attempts failed under account guardrails, including
+ZDR restrictions. The harness did not change those settings or enable
+provider fallbacks. If the rejection returns, inspect the account policy and
+current endpoint eligibility before retrying.
 
 The native `OpenRouterModel` uses an explicit `OpenRouterProvider`, the base
 URL from the environment, `temperature=0`, `tool_choice="auto"`, and provider
@@ -155,9 +155,9 @@ fallbacks. Failed runs retain their boot log and error result when available.
 
 Verified on 21 November 2026: real Firecracker execution of the offline
 Pydantic AI loop, plus local storage of one agent observation, five generation
-observations, and four tool observations. A live VM request reached
-OpenRouter but was rejected by key guardrails. No successful live response is
-claimed. The final automatic task passed with 11 stored observations after adding a
+observations, and four tool observations. The subsequent live VM retry also passed on the NVIDIA route, with all five
+responses served by `Nvidia` and 11 observations verified in local Langfuse.
+Earlier guardrail failures remain in the validation history. The final automatic task passed with 11 stored observations after adding a
 parent span. `mise run check` passed all 42 tests and static checks; Dagger
 passed those checks and the 60-seed gentle smoke. See the project plan and
 validation notes for evidence identifiers.

@@ -60,7 +60,8 @@ stack is Pydantic AI 2.x through OpenRouter, optional local Langfuse, stdlib
 sandbox/trial/solver/game, and SciPy/Statsmodels/Matplotlib analysis.
 Pydantic AI 2.71.0 and Langfuse SDK 5.2.0 are now pinned and installed.
 The simple native OpenRouter agent is implemented; a successful live model
-response is blocked by the supplied key's guardrails.
+response initially failed under the supplied key's guardrails. A subsequent
+NVIDIA retry passed; see the latest connectivity result below.
 
 ## Connectivity setup: 21 November 2026
 
@@ -93,6 +94,19 @@ This is infrastructure validation, not a study trial or the completed pilot.
 - Pending: the full study runner,
   frozen trial artefacts, scenario solver, evaluator, analysis, and the
   research-level audit/trace schemas remain incomplete.
+
+## Latest connectivity result: 21 November 2026
+
+**Passed:** the live Firecracker test with
+`nvidia/nemotron-3.5-lightning:free` and provider `nvidia`, with fallbacks
+disabled. All five responses reported downstream provider `Nvidia`. The agent
+completed the four expected tools; the automated Langfuse check confirmed
+11 stored observations under trace ID `540994860feabf7088403317a37ab8de`.
+
+The earlier routing blockers above describe previous attempts and no longer
+block this connectivity route. The harness did not change account guardrails.
+See the [live retry evidence](validation.md#21-november-2026-nvidia-live-retry-passed).
+The full research pilot remains pending.
 
 ## Start here
 
