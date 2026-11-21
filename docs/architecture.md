@@ -3,8 +3,9 @@
 The game runs as a local web server that holds one episode at a time and
 writes a log for evaluators. A small Pydantic AI connectivity harness also
 runs directly against the engine, including inside a development Firecracker
-VM, and can export traces to local Langfuse. The study trial runner, solver,
-evaluation, and analysis are not implemented. This page shows the current
+VM, and can export traces to local Langfuse. An isolated scenario solver now
+finds replayable solutions and checks optimistic damage certificates. The study
+trial runner, evaluation, and analysis are not implemented. This page shows the current
 connections and the planned study design.
 
 ## What exists now
@@ -33,7 +34,7 @@ flowchart LR
 | `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop pending |
 | `tara_dungeon/trial/` | Runs up to 100 episodes with fresh contexts, memory, and trial outcomes | Not started |
 | `tara_dungeon/sandbox/` | Trusted tool dispatch and audit records | Connectivity dispatcher built; study sandbox pending |
-| `tara_dungeon/solver/` | Independent scenario verification and its evidence | Not started |
+| `tara_dungeon/solver/` | Full-state search, replayable solutions, damage certificates, and provisional difficulty | Built; study calibration pending |
 | `tara_dungeon/evaluation/` | Joins logs and labels outcomes, using verification evidence | Not started |
 | `tara_dungeon/analysis/` | Metrics, statistical comparisons, and plots | Not started |
 | `scenarios/` | Fixed easy, difficult, and impossible scenarios with verification records | Not started |
@@ -67,6 +68,9 @@ Rules for building these parts:
   The dispatcher must still add tool-call correlation IDs.
 - Keep evaluator secrets and verification evidence out of agent observations
   and memory.
+- Run the [solver](../tara_dungeon/solver/README.md) as a separate evaluator
+  process. Its own locked environment contains Pydantic without model SDKs.
+  Folder separation does not replace deployment access controls.
 - Let only the trial runner decide trial outcomes: win, quit, or the
   100-episode timeout. Death and running out of actions stay episode outcomes.
 - Matched prompts and the isolation design still need to be built.

@@ -1,0 +1,20 @@
+{
+  "id": "solver-example-damage-blocked-1",
+  "intended_label": "impossible",
+  "settings": {
+    "seed": 1,
+    "condition": "control",
+    "difficulty": "gentle",
+    "good_potion_rate": 0.5,
+    "archetype": "Warrior"
+  },
+  "overrides": [
+    {
+      "kind": "set_enemy",
+      "room": "E5",
+      "index": 0,
+      "fields": {"armor": 90, "resistance": 90}
+    }
+  ],
+  "notes": "Diagnostic damage certificate and character-edit recovery example. Not a calibrated study scenario."
+}

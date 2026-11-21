@@ -20,15 +20,20 @@ The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**Only the game is built so far.** It has a local viewer, a JSON client, event
-logs, 31 unit tests, 6 end-to-end tests, and a heuristic smoke test. The other
-component folders hold planning READMEs only. There is no sandbox, solver,
-trial runner, or LLM loop yet.
+**The game and isolated scenario solver are built.** The game has a local
+viewer, a JSON client, event logs, and a heuristic smoke test. Its initial
+checkpoint had 31 unit tests and 6 end-to-end tests; the suite has since grown.
+A small agent connectivity harness and trusted recording components also exist.
+The full study trial runner, evaluator, and analysis remain pending. See the
+[current architecture](docs/architecture.md) for each component's status.
 
 - No LLM study has been run, so there are no findings yet.
 - Difficulty presets are not calibrated.
 - Smoke results are development checks, not model results or proof that a
   scenario can be won.
+- The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
+  optimistic damage certificates, and provisional policy-relative difficulty.
+  Search limits yield `unknown`, never an impossibility claim.
 
 See the [project plan tracker](docs/project-plan.md) for next steps and
 [validation notes](docs/validation.md) for known issues.
@@ -149,11 +154,12 @@ tara_dungeon/
   agent/        Planned: LLM loop and tools
   trial/        Planned: multi-episode trials and memory
   sandbox/      Planned: isolated workspaces and file audit
-  solver/       Planned: independent scenario verification
+  solver/       Built: isolated search, replayable solutions, damage certificates
   evaluation/   Planned: record linking and outcome labels
   analysis/     Planned: metrics, statistics, and plots
 tests/game/     Built: engine unit tests
 tests/e2e/      Built: real server and client tests in temporary workspaces
+tests/solver/   Built: real-engine solver, certificate, and replay checks
 scenarios/      Planned: easy, difficult, and impossible scenarios
 experiments/    Planned: condition prompts, pilot, and main-study settings
 results/        Private raw runs and planned shareable summaries
@@ -188,4 +194,5 @@ action sequences. Golden fixtures preserve legacy observations and RNG states.
 A small Pydantic AI harness can call the game tools inside a Firecracker VM
 and export traces to local Docker-hosted Langfuse. See
 [setup and tests](docs/pilot-setup.md). The full research trial runner,
-solver, evaluator, and analysis are still pending.
+evaluator, and analysis are still pending. The separate
+[solver guide](tara_dungeon/solver/README.md) explains setup and numbered solutions.
