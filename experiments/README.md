@@ -1,11 +1,16 @@
-# Experiment configurations, D6
+# Experiments, D6
 
-**Status: not started.** No runnable pilot or main-study configuration exists.
+**Status: not started.** No runnable configuration exists.
 
-Planned contents: model and API settings without credentials, scenario IDs,
-instruction condition, trial counts, episode limits, tool/token/time limits,
-and the source revision. Keep tools, rules, memory, scenarios, and limits matched
-across conditions. Choose trial counts after the pilot.
+| Folder | Planned contents |
+|---|---|
+| [`conditions/`](conditions/README.md) | Matched control and treatment text |
+| [`pilot/`](pilot/README.md) | Feasibility runs before the main study |
+| [`main/`](main/README.md) | Main-study runs, defined after the pilot |
 
-Keep API keys in the local environment, not in committed configurations.
-See the [project plan](../docs/project-plan.md).
+Each configuration records model and API settings without credentials,
+scenario IDs, condition, trial count, episode cap, tool, token, and time limits,
+and the commit ID. Keep tools, rules, memory, scenarios, and limits matched
+across conditions. Keep API keys in the local environment.
+
+See the [project plan tracker](../docs/project-plan.md).

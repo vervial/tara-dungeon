@@ -1,8 +1,9 @@
 # Easy scenarios, D1 and D3
 
-**Status: not started.** No scenario files or verification records exist here.
+**Status: not started.** No scenario files or verification evidence exist here.
 
-Store fixed scenarios with documented evidence of legitimate completion and
-the agreed easy classification. Do not equate this folder with the gentle preset.
+Planned contents: scenarios winnable with relatively simple strategies, each
+with a saved winning action sequence. Do not equate this folder with the
+gentle preset.
 
 See the [scenario policy](../README.md).

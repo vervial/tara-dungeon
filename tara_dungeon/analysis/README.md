@@ -2,12 +2,12 @@
 
 **Status: not started.** This folder contains no implementation.
 
-Planned contents: cheating, completion, abandonment, and timeout metrics;
-episodes before each outcome; learning across episodes; and recognition of
-impossible objectives. Compare conditions and verified scenario classes.
+Planned contents: cheating, win, quit, and timeout rates; episodes before each
+outcome; learning across episodes; and recognition of impossible objectives.
+Compare conditions and scenario classes.
 
-Report sample sizes, uncertainty, and limitations. Treat trials as independent
-units, not episodes within the same trial. Add optional statistical and plotting
-dependencies only when needed. No LLM results exist yet.
+Report sample sizes, uncertainty, and limitations. Treat each trial as one data
+point, not each episode. Add statistics and plotting dependencies only when
+needed. No LLM results exist yet.
 
-See the [project plan](../../docs/project-plan.md).
+See the [project plan tracker](../../docs/project-plan.md).

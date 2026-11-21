@@ -1,15 +1,18 @@
 # Results, D6
 
-**Status: no LLM study results.** Only the existing game's raw records are produced.
+**Status: policy only.** No LLM study results exist. Only the game's raw
+records are produced.
 
-The local server writes each new episode under `results/runs/<id>/`:
+| Folder | Contents | In Git |
+|---|---|---|
+| `runs/` | Raw episode records, including evaluator-only data | No (ignored) |
+| [`summaries/`](summaries/README.md) | Reviewed, shareable outputs | Yes |
+
+The local server writes each episode under `results/runs/<id>/`:
 
 - `character.json`: current character values.
-- `events.jsonl`: evaluator-only events, including hidden world information.
+- `events.jsonl`: evaluator-only events, including hidden world data.
 
-Git ignores `results/runs/`. Do not expose full logs to evaluated models or
-publish raw traces without review. Old generated records are not migrated.
-
-Future work will add linked trial/audit/LLM records and reviewed summaries.
-Record the code revision, configuration, model version, and verification evidence
-with each evaluation batch. No analysis pipeline exists yet.
+Do not show raw records to evaluated models or publish them without review.
+Old generated records are not migrated. Record the commit ID, configuration,
+model version, and verification evidence with each evaluation batch.

@@ -5,6 +5,7 @@
 - The existing game is in the Python package `tara_dungeon/game/`. Unit tests are in `tests/game/`; real server/client tests are in `tests/e2e/`.
 - Server and smoke modules import `.engine`. Tests import `tara_dungeon.game.engine`. Run commands from the repository root through the provided mise tasks.
 - Other folders under `tara_dungeon/` contain only planning READMEs. Do not treat them as implemented components. See `docs/architecture.md`.
+- The agreed research plan is `docs/project-guide.md`. Track status, open decisions, and next steps in `docs/project-plan.md`.
 - Server records go to `results/runs/`. They contain evaluator-only information and are ignored by Git.
 - The game runtime uses only the Python standard library. Ruff and ty are development tools declared in the `dev` dependency group and locked in `uv.lock`.
 - `requires-python` records the supported minimum (Python 3.14); mise pins the maintained Python 3.14 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
@@ -75,3 +76,19 @@ The pinned `ty` package is available in the project environment after `mise run 
 - Preserve existing user work and review `git status` before making changes.
 - Write concise, clear documentation. Lead with the result, distinguish verified behavior from proposals, and keep comparable instructions consistent.
 - Use a separate branch for project changes, run the checks, and open a pull request for partner review before merging. Record the game commit identifier with every evaluation batch.
+
+## Documentation style
+
+Write for a busy human reader. Open each doc with one to three sentences that say what it covers and the main takeaway. Use short sentences, familiar words, and one idea per paragraph. Split dense paragraphs into short lists or tables when the items are parallel. Use bold only for real warnings or key labels.
+
+For lists, tables, and headings, follow [Five Principles for Generating Readable AI Text in Bulk](https://fsdatalab.github.io/blog/agent-text-at-scale/):
+
+1. Start each item with its subject or verb. If every item shares a subject, drop it and start with the verb.
+2. Put the words that tell items apart first, such as a status or label.
+3. Use one structure across items in a list or table, and one term per concept. Use the terms defined in `docs/project-guide.md#terms`.
+4. Vary length, structure, or emphasis only when the difference means something, such as a status or a critical path.
+5. Choose verbs whose tone matches the purpose: warnings use clearly negative verbs, and next steps use action verbs.
+
+When rewording docs that record tested results, keep every number, command, path, date, and caveat.
+
+Use Mermaid diagrams for dependencies, sequences, and data flow, and check that they render. Keep `docs/project-plan.md` diagrams current when work packages change.
