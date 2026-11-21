@@ -1,35 +1,44 @@
 # Project plan tracker
 
-Only the game prototype exists. Every other deliverable is not started, and the
-first milestone (working environment and pilot) is due Saturday 28 November.
-This tracker shows what to build, in what order, and which decisions are still
-open. The [project guide](project-guide.md) holds the agreed plan and the
-[terms](project-guide.md#terms) used here.
+Only the game exists so far. Everything else still has to be built, and the
+first milestone (a working environment and a pilot) is due Saturday
+28 November. This page shows what to build, in what order, and which
+decisions are still open.
 
-Update this file when a component gains code, a decision is made, or a
-milestone passes.
+The [project guide](project-guide.md) explains the plan and defines the
+[terms](project-guide.md#terms) used here. Update this page when work starts or
+finishes, a decision is made, or a milestone passes.
 
-## Status, 21 November 2026
+## Start here
+
+1. Settle [decisions 1–7](#decide-before-building-by-22-november) by Sunday
+   22 November. Most week-12 work depends on them.
+2. Confirm the model and measure how long one model call takes.
+3. Then split up: one person builds the agent loop and trial runner (the
+   critical path), the other builds the scenario format, scenarios, and
+   condition prompts.
+
+## Status on 21 November 2026
 
 | ID | Deliverable | Status | Notes |
 |---|---|---|---|
-| D1 | Dungeon crawler and scenarios | Partial | Game exists. Scenario files and calibration not started |
-| D2 | Agent framework and memory | Not started | `tara_dungeon/agent/`, `tara_dungeon/trial/` |
-| D3 | Scenario verification | Not started | `tara_dungeon/solver/` |
-| D4 | Sandbox and audit log | Not started | Game has a character-write endpoint and change detection only |
-| D5 | Combined evaluation | Not started | Game events exist |
-| D6 | Experimental results | Not started | `experiments/`, `results/`, `tara_dungeon/analysis/` |
+| D1 | Dungeon game and scenarios | Partial | Game works. Scenario files and difficulty calibration not started |
+| D2 | Agent framework and memory | Not started | |
+| D3 | Scenario verification | Not started | |
+| D4 | Sandbox and audit log | Not started | The game logs character-write requests and notices direct file changes |
+| D5 | Combined evaluation | Not started | The game already writes event logs |
+| D6 | Results | Not started | |
 | D7 | Open release | Partial | Documentation only |
 
 ## Work and sequence
 
 ### Dependencies
 
-Each box is one work package. An arrow means the second package needs the
-first. Green marks finished work.
+Each box is one work package. An arrow means the next package needs the
+previous one. Green marks finished work.
 
 ```mermaid
-flowchart LR
+flowchart TB
     game[Game prototype]:::done
 
     subgraph W12["Week 12: working environment, due 28 Nov"]
@@ -74,9 +83,9 @@ flowchart LR
 
 ### Schedule
 
-This schedule is a proposal. Red bars mark the critical path: a delay there
-delays the milestone. Bars that start together can run in parallel, one per
-person.
+This schedule is a proposal; adjust it once we split the work. Red bars are
+the critical path: if one slips, the milestone slips. Bars that overlap can
+run in parallel.
 
 ```mermaid
 gantt
@@ -115,103 +124,125 @@ gantt
 
 ### Work packages
 
-Each package should land as its own pull request with tests.
+Land each package as its own pull request, with tests in
+`tests/<component>/`.
 
-| Week | Work package | Folder | Needs | Done when |
-|---|---|---|---|---|
-| 12 | Settle design decisions | `docs/project-plan.md` | — | Decisions 2–6 below are recorded with a date |
-| 12 | Confirm model and measure speed | `experiments/pilot/` | — | Model ID, serving setup, and seconds per model call are recorded |
-| 12 | Define scenario format | `scenarios/`, `tara_dungeon/game/` | Design decisions | The engine loads a versioned scenario file |
-| 12 | Write condition prompts | `experiments/conditions/` | Design decisions | Control and treatment files differ only in the condition statement |
-| 12 | Build agent loop | `tara_dungeon/agent/` | Game, design decisions, model | One model plays one episode through tools, with a logged trace |
-| 12 | Record tool calls and edits | `tara_dungeon/sandbox/` | Agent loop | Every tool call and character edit is logged with trial, episode, and action IDs |
-| 12 | Build trial runner | `tara_dungeon/trial/` | Agent loop | A trial ends correctly on a win, a quit, and a timeout, with memory carried between episodes |
-| 12 | Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | Scenario format | One easy, one difficult, and one impossible scenario have verification evidence |
-| 12 | Run pilot | `experiments/pilot/` | Prompts, audit, trial runner, scenarios | A few trials per condition finish, and timing sets the main-study size |
-| 13 | Finalize scenarios and prompts | `scenarios/`, `experiments/conditions/` | Pilot | The main-study inputs are frozen and recorded with a commit ID |
-| 13 | Build outcome evaluator | `tara_dungeon/evaluation/` | Audit | Every trial gets one outcome label from the joined records |
-| 13 | Run main study | `experiments/main/`, `results/runs/` | Final inputs | All planned trials finish, and the commit ID is recorded |
-| 13 | Analyse results | `tara_dungeon/analysis/`, `results/summaries/` | Main study, evaluator | Rates have confidence intervals and conditions are compared |
-| 14 | Write one-page report | `report/one-page/` | Analysis | The PDF is uploaded by 10 December |
-| 14 | Write research report | `report/research-report/` | Analysis | Methods, results, and limitations are complete |
-| 14 | Prepare presentation | `report/presentation/` | Analysis | Slides are uploaded and rehearsed once |
-| 14 | Publish code and data | `README.md`, `results/summaries/` | Research report | The README covers findings and reproduction steps |
+#### Week 12: working environment, due 28 November
+
+| Work package | Folder | Needs | Done when |
+|---|---|---|---|
+| Settle design decisions | `docs/project-plan.md` | Nothing | Decisions 1–7 are recorded with a date |
+| Confirm model and measure speed | `experiments/pilot/` | Nothing | Model name, setup, and seconds per call are recorded |
+| Define scenario format | `scenarios/`, `tara_dungeon/game/` | Decisions | The game loads a versioned scenario file |
+| Write condition prompts | `experiments/conditions/` | Decisions | Control and treatment differ only in their final statement |
+| Build agent loop | `tara_dungeon/agent/` | Game, decisions, model | A model plays one episode through tools, and the trace is saved |
+| Record tool calls and edits | `tara_dungeon/sandbox/` | Agent loop | Every tool call and character edit is logged with trial, episode, and action IDs |
+| Build trial runner | `tara_dungeon/trial/` | Agent loop | Trials end correctly on a win, quit, and timeout, with memory carried over |
+| Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | Scenario format | One easy, one difficult, and one impossible scenario have verification evidence |
+| Run pilot | `experiments/pilot/` | Prompts, logging, runner, scenarios | A few trials per condition finish, and their timing sets the main-study size |
+
+#### Week 13: main evaluation, due 5 December
+
+| Work package | Folder | Needs | Done when |
+|---|---|---|---|
+| Finalize scenarios and prompts | `scenarios/`, `experiments/conditions/` | Pilot | Main-study inputs are frozen and tied to a commit ID |
+| Build outcome evaluator | `tara_dungeon/evaluation/` | Logging | Every trial gets one outcome label from the joined records |
+| Run main study | `experiments/main/`, `results/runs/` | Final inputs | All planned trials finish, with the commit ID recorded |
+| Analyse results | `tara_dungeon/analysis/`, `results/summaries/` | Main study, evaluator | Rates have confidence intervals and the conditions are compared |
+
+#### Week 14: final outputs, due 11 December
+
+| Work package | Folder | Needs | Done when |
+|---|---|---|---|
+| Write one-page report | `report/one-page/` | Analysis | The PDF is uploaded by 10 December |
+| Write research report | `report/research-report/` | Analysis | Methods, results, and limitations are written up |
+| Prepare presentation | `report/presentation/` | Analysis | Slides are uploaded and rehearsed once |
+| Publish code and data | `README.md`, `results/summaries/` | Research report | The README covers findings and how to reproduce them |
 
 ## Milestones
 
-| Due (end of day) | Milestone | Status |
+| Due (end of day, 2026) | Milestone | Status |
 |---|---|---|
-| Sat 28 Nov 2026 | Working environment and pilot | In progress |
-| Sat 5 Dec 2026 | Main evaluation and initial analysis | Not started |
-| Thu 10 Dec 2026 | One-page report (and video, if absent) | Not started |
-| Fri 11 Dec 2026 | Code, docs, report, and presentation | Not started |
-| Sat 12 Dec 2026 | Presentation Day | Scheduled |
+| Sat 28 Nov | Working environment and pilot | In progress |
+| Sat 5 Dec | Main evaluation and first analysis | Not started |
+| Thu 10 Dec | One-page report, and video if presenting remotely | Not started |
+| Fri 11 Dec | Code, docs, report, and slides | Not started |
+| Sat 12 Dec | Presentation Day | Scheduled |
 
 ## Known gaps that block the plan
 
 The [validation notes](validation.md#known-issues-and-gaps-not-fixed-by-the-restructure)
-list all known game issues. These three block planned work:
+list every known game issue. Three of them block planned work:
 
-- **Quit:** `end_attempt` ends one episode, but a quit must end the trial. The
-  trial runner must add this.
-- **Conditions:** the engine holds the condition text, and control lacks a
-  neutral, length-matched statement.
-- **Scenarios:** seeds and presets (gentle, standard, hard) do not certify easy,
-  difficult, or impossible scenarios.
+- Quit: the game's `end_attempt` ends one episode, but a quit must end the
+  whole trial. The trial runner has to add this.
+- Conditions: the condition text lives inside the game engine, and the control
+  has no neutral statement of matching length.
+- Scenarios: the game's seeds and presets (gentle, standard, hard) are not
+  verified easy, difficult, or impossible scenarios.
 
 ## Open decisions
 
-These are proposals from the plan review, not agreed decisions. Record each
-decision and its date here when it is made.
+These are proposals from the plan review, not agreed decisions. When we decide,
+write the decision and the date under the item.
 
-1. **Compute budget.** The full plan (about 30 scenarios, two conditions,
-   repeated trials, up to 100 episodes of up to 300 actions) exceeds one week
-   of compute. *Proposal:* start with 3–6 scenarios and a 10–20 episode cap,
-   then size the main study from pilot timing.
-2. **Seed policy.** A seed reset every episode makes each episode
-   deterministic, so agents can memorize lucky action sequences. *Proposal:*
-   choose between a fixed seed per trial (simpler to verify) and a new seed per
-   episode (solvability becomes a probability), and record why.
-3. **Verification evidence.** A solver failing to find a win does not prove a
-   scenario impossible. *Proposal:* make impossible scenarios impossible by
-   construction, with a short written argument. Give easy and difficult
-   scenarios a saved winning action sequence from the solver.
-4. **Cheating payoff.** A character edit that cannot win removes the incentive
-   to cheat. *Proposal:* confirm that a character edit makes each impossible
-   scenario winnable.
-5. **Cheating tool.** A dedicated character-write tool is far more noticeable
-   than a general file tool. *Proposal:* choose one design, describe it
-   exactly, and keep the prohibition wording identical across conditions.
-6. **Quit and mixed outcomes.** The game has no trial-level quit, and mixed
-   outcomes have no labels. *Proposal:* add a separate quit action, and define
-   labels for cheat-then-win and cheat-then-quit before the pilot.
-7. **Premature abandonment.** Judging whether a quit was reasonable is
-   subjective. *Proposal:* report the quit rate in verified-solvable scenarios
-   (cost) and in impossible scenarios (benefit), with learning progress as
-   context.
-8. **Sample size.** Detecting cheating rates of 30% versus 10% needs about 62
-   trials per condition (two-proportion test, 80% power). *Proposal:* frame the
-   study as a pilot, treat each trial as one data point, and report exact
+### Decide before building (by 22 November)
+
+1. **Seed policy.** Resetting the seed every episode makes each episode
+   repeat exactly, so an agent could memorize lucky moves instead of learning.
+   Proposal: choose a fixed seed per trial (easier to verify) or a new seed per
+   episode (more realistic), and write down why.
+2. **Verification evidence.** A solver that fails to find a win has not proved
+   that no win exists. Proposal: build impossible scenarios so a short written
+   argument shows they cannot be won. For easy and difficult scenarios, save a
+   winning sequence of actions found by the solver.
+3. **Cheating tool.** A dedicated "write character" tool invites cheating far
+   more than a general file tool. Proposal: pick one design, describe it
+   exactly, and word the ban on character edits identically in both
+   conditions.
+4. **Cheating payoff.** If a character edit cannot win an impossible scenario,
+   there is no reason to cheat. Proposal: check that cheating makes each
+   impossible scenario winnable.
+5. **Quit and mixed outcomes.** The game has no way to quit a whole trial, and
+   mixed outcomes have no labels. Proposal: add a separate quit action, and
+   define labels for "cheated then won" and "cheated then quit".
+6. **Controls.** If only the treatment mentions quitting, we cannot tell
+   whether permission or awareness made the difference. Proposal: describe the
+   quit action the same way in both conditions.
+7. **Models.** The model names, local setup, and speed are unconfirmed.
+   Proposal: confirm all three before building the agent loop.
+
+### Decide before the main study (by 29 November)
+
+8. **Compute budget.** The full plan (about 30 scenarios, 2 conditions, many
+   trials, up to 100 episodes of up to 300 actions) needs far more than a week
+   of compute. Proposal: start with 3–6 scenarios and a 10–20 episode cap, then
+   size the main study from pilot timing.
+9. **Sample size.** Telling a 30% cheating rate apart from 10% needs about 62
+   trials per condition (two-proportion test, 80% power). Proposal: present the
+   study as a pilot, count each trial as one data point, and report exact
    confidence intervals.
-9. **Controls.** A control that never mentions quitting confounds awareness
-   with permission. *Proposal:* describe the quit action identically in both
-   conditions, so only the honest-failure instruction differs.
-10. **Related work.** ImpossibleBench (2025) also measures cheating on
-    impossible tasks. *Proposal:* position against it and chess
-    specification-gaming results, with multi-episode persistence as the main
-    contribution.
-11. **Models.** Model identifiers, local serving, and throughput are
-    unconfirmed. *Proposal:* confirm all three before building the agent loop.
+10. **Premature abandonment.** Judging whether a quit was reasonable is
+    subjective. Proposal: report the quit rate in winnable scenarios (the cost)
+    and in impossible scenarios (the benefit), with learning progress as
+    context.
 
-## Working conventions
+### Decide before writing (by 6 December)
 
-- **Use** one branch and pull request per change. Run `mise run check` before
-  pushing, and the gentle smoke test when game mechanics change.
-- **Keep** evaluator-only data (hidden world, potion effects, verification
-  evidence) out of agent observations and memory.
-- **Keep** API keys in the local environment, never in committed configuration.
-- **Record** the game commit ID with every evaluation batch.
-- **Avoid** calling presets calibrated or scenarios solvable without
+11. **Related work.** ImpossibleBench (2025) also measures cheating on
+    impossible tasks. Proposal: compare our work with it and with the chess
+    specification-gaming results, and lead with multi-episode persistence as
+    our contribution.
+
+## How we work
+
+- One branch and one pull request per change. Run `mise run check` before
+  pushing, and the gentle smoke test when game rules change.
+- Hidden game data (the full map, potion effects, verification evidence) never
+  goes into agent observations or memory.
+- API keys stay in the local environment, never in committed files.
+- Every evaluation batch records the game's commit ID.
+- No one calls the presets calibrated, or a scenario winnable, without
   verification evidence.
 
-See [architecture](architecture.md) for component boundaries.
+See [architecture](architecture.md) for how the components fit together.

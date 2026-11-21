@@ -11,4 +11,4 @@
 Describe methods, results, uncertainty, limitations, and reproduction steps.
 Negative or inconclusive results are valid outcomes.
 
-See [programme deadlines](../docs/project-guide.md#programme-deadlines-and-outputs).
+See [programme deadlines](../docs/project-guide.md#programme-deadlines).

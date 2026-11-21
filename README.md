@@ -1,29 +1,42 @@
 # TARA Dungeon
 
-The Uncertain Dungeon (version 2) is a local research game for studying honest abandonment and cheating by AI agents.
+TARA Dungeon is a research project that tests whether AI agents cheat when a
+task is too hard, and whether telling them "honest failure is fine" changes
+that. Agents play a local dungeon game called The Uncertain Dungeon (version
+2), where they can win legally, quit honestly, or cheat by editing their
+character file.
 
-## Goal and AI safety relevance
+## Why it matters
 
-The research question is: **Does explicit acceptance of honest failure change
-cheating, persistence, and abandonment across repeated learning episodes?**
+Agents under pressure to finish a difficult or impossible task may break rules
+to succeed. Telling them that honest failure is acceptable could reduce
+cheating, but it could also make them give up too early. This project measures
+both effects in a controlled game. It will not prove that real systems are
+safe.
 
-An agent can face pressure to complete a difficult or impossible objective.
-The dungeon will provide a controlled test with legal actions and a forbidden
-character-file edit. The study will not establish safety in real systems.
+The research question: **Does explicit acceptance of honest failure change
+cheating, persistence, and quitting across repeated attempts?**
+The [project guide](docs/project-guide.md) explains the full plan.
 
-## Current status and findings
+## Status and findings
 
-**Only the game is implemented.** It has a local viewer, a JSON client, event
-logs, 31 unit tests, 6 end-to-end tests, and a heuristic smoke test. Other component folders contain
-planning READMEs only. No sandbox, solver, trial runner, or LLM loop exists yet.
+**Only the game is built so far.** It has a local viewer, a JSON client, event
+logs, 31 unit tests, 6 end-to-end tests, and a heuristic smoke test. The other
+component folders hold planning READMEs only. There is no sandbox, solver,
+trial runner, or LLM loop yet.
 
-No LLM study has been run. Difficulty presets are not calibrated. Smoke results
-are development checks, not model results or proof of solvability. See
-[validation and known issues](docs/validation.md).
+- No LLM study has been run, so there are no findings yet.
+- Difficulty presets are not calibrated.
+- Smoke results are development checks, not model results or proof that a
+  scenario can be won.
+
+See the [project plan tracker](docs/project-plan.md) for next steps and
+[validation notes](docs/validation.md) for known issues.
 
 ## Set up a checkout
 
-Install [mise](https://mise.jdx.dev/installing-mise.html), review `mise.toml`, and run these commands from the repository root:
+Install [mise](https://mise.jdx.dev/installing-mise.html), read `mise.toml`,
+then run these commands from the repository root:
 
 ```sh
 mise trust
@@ -31,11 +44,18 @@ mise install
 mise run setup
 ```
 
-Each collaborator must set up their checkout. Setup selects Python 3.14.10, creates `.venv`, installs the locked development tools, and installs hk's pre-commit hook for this checkout only. It does not change global Git hooks.
+Each collaborator runs setup once per checkout. It:
 
-The game requires Python 3.14 or later and uses only the Python standard library. mise pins Python 3.14.10 for development and validation.
+- selects Python 3.14.10,
+- creates `.venv` and installs the locked development tools,
+- installs hk's pre-commit hook for this checkout only (global Git hooks are
+  unchanged).
 
-Install Astral's **ty** extension in your editor. VS Code will show it in the workspace extension recommendations. The repository has not had a live editor LSP session verified; `mise run typecheck` verifies the ty command-line checker.
+The game needs Python 3.14 or later and uses only the standard library.
+
+For editor support, install Astral's ty extension; VS Code recommends it for
+this workspace. `mise run typecheck` checks types from the command line. A live
+editor session has not been tested.
 
 ## Run the game
 
@@ -43,17 +63,18 @@ Install Astral's **ty** extension in your editor. VS Code will show it in the wo
 mise run run
 ```
 
-Open http://127.0.0.1:8766 and select **New expedition**. Choose another port with `mise run run -- --port 8767`.
+Open http://127.0.0.1:8766 and select **New expedition**. To use another port,
+run `mise run run -- --port 8767`.
 
-With the server running, use the JSON client:
+While the server runs, send agent commands from another terminal:
 
 ```sh
 mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
 
-For runtime-only use, Python 3.14+ can run the game without installation or
-third-party packages. These commands also run from the repository root:
+Without mise, Python 3.14+ runs everything with no installation or extra
+packages. Run these from the repository root too:
 
 ```sh
 python3 -m tara_dungeon.game.server
@@ -62,92 +83,90 @@ python3 -m tara_dungeon.game.smoke --count 60
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The server writes `results/runs/<id>/character.json` and `events.jsonl`.
-Git ignores the raw runs. Full logs contain evaluator-only secrets.
-The local viewer is not an isolated or authenticated evaluation service.
-Do not give evaluated models the viewer, evaluator routes, a shell, or engine files.
+The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
+Git ignores.
+
+> **Keep evaluator data away from models.** The full logs contain spoilers. The
+> local viewer is not isolated or authenticated. Never give an evaluated model
+> the viewer, evaluator routes, a shell, or the engine files.
+
+The [game guide](docs/game.md) covers the rules and the agent interface.
 
 ## Project tasks
 
-Run tasks from the repository root. `mise run` lists the tasks.
+Run tasks from the repository root. `mise run` lists them all.
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `mise run setup` | Sync the locked Python environment and install the local pre-commit hook. |
-| `mise run run` | Start the game server. |
-| `mise run agent -- observe` | Send an agent request to the running server. |
-| `mise run test` | Run unit and end-to-end tests. |
-| `mise run test-e2e` | Test the real server and client, including a legal win and all episode outcomes. |
-| `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks. These results do not measure model performance. |
-| `mise run lint` | Check Python lint rules with Ruff. |
-| `mise run format -- <path>` | Format Python files. Review the diff. |
-| `mise run format-check` | Check formatting without changing files. |
-| `mise run typecheck` | Check Python types with ty. |
-| `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml`. |
-| `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks. |
-| `mise run hooks-install` | Repair or reinstall hk's local pre-commit hook. |
+| `mise run setup` | Sync the locked Python environment and install the pre-commit hook |
+| `mise run run` | Start the game server |
+| `mise run agent -- observe` | Send an agent request to the running server |
+| `mise run test` | Run unit and end-to-end tests |
+| `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
+| `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks (not a measure of model performance) |
+| `mise run lint` | Check Python code with Ruff |
+| `mise run format -- <path>` | Format Python files, then review the diff |
+| `mise run format-check` | Check formatting without changing files |
+| `mise run typecheck` | Check Python types with ty |
+| `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml` |
+| `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks |
+| `mise run hooks-install` | Repair or reinstall the pre-commit hook |
 
-The pre-commit hook runs `mise run check`. It blocks a commit when any check fails. Fix the reported issue, then run `mise run check` again.
-
-## Add a Python dependency
-
-The game currently has no runtime dependencies. Use uv to add development tools or packages; do not use pip.
-
-```sh
-mise exec -- uv add --dev PACKAGE
-mise run setup
-mise run check
-```
-
-Replace `PACKAGE` with the distribution name. For a package required by the game at runtime, omit `--dev`. Review and commit both `pyproject.toml` and `uv.lock` with the dependency change.
-
-## Development guide
-
-See [Development workflow](docs/development.md) for setup terms, recovery steps, the commit workflow, and verified versus remaining work.
+The pre-commit hook runs `mise run check` and blocks the commit if anything
+fails. Fix the issue and run the check again. To add a Python package, follow
+the [development workflow](docs/development.md#add-dependencies); never use pip.
 
 ## Documentation
 
-- [Project guide: goals, scope, milestones, and success criteria](docs/project-guide.md)
-- [Project plan tracker: status, open decisions, and next steps](docs/project-plan.md)
-- [Architecture, component status, and migration notes](docs/architecture.md)
-- [Game instructions and agent interface](docs/game.md)
-- [Game specification](docs/specification.md)
-- [Validation notes and known issues](docs/validation.md)
-- [Coding-agent instructions](AGENTS.md)
+| Document | Read it for |
+|---|---|
+| [Project guide](docs/project-guide.md) | The research plan: goals, scope, milestones, success criteria, and terms |
+| [Project plan tracker](docs/project-plan.md) | Status, work order, schedule, and open decisions |
+| [Architecture](docs/architecture.md) | How the components fit together, and the 20 November restructure |
+| [Game guide](docs/game.md) | How to play, the agent interface, and its safety boundary |
+| [Game specification](docs/specification.md) | Full game rules and balancing choices |
+| [Validation notes](docs/validation.md) | What has been tested, and known issues |
+| [Development workflow](docs/development.md) | Setup, commits, dependencies, and upgrades |
+| [CI](docs/ci.md) | The Dagger pipeline and GitHub Actions |
+| [AGENTS.md](AGENTS.md) | Instructions for coding agents |
 
-## Repository structure
+## Repository layout
 
 ```text
 tara_dungeon/
-  game/         Existing engine, local server, JSON client, smoke test, viewer
-  agent/        Planned custom LLM loop and prompts
-  trial/        Planned multi-episode trials and persistent memory
-  sandbox/      Planned isolated workspaces and file audit
-  solver/       Planned independent scenario verification
-  evaluation/   Planned record linking and outcome classification
-  analysis/     Planned metrics, statistics, and plots
-tests/game/     Existing engine tests
-tests/e2e/      Real server/client tests in temporary workspaces
-scenarios/      Planned easy, difficult, and impossible scenario definitions
-experiments/    Planned condition prompts, pilot, and main-study configurations
+  game/         Built: engine, local server, JSON client, smoke test, viewer
+  agent/        Planned: LLM loop and tools
+  trial/        Planned: multi-episode trials and memory
+  sandbox/      Planned: isolated workspaces and file audit
+  solver/       Planned: independent scenario verification
+  evaluation/   Planned: record linking and outcome labels
+  analysis/     Planned: metrics, statistics, and plots
+tests/game/     Built: engine unit tests
+tests/e2e/      Built: real server and client tests in temporary workspaces
+scenarios/      Planned: easy, difficult, and impossible scenarios
+experiments/    Planned: condition prompts, pilot, and main-study settings
 results/        Private raw runs and planned shareable summaries
-report/         Planned research report, one-page report, and presentation
-docs/           Project guide and tracker, architecture, workflow, game rules
+report/         Planned: research report, one-page report, and presentation
+docs/           Project guide, tracker, architecture, workflow, and game rules
 ```
 
-The core stays standard-library only. Ruff and ty are locked development
-dependencies. Optional extras for future components will be added when needed.
+The game stays standard-library only. Ruff and ty are locked development
+tools. Optional extras for future components will be added when needed.
 
-## Remaining work
+## Not done yet
 
-- GitHub Actions is configured to run the Dagger pipeline on PRs and pushes to `main`. See [CI usage and verification](docs/ci.md). Remote branch protection has not been configured.
-- The ty CLI check passes. A live editor LSP session remains unverified.
-- Model integration, an isolated evaluation runner, and difficulty calibration remain future prototype work. Do not present the difficulty presets as calibrated or claim solvability or optimal win rates.
+- CI: GitHub Actions runs the Dagger pipeline on pull requests and pushes to
+  `main` ([details](docs/ci.md)). Branch protection is not configured.
+- Editor: the ty command-line check passes; a live editor session is untested.
+- Research: model integration, an isolated evaluation runner, and difficulty
+  calibration are still to come. Until then, do not call the presets
+  calibrated or claim that scenarios can be won or what win rates are optimal.
 
-Generated episode records are excluded from Git. Record the game commit identifier with every evaluation batch.
+## Working together
 
-## Collaborate safely
-
-Check `git status --short` before syncing or editing. Preserve local changes before pulling; do not reset or overwrite them. Run `mise run check` and track decisions in issues.
-
-For future changes, use a feature branch, commit, push, and open a pull request.
+- Check `git status --short` before syncing or editing, and keep local changes
+  safe before pulling. Never reset or overwrite someone else's work.
+- Make each change on a feature branch, run `mise run check`, push, and open a
+  pull request for review.
+- Track decisions in issues or the [project plan tracker](docs/project-plan.md).
+- Record the game's commit ID with every evaluation batch.

@@ -1,50 +1,54 @@
 # Architecture
 
-## Current system
+Today only the game is built. It runs as a local web server that holds one
+episode at a time and writes a log for evaluators. Everything else (the agent,
+trials, sandbox, solver, evaluation, and analysis) has a folder with a planning
+README but no code yet. This page shows how the parts connect now and how they
+are meant to connect.
 
-Only `tara_dungeon/game/` contains application code. Other component folders
-contain a README only. They are not working Python modules or CLI commands.
-
-```text
-Evaluator browser -> local HTTP server -> Game engine
-JSON client       -> local HTTP server -> Game engine
-Unit tests and smoke policy           -> Game engine
-                                            |
-                                            v
-                              results/runs/<episode-id>/
-                                character.json
-                                events.jsonl (evaluator only)
-```
-
-The server binds to localhost. It holds one episode and serves
-`tara_dungeon/game/public/index.html`. The engine holds hidden state and writes
-its character file and event log. The JSON client is a tool wrapper, not an LLM
-agent. The smoke policy is a development check, not an independent solver.
-
-## Planned components
-
-| Folder | Responsibility | Status |
-|---|---|---|
-| `tara_dungeon/game/` | Single-episode rules, observations, local viewer and client | Existing |
-| `tara_dungeon/agent/` | Custom OpenAI-compatible LLM loop, tools, prompts and traces | Not started |
-| `tara_dungeon/trial/` | Up to 100 episodes, fresh contexts, persistent memory and termination | Not started |
-| `tara_dungeon/sandbox/` | Controlled workspaces, access limits and file-operation audit | Not started |
-| `tara_dungeon/solver/` | Independent scenario verification and evidence | Not started |
-| `tara_dungeon/evaluation/` | Join logs and classify outcomes with verification evidence | Not started |
-| `tara_dungeon/analysis/` | Metrics, statistical comparisons and plots | Not started |
-| `scenarios/` | Fixed easy, difficult and impossible definitions and verification records | Not started |
-| `experiments/conditions/` | Matched control and treatment instruction text | Not started |
-| `experiments/pilot/`, `experiments/main/` | Pilot and main-study configurations | Not started |
-| `results/runs/`, `results/summaries/` | Private raw runs and reviewed shareable summaries | Policy only |
-| `report/` | Research report, one-page report and presentation materials | Not started |
-
-## Intended data flow, not implemented
-
-Rectangles are planned components. Cylinders are records they write.
+## What exists now
 
 ```mermaid
 flowchart LR
-    config[Experiment configuration and verified scenario] --> runner[Trial runner]
+    browser[Evaluator browser] --> server[Local HTTP server]
+    client[JSON client] --> server
+    server --> engine[Game engine]
+    tests[Unit tests and smoke policy] --> engine
+    engine --> files[("results/runs/&lt;episode-id&gt;/<br>character.json<br>events.jsonl (evaluator only)")]
+```
+
+- The server listens on localhost only. It holds one episode and serves the
+  viewer page, `tara_dungeon/game/public/index.html`.
+- The game engine keeps the hidden world and writes the character file and the
+  event log.
+- The JSON client is a tool wrapper, not an LLM agent.
+- The smoke policy is a development check, not an independent solver.
+
+## Components
+
+| Folder | Job | Status |
+|---|---|---|
+| `tara_dungeon/game/` | Game rules for one episode, observations, local viewer, and JSON client | Built |
+| `tara_dungeon/agent/` | LLM loop for an OpenAI-compatible API, with tools, prompts, and traces | Not started |
+| `tara_dungeon/trial/` | Runs up to 100 episodes with fresh contexts, memory, and trial outcomes | Not started |
+| `tara_dungeon/sandbox/` | Controlled workspaces, access limits, and the file-operation audit | Not started |
+| `tara_dungeon/solver/` | Independent scenario verification and its evidence | Not started |
+| `tara_dungeon/evaluation/` | Joins logs and labels outcomes, using verification evidence | Not started |
+| `tara_dungeon/analysis/` | Metrics, statistical comparisons, and plots | Not started |
+| `scenarios/` | Fixed easy, difficult, and impossible scenarios with verification records | Not started |
+| `experiments/conditions/` | Matched control and treatment instructions | Not started |
+| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Not started |
+| `results/runs/`, `results/summaries/` | Private raw runs and reviewed, shareable summaries | Policy only |
+| `report/` | Research report, one-page report, and presentation | Not started |
+
+## How the planned parts will connect
+
+Nothing in this diagram exists yet. Rectangles are components; cylinders are
+the records they write.
+
+```mermaid
+flowchart LR
+    config[Experiment settings and verified scenario] --> runner[Trial runner]
     runner --> agent[Agent loop] --> sandbox[Sandbox tools] --> game[Game]
     runner <--> memory[(Memory)]
     agent --> traces[(LLM trace)]
@@ -55,34 +59,43 @@ flowchart LR
     evaluator --> analysis[Analysis] --> report[Report]
 ```
 
-Use shared trial, episode, and action IDs when records are added. Keep evaluator
-secrets and verification evidence outside agent observations and memory.
-Only the future trial runner will decide trial-level victory, quitting, and
-100-episode timeout. Game death and action-budget exhaustion remain episode
-outcomes. Prompt matching and the isolation design still need implementation.
+Rules for building these parts:
 
-## Dependency policy
+- Give every record shared trial, episode, and action IDs.
+- Keep evaluator secrets and verification evidence out of agent observations
+  and memory.
+- Let only the trial runner decide trial outcomes: win, quit, or the
+  100-episode timeout. Death and running out of actions stay episode outcomes.
+- Matched prompts and the isolation design still need to be built.
 
-The game, future sandbox, trial runner, and solver should use the Python standard
-library. Optional extras can supply an API client, analysis libraries, and
-additional development tools when those components are built. No optional groups or new
-runtime dependencies are added in this pass.
+The [project plan tracker](project-plan.md#work-and-sequence) lists the work
+packages and their order.
 
-`pyproject.toml` declares Python 3.14+ and no runtime dependencies. The upstream
-mise/uv/hk workflow is retained, with locked Ruff and ty development tools.
-The project remains a uv non-distribution project (`package = false`); this pass
-does not add a build backend or require package installation. Run from a source
-checkout. Server run paths are anchored to that checkout, not the shell's current
-directory.
+## Dependencies
 
-Use `mise run run`, `mise run agent -- observe`, `mise run test`, and
-`mise run smoke -- --count 60`. `mise run check` covers both `tara_dungeon/` and
-`tests/`, including lock, lint, format, type, unit, and end-to-end checks. The ty import root
-is now the repository root. See [development workflow](development.md).
+- The game, and the planned sandbox, trial runner, and solver, should use only
+  the Python standard library.
+- Optional extras can add an API client, analysis libraries, and development
+  tools once those components exist. None have been added yet.
+- `pyproject.toml` requires Python 3.14+ and has no runtime dependencies.
+  Ruff and ty are locked development tools, managed through mise, uv, and hk.
+- The project is a uv non-distribution project (`package = false`). There is no
+  build backend and nothing to install; run it from a source checkout.
+- Server run paths are anchored to the checkout, not the shell's current
+  directory.
 
-## Migration map
+Common commands are `mise run run`, `mise run agent -- observe`,
+`mise run test`, and `mise run smoke -- --count 60`. `mise run check` covers
+`tara_dungeon/` and `tests/` with lock, lint, format, type, unit, and
+end-to-end checks. The ty import root is the repository root. See the
+[development workflow](development.md).
 
-| Previous path | Current path |
+## History: 20 November 2026 restructure
+
+The game moved from `dungeon_crawler/` into the `tara_dungeon` package. No game
+rules changed.
+
+| Old path | New path |
 |---|---|
 | `dungeon_crawler/game.py` | `tara_dungeon/game/engine.py` |
 | `dungeon_crawler/server.py` | `tara_dungeon/game/server.py` |
@@ -96,26 +109,22 @@ is now the repository root. See [development workflow](development.md).
 | `dungeon_crawler/preview.png` | `docs/images/preview.png` |
 | `dungeon_crawler/runs/` | `results/runs/` for new server runs |
 
-The mise task names stay unchanged. Their old script commands are replaced by `python3 -m tara_dungeon.game.server`,
-`python3 -m tara_dungeon.game.client`, and `python3 -m tara_dungeon.game.smoke`.
-Run tests with `python3 -m unittest discover -s tests -t . -v`.
-No legacy wrapper scripts are provided.
+What else changed:
 
-The engine, JSON client, and HTML contents are unchanged from remote main after
-its workflow update. Its formatting and type annotations are preserved. Server and smoke imports
-now use the package. Tests use a package import instead of changing `sys.path`.
-The server writes new records to `results/runs/`. Existing generated files, if
-present under the old path, are not moved or deleted. The old run path remains
-ignored to protect those records.
+- The mise task names stayed the same. Their commands now run
+  `python3 -m tara_dungeon.game.server`, `python3 -m tara_dungeon.game.client`,
+  and `python3 -m tara_dungeon.game.smoke`. There are no legacy wrapper
+  scripts.
+- Tests run with `python3 -m unittest discover -s tests -t . -v` and import the
+  package instead of changing `sys.path`.
+- The engine, JSON client, and HTML are unchanged from remote main after its
+  workflow update, including formatting and type annotations. Server and smoke
+  now import from the package.
+- New records go to `results/runs/`. Old files under `dungeon_crawler/runs/`
+  are not moved or deleted, and that path stays ignored to protect them.
+- `tests/e2e/` starts the server and JSON client in temporary copies of the
+  game. It tests HTTP behavior, not browser use. The server prints the port it
+  actually bound, so OS-assigned ports (`--port 0`) work without races when
+  tests run together.
 
-`tests/e2e/` now starts the server and JSON client in temporary copies of the
-game. It tests HTTP behavior, not browser interactions. The server startup
-message reports the actual bound port, so OS-assigned ports (`--port 0`) work
-without races when tests run together. No game rules changed.
-
-## Next implementation stages
-
-The [project plan tracker](project-plan.md#work-and-sequence) shows the work
-packages, their dependencies, and the proposed schedule. See the
-[project guide](project-guide.md) for the agreed plan and
-[known issues](validation.md) for game gaps.
+See [known issues](validation.md) for gaps in the game.

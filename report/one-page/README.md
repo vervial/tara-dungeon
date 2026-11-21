@@ -9,4 +9,4 @@ title]", and keep it to one page excluding references.
 
 Do not include raw records or evaluator-only data.
 
-See [programme deadlines](../../docs/project-guide.md#programme-deadlines-and-outputs).
+See [programme deadlines](../../docs/project-guide.md#programme-deadlines).

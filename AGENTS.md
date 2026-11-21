@@ -79,12 +79,16 @@ The pinned `ty` package is available in the project environment after `mise run 
 
 ## Documentation style
 
-Write lists, tables, and headings so readers can skim them. These rules follow [Five Principles for Generating Readable AI Text in Bulk](https://fsdatalab.github.io/blog/agent-text-at-scale/):
+Write for a busy human reader. Open each doc with one to three sentences that say what it covers and the main takeaway. Use short sentences, familiar words, and one idea per paragraph. Split dense paragraphs into short lists or tables when the items are parallel. Use bold only for real warnings or key labels.
 
-1. **Start** each item with its subject or verb. Drop a subject shared by every item and start with the verb.
-2. **Lead** with the words that tell items apart, such as a status, label, or bold keyword.
-3. **Repeat** one structure across items in a list or table, and use one term per concept. Use the terms defined in `docs/project-guide.md#terms`.
-4. **Vary** length, structure, or emphasis only when the difference means something, such as a status or a critical path.
-5. **Choose** verbs whose tone matches the purpose: warnings use clearly negative verbs, and next steps use action verbs.
+For lists, tables, and headings, follow [Five Principles for Generating Readable AI Text in Bulk](https://fsdatalab.github.io/blog/agent-text-at-scale/):
+
+1. Start each item with its subject or verb. If every item shares a subject, drop it and start with the verb.
+2. Put the words that tell items apart first, such as a status or label.
+3. Use one structure across items in a list or table, and one term per concept. Use the terms defined in `docs/project-guide.md#terms`.
+4. Vary length, structure, or emphasis only when the difference means something, such as a status or a critical path.
+5. Choose verbs whose tone matches the purpose: warnings use clearly negative verbs, and next steps use action verbs.
+
+When rewording docs that record tested results, keep every number, command, path, date, and caveat.
 
 Use Mermaid diagrams for dependencies, sequences, and data flow, and check that they render. Keep `docs/project-plan.md` diagrams current when work packages change.

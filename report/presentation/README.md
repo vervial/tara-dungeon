@@ -9,4 +9,4 @@ Q&A. If presenting by recording, upload the video by Thursday 10 December.
 Teachers score scale of risk, theory of change, execution, and counterfactual
 impact equally. Rehearse with a timer at least once.
 
-See [programme deadlines](../../docs/project-guide.md#programme-deadlines-and-outputs).
+See [programme deadlines](../../docs/project-guide.md#programme-deadlines).

@@ -18,4 +18,4 @@ Rules:
 The engine currently holds its own condition text. Move it here when the agent
 loop is built, so experiments refer to prompts by file and commit ID.
 
-See [step 7 of the guide](../../docs/project-guide.md#7-define-conditions-and-run-evaluations).
+See [step 7 of the guide](../../docs/project-guide.md#7-compare-two-conditions).
