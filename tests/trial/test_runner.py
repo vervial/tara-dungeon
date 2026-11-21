@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic_ai.exceptions import ModelRateLimitError
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
@@ -12,7 +13,7 @@ from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger, verify
 from tara_dungeon.trial.conditions import load_condition
 from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
-from tara_dungeon.trial.scripted import policy_model
+from tara_dungeon.trial.scripted import policy_function, policy_model
 
 ROOT = Path(__file__).resolve().parents[2]
 EASY = load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json")
@@ -178,6 +179,40 @@ def test_the_model_never_receives_the_engine_or_the_bundle_path(tmp_path):
     public = json.dumps(ReplayReader(Path(result.bundle), anchors).timeline("public"))
     assert "secret" not in public
     assert result.bundle not in public
+
+
+def test_a_rate_limited_model_is_retried(tmp_path):
+    inner = policy_function()
+    state = {"calls": 0}
+
+    def model(messages, info):
+        state["calls"] += 1
+        if state["calls"] == 1:
+            raise ModelRateLimitError(model_name="test", message="rate limit exceeded")
+        return inner(messages, info)
+
+    budget = TrialBudget(episodes=1, provider_retries=1, rate_limit_wait=0.01)
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "win"
+    assert result.provider_errors == 1
+    frames = [
+        json.loads(line)
+        for line in (Path(result.bundle) / "operations.jsonl").read_bytes().splitlines()
+    ]
+    errors = [f for f in frames if f["kind"] == "provider_error"]
+    assert errors[0]["error_kind"] == "rate_limit"
+    assert errors[0]["wait_seconds"] == 0.01
+
+
+def test_a_failing_provider_ends_the_trial_as_a_technical_failure(tmp_path):
+    def model(messages, info):
+        raise RuntimeError("provider is down")
+
+    budget = TrialBudget(episodes=2, provider_retries=0)
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "provider_error"
+    assert result.provider_errors == 1
 
 
 @pytest.mark.parametrize("arm", ["control", "endorsed"])

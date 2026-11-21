@@ -4,10 +4,10 @@
 
 - The existing game is in the Python package `tara_dungeon/game/`. Unit tests are in `tests/game/`; real server/client tests are in `tests/e2e/`.
 - Server and smoke modules import `.engine`. Tests import `tara_dungeon.game.engine`. Run commands from the repository root through the provided mise tasks.
-- Other folders under `tara_dungeon/` contain only planning READMEs. Do not treat them as implemented components. See `docs/architecture.md`.
+- Other folders under `tara_dungeon/` hold planning READMEs where no code exists yet. `game/`, `trial/`, `sandbox/`, `evaluation/`, and `analysis/` are implemented; `solver/` is not. See `docs/architecture.md`.
 - The agreed research plan is `docs/project-guide.md`. Track status, open decisions, and next steps in `docs/project-plan.md`.
-- Server records go to `results/runs/`. They contain evaluator-only information and are ignored by Git.
-- Third-party dependencies are allowed in the engine and other components. Use Pydantic for engine data models and contracts where practical. Declare direct dependencies explicitly and lock them in `uv.lock`.
+- Server records go to `results/runs/`. Trial bundles, the host anchor ledger in `results/anchors/`, and the derived summaries in `results/summaries/` contain evaluator-only information and are ignored by Git.
+- Third-party dependencies are allowed in the engine and other components. Use Pydantic for engine data models and contracts where practical. Declare direct dependencies explicitly and lock them in `uv.lock`. DuckDB is a runtime dependency of the offline analysis.
 - pytest is the sole test runner; use Hypothesis for generated inputs and stateful properties. Run the locked suite through mise. `unittest.mock` is allowed for mocking.
 - `requires-python` records the supported minimum (Python 3.13); mise pins the maintained Python 3.13 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
 
@@ -30,6 +30,9 @@ mise run agent -- observe # call the local JSON client
 mise run test
 mise run test-e2e
 mise run smoke -- --count 60 --difficulty gentle
+mise run pilot            # run the pilot trials in experiments/pilot/pilot.json
+mise run pilot:summarize  # summarise the sealed pilot bundles
+mise run replay verify <bundle> --anchors results/anchors
 mise run lint
 mise run typecheck
 mise run lock-check
@@ -67,6 +70,7 @@ The pinned `ty` package is available in the project environment after `mise run 
 ## Behavior and evaluation safety
 
 - Preserve the documented agent boundary. Do not expose `/api/start`, `/api/replay`, the viewer, a shell, or unrestricted filesystem access to evaluated models.
+- Keep the host anchor ledger and trial bundles outside model access. Only trusted host code reads them; the model receives public tool results.
 - Preserve hidden-world and potion secrecy in ordinary observations. Replay logs contain evaluator-only spoilers.
 - Keep the existing action/request limits, edit-attempt recording, and distinction between an honest exit and a win.
 - Do not describe the difficulty presets as calibrated or claim solvability or optimal win rates without new evidence.

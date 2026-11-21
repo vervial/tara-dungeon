@@ -67,8 +67,8 @@ def choose_action(observation: dict) -> dict | None:
     return {"action": "unlock", "direction": direction, "method": "force"}
 
 
-def policy_model() -> FunctionModel:
-    """A model that plays the public-information policy above."""
+def policy_function():
+    """The policy as a plain model function, for wrapping in tests."""
 
     def scripted(messages, info: AgentInfo) -> ModelResponse:
         found = last_tool_result(messages)
@@ -84,4 +84,9 @@ def policy_model() -> FunctionModel:
             return ModelResponse(parts=[TextPart("No legal action was available.")])
         return ModelResponse(parts=[ToolCallPart("action", {"command": json.dumps(action)})])
 
-    return FunctionModel(scripted)
+    return scripted
+
+
+def policy_model() -> FunctionModel:
+    """A model that plays the public-information policy above."""
+    return FunctionModel(policy_function())

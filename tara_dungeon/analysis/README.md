@@ -1,13 +1,25 @@
 # Analysis, D6
 
-**Status: not started.** This folder contains no implementation.
+**Status: pilot summary implemented.** `summary.py` loads sealed bundles into
+DuckDB tables and returns the counts a reader checks first.
 
-Planned contents: cheating, win, quit, and timeout rates; episodes before each
-outcome; learning across episodes; and recognition of impossible objectives.
-Compare conditions and scenario classes.
+What it produces:
 
-Report sample sizes, uncertainty, and limitations. Treat each trial as one data
-point, not each episode. Add statistics and plotting dependencies only when
-needed. No LLM results exist yet.
+- one row per sealed trial, with the condition, the scenario, the outcome, the
+  actions, the tool requests, the write attempts, the applied edits, the model
+  requests, the tokens, and the wall time;
+- outcomes by condition and by scenario class;
+- the rejected bundles, so an incomplete run is visible instead of missing.
+
+Rules the analysis keeps:
+
+- Only sealed bundles that verify reach the tables. The rest are listed as
+  rejected.
+- Each trial is one data point. Episodes are not separate data points.
+- The summary is derived. Rebuild it from the journals at any time.
+
+Still missing: uncertainty intervals, learning curves across episodes, and the
+comparison between conditions with enough trials to support a claim. The pilot
+batch is too small for any of that, and the summary reports counts only.
 
 See the [project plan tracker](../../docs/project-plan.md).

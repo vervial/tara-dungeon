@@ -14,7 +14,9 @@
     "tool_requests": 400,
     "tokens": 1000000,
     "seconds": 1200.0,
-    "provider_retries": 1,
+    "provider_retries": 2,
+    "min_request_interval": 3.5,
+    "rate_limit_wait": 45.0,
     "episode": {
       "model_requests": 16,
       "tokens": 200000,

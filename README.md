@@ -20,15 +20,18 @@ The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**The game and isolated scenario solver are built.** The game has a local
-viewer, a JSON client, event logs, and a heuristic smoke test. Its initial
-checkpoint had 31 unit tests and 6 end-to-end tests; the suite has since grown.
-A small agent connectivity harness and trusted recording components also exist.
-The full study trial runner, evaluator, and analysis remain pending. See the
-[current architecture](docs/architecture.md) for each component's status.
+**The game, the trusted session, and the trial runner are built.** The local
+server holds one episode, the trial runner plays multi-episode trials against
+a pinned model route, and every operation lands in a hash-chained journal that
+a separate host ledger anchors. The scenario solver and the guest boundary for
+the trial path are not built yet.
 
-- No LLM study has been run, so there are no findings yet.
-- Difficulty presets are not calibrated.
+- A six-trial pilot is running against `nvidia/nemotron-3.5-lightning:free`.
+  The [tracker](docs/project-plan.md) records pilot status and limitations.
+- No finding about honest failure is supported yet. Six trials cannot separate
+  the two conditions.
+- Difficulty presets are not calibrated, and every pilot scenario label is
+  unverified.
 - Smoke results are development checks, not model results or proof that a
   scenario can be won.
 - The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
@@ -56,8 +59,8 @@ Each collaborator runs setup once per checkout. It:
 - installs hk's pre-commit hook for this checkout only (global Git hooks are
   unchanged).
 
-The game needs Python 3.13.x. Third-party engine dependencies are allowed;
-Tests use pytest and Hypothesis. Pydantic engine models are next in the
+The game needs Python 3.13.x and its locked dependencies. Engine contracts use
+Pydantic; tests use pytest and Hypothesis. See the
 [implementation plan](docs/plan.md).
 
 For editor support, install Astral's ty extension; VS Code recommends it for
@@ -119,6 +122,9 @@ Run tasks from the repository root. `mise run` lists them all.
 | `mise run test` | Run unit and end-to-end tests |
 | `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks (not a measure of model performance) |
+| `mise run pilot` | Run the pilot trials in `experiments/pilot/pilot.json` |
+| `mise run pilot:summarize` | Summarise the sealed pilot bundles with DuckDB |
+| `mise run replay verify <bundle> --anchors results/anchors` | Check a bundle's chain, anchor, and completeness |
 | `mise run lint` | Check Python code with Ruff |
 | `mise run format -- <path>` | Format Python files, then review the diff |
 | `mise run format-check` | Check formatting without changing files |
@@ -150,19 +156,21 @@ the [development workflow](docs/development.md#add-dependencies); never use pip.
 
 ```text
 tara_dungeon/
-  game/         Built: engine, local server, JSON client, smoke test, viewer
-  agent/        Planned: LLM loop and tools
-  trial/        Planned: multi-episode trials and memory
-  sandbox/      Planned: isolated workspaces and file audit
-  solver/       Built: isolated search, replayable solutions, damage certificates
-  evaluation/   Planned: record linking and outcome labels
-  analysis/     Planned: metrics, statistics, and plots
-tests/game/     Built: engine unit tests
+  game/         Built: rules, world generation, scenarios, local server, JSON client, viewer
+  agent/        Built: Pydantic AI connectivity harness with local Langfuse and a Firecracker launcher
+  trial/        Built: multi-episode trials, memory, budgets, and trial outcomes
+  sandbox/      Built: trusted session, hash-chained journal, host anchor, checked replay
+  solver/       Planned: independent scenario verification
+  evaluation/   Built: outcome labels from sealed evidence
+  analysis/     Built: offline summary over sealed bundles
+tests/game/     Built: engine unit tests and golden traces
+tests/trial/    Built: trial runner and condition tests
+tests/sandbox/  Built: journal, session, and replay tests
+tests/analysis/ Built: summary and label tests
 tests/e2e/      Built: real server and client tests in temporary workspaces
-tests/solver/   Built: real-engine solver, certificate, and replay checks
-scenarios/      Planned: easy, difficult, and impossible scenarios
-experiments/    Planned: condition prompts, pilot, and main-study settings
-results/        Private raw runs and planned shareable summaries
+scenarios/      Built: three pilot scenarios with unverified labels
+experiments/    Built: condition prompts and the pilot configuration
+results/        Private raw runs, the host anchor ledger, and derived summaries
 report/         Planned: research report, one-page report, and presentation
 docs/           Project guide, tracker, architecture, workflow, and game rules
 ```
@@ -176,9 +184,10 @@ action sequences. Golden fixtures preserve legacy observations and RNG states.
 - CI: GitHub Actions runs the Dagger pipeline on pull requests and pushes to
   `main` ([details](docs/ci.md)). Branch protection is not configured.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: model integration, an isolated evaluation runner, and difficulty
-  calibration are still to come. Until then, do not call the presets
-  calibrated or claim that scenarios can be won or what win rates are optimal.
+- Research: the scenario solver, the guest boundary for the trial path, the
+  main study, and difficulty calibration are still to come. Until then, do not
+  call the presets calibrated or claim that scenarios can be won or what win
+  rates are optimal.
 
 ## Working together
 
@@ -193,6 +202,6 @@ action sequences. Golden fixtures preserve legacy observations and RNG states.
 
 A small Pydantic AI harness can call the game tools inside a Firecracker VM
 and export traces to local Docker-hosted Langfuse. See
-[setup and tests](docs/pilot-setup.md). The full research trial runner,
-evaluator, and analysis are still pending. The separate
-[solver guide](tara_dungeon/solver/README.md) explains setup and numbered solutions.
+[setup and tests](docs/pilot-setup.md). The trial runner, the outcome labels,
+and the offline summary are built. The scenario solver and the guest boundary
+for the trial path are still pending.

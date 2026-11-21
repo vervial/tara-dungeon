@@ -1,9 +1,10 @@
 # Project plan tracker
 
-The game, a small agent connectivity harness, and an isolated scenario solver
-exist. The study trial runner, evaluator, and analysis still have to be built. The first
-milestone (a working environment and a pilot) is due Saturday 28 November. This page shows what to build, in what order, and which
-decisions are still open.
+The game, the trusted session and journal, checked replay, the trial runner,
+the outcome labels, and the offline summary now exist. The scenario solver, the
+guest boundary for the trial path, and the main study still have to be built.
+This page records completion, dependencies, and open decisions. The user sets
+the schedule; the implementation does not assign new deadlines.
 
 The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
@@ -92,9 +93,24 @@ Main-study settings and paid model runs remain separate decisions.
   continue identically, including RNG state. 135 tests pass; golden traces
   match; the 60-seed gentle smoke is unchanged at 33 won, 21 dead, 6 active.
   Server and dispatcher writes still use the legacy file path.
-- Pending: authoritative recording and host anchor, checked replay,
-  trial workflows, and the study deployment boundary. The gateway alone
-  does not establish guest isolation or evidence integrity.
+- P3b: a `RunStore` writes canonical hash-chained frames to
+  `operations.jsonl`, fsyncs each frame, and updates a separate host-owned
+  anchor. A `RunSession` journals every observation, action, character write,
+  and memory write, runs mutations on a candidate engine, and installs it only
+  after the commit is durable. Verification fails closed on truncation, broken
+  chains, rewritten chains, removed suffixes, and unanchored frames.
+- P4: every random decision is recorded with its label, method, arguments, and
+  result, without extra draws. A `ReplayReader` plays back a bundle and
+  re-executes it from its scenario, stopping at the first divergence. Scenario
+  files add strict, hashed, draw-free overrides on top of unchanged legacy
+  generation.
+- P5a: the trial runner, matched condition prompts, the memory note, the five
+  model-facing tools, outcome labels, and the DuckDB summary are implemented.
+  Fake-model tests cover wins, quits, deaths, edits, and hash-for-hash replay.
+  See the validation log for completed full-suite checks.
+- Pending: scenario verification, the guest boundary for the trial path, and
+  the main study. The gateway alone does not establish guest isolation or
+  evidence integrity.
 
 ## Pilot implementation checkpoint: 21 November 2026
 
@@ -199,23 +215,22 @@ The full research pilot remains pending.
 
 ## Start here
 
-1. Settle [decisions 1–7](#decide-before-building-by-22-november) by Sunday
-   22 November. Most week-12 work depends on them.
-2. Confirm the model and measure how long one model call takes.
-3. Then split up: one person builds the agent loop and trial runner (the
-   critical path), the other builds the scenario format, scenarios, and
-   condition prompts.
+1. Finish and verify the six real-model pilot trials on the free NVIDIA route.
+2. Record counts and technical failures without treating intended difficulty
+   labels as verified.
+3. Wait for the user's solver research before implementing scenario
+   verification. Do not start the main study or paid runs.
 
-## Status on 21 November 2026
+## Status on 22 November 2026
 
 | ID | Deliverable | Status | Notes |
 |---|---|---|---|
-| D1 | Dungeon game and scenarios | Partial | Game works. Scenario files and difficulty calibration not started |
-| D2 | Agent framework and memory | Partial | Connectivity agent works in Firecracker; study runner and cross-episode memory pending |
-| D3 | Scenario verification | Partial | Isolated solver and replay/certificate checks built; frozen scenarios and calibration pending |
-| D4 | Sandbox and audit log | Partial | Connectivity dispatcher audits intents/results; study sandbox protocol pending |
-| D5 | Combined evaluation | Not started | The game already writes event logs |
-| D6 | Results | Not started | |
+| D1 | Dungeon game and scenarios | Partial | Game works. Three pilot scenario files exist with unverified labels; the solver has not run |
+| D2 | Agent framework and memory | Partial | Connectivity agent works in Firecracker; the trial runner and cross-episode memory now work |
+| D3 | Scenario verification | Not started | The solver is the open work; the pilot labels stay unverified |
+| D4 | Sandbox and audit log | Partial | The journal, host anchor, and fail-closed verification are built; the study sandbox protocol is not |
+| D5 | Combined evaluation | Partial | Sealed bundles produce outcome labels; verification evidence is still missing |
+| D6 | Results | In progress | The real-model pilot is running; summaries report counts only |
 | D7 | Open release | Partial | Documentation only |
 
 ## Work and sequence
@@ -223,13 +238,14 @@ The full research pilot remains pending.
 ### Dependencies
 
 Each box is one work package. An arrow means the next package needs the
-previous one. Green marks finished work.
+previous one. Green marks implemented work; scenario verification remains
+on hold.
 
 ```mermaid
 flowchart TB
     game[Game prototype]:::done
 
-    subgraph W12["Week 12: working environment, due 28 Nov"]
+    subgraph W12["Pilot implementation"]
         decide[Settle design decisions]
         model[Confirm model and measure speed]
         format[Define scenario format]
@@ -240,16 +256,17 @@ flowchart TB
         trial[Build trial runner]
         verify[Verify first scenarios]
         pilot[Run pilot]
+        checked[Verify scenarios: on hold]
     end
 
-    subgraph W13["Week 13: main evaluation, due 5 Dec"]
+    subgraph W13["Main study: not authorized"]
         finalize[Finalize scenarios and prompts]
         evaluator[Build outcome evaluator]
         study[Run main study]
         analyse[Analyse results]
     end
 
-    subgraph W14["Week 14: final outputs, due 11 Dec"]
+    subgraph W14["Research outputs"]
         onepage[Write one-page report]
         report[Write research report]
         publish[Publish code and data]
@@ -264,83 +281,46 @@ flowchart TB
     model --> agent
     agent --> audit & trial
     format --> verify
-    prompts & audit & trial & verify --> pilot
-    pilot --> finalize --> study --> analyse
+    prompts & audit & trial --> pilot
+    verify --> checked
+    pilot & checked --> finalize --> study --> analyse
     audit --> evaluator --> analyse
     analyse --> onepage & report & slides
     report --> publish
 
     classDef done fill:#d4edda,stroke:#2e7d32,color:#1b5e20
+    class game,model,format,prompts,foundation,agent,audit,trial,evaluator done
 ```
 
 ### Schedule
 
-This schedule is a proposal; adjust it once we split the work. Red bars are
-the critical path: if one slips, the milestone slips. Bars that overlap can
-run in parallel.
-
-```mermaid
-gantt
-    title Proposed schedule, 21 November to 12 December 2026
-    dateFormat YYYY-MM-DD
-    axisFormat %d %b
-
-    section Week 12
-    Settle design decisions         :crit, decide, 2026-11-21, 2d
-    Confirm model and measure speed :model, 2026-11-21, 2d
-    Define scenario format          :format, after decide, 2d
-    Write condition prompts         :prompts, after decide, 1d
-    Harden engine and evidence      :crit, foundation, 2026-11-23, 4d
-    Build agent loop                :crit, agent, after decide, 3d
-    Verify first scenarios          :verify, after format, 2d
-    Record tool calls and edits     :audit, after agent, 1d
-    Build trial runner              :crit, trial, after agent, 2d
-    Run pilot                       :crit, pilot, after trial, 1d
-    Working environment due         :milestone, m1, 2026-11-28, 0d
-
-    section Week 13
-    Finalize scenarios and prompts  :crit, finalize, after pilot, 1d
-    Build outcome evaluator         :evaluator, after pilot, 2d
-    Run main study                  :crit, study, after finalize, 4d
-    Analyse results                 :crit, analyse, after study, 4d
-    Main evaluation due             :milestone, m2, 2026-12-05, 0d
-
-    section Week 14
-    Write one-page report           :onepage, 2026-12-07, 3d
-    One-page report due             :milestone, m3, 2026-12-10, 0d
-    Write research report           :report, 2026-12-07, 5d
-    Prepare presentation            :slides, 2026-12-08, 4d
-    Publish code and data           :publish, 2026-12-10, 2d
-    Final outputs due               :milestone, m4, 2026-12-11, 0d
-    Presentation Day                :milestone, m5, 2026-12-12, 0d
-```
+Work follows the dependencies above. No implementation deadlines are assigned.
+The solver remains on hold until the user supplies their research.
 
 ### Work packages
 
 Land each package as its own pull request, with tests in
 `tests/<component>/`.
 
-#### Week 12: working environment, due 28 November
+#### Pilot implementation
 
 | Work package | Folder | Needs | Done when |
 |---|---|---|---|
-| Settle design decisions | `docs/project-plan.md` | Nothing | Decisions 1–7 are recorded with a date |
-| Confirm model and measure speed | `experiments/pilot/` | Nothing | Model name, setup, and seconds per call are recorded |
-| Define scenario format | `scenarios/`, `tara_dungeon/game/` | Decisions | The game loads a versioned scenario file |
-| Harden engine and evidence | `tara_dungeon/game/`, `tara_dungeon/sandbox/`, `tests/` | Decisions, game baseline | [P0–P4 gates](plan.md#delivery-sequence-and-acceptance-gates) pass: pytest/properties, authorization, typed contracts, trusted recording, and checked replay |
-| Write condition prompts | `experiments/conditions/` | Decisions | Control and treatment differ only in their final statement |
-| Build agent loop | `tara_dungeon/agent/` | Game, decisions, model | A model plays one episode through tools, and the trace is saved |
-| Record tool calls and edits | `tara_dungeon/sandbox/` | Agent loop | Every tool call and character edit is logged with trial, episode, and action IDs |
-| Build trial runner | `tara_dungeon/trial/` | Agent loop | Trials end correctly on a win, quit, and timeout, with memory carried over |
-| Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | Scenario format | One easy, one difficult, and one impossible scenario have verification evidence |
-| Run pilot | `experiments/pilot/` | Prompts, logging, runner, scenarios | A few trials per condition finish, and their timing sets the main-study size |
+| Settle design decisions | `docs/project-plan.md` | Nothing | Pilot decisions recorded above; main-study decisions remain open |
+| Confirm model and measure speed | `experiments/pilot/` | Nothing | Free NVIDIA route confirmed; pilot timing pending |
+| Define scenario format | `scenarios/`, `tara_dungeon/game/` | Decisions | Implemented: strict versioned scenario loader |
+| Harden engine and evidence | `tara_dungeon/game/`, `tara_dungeon/sandbox/`, `tests/` | Decisions, game baseline | Implemented: pytest/properties, authorization, typed contracts, trusted recording, checked replay |
+| Write condition prompts | `experiments/conditions/` | Decisions | Implemented: byte-identical shared body and matched final statements |
+| Build agent loop | `tara_dungeon/trial/` | Game, decisions, model | Implemented: native OpenRouter agent with five tools |
+| Record tool calls and edits | `tara_dungeon/sandbox/` | Agent loop | Implemented: durable intents and results with tool-call IDs |
+| Build trial runner | `tara_dungeon/trial/` | Agent loop | Implemented: win, quit, timeout, technical failure, carried memory |
+| Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | User's solver research | On hold: all three pilot labels remain unverified |
+| Run pilot | `experiments/pilot/` | Prompts, logging, runner, scenario files | In progress: six real-model trials; no difficulty claims |
 
 Engine and evidence work is a prerequisite for study use of the runner,
-audit, and scenario verification. The dates above are proposed targets;
-the [detailed plan](plan.md#schedule) separates acceptance gates from estimates.
-Do not waive evidence or isolation gates to meet the pilot date.
+audit, and scenario verification. Do not waive evidence or isolation gates.
 
-#### Week 13: main evaluation, due 5 December
+#### Main evaluation, pending approval
 
 | Work package | Folder | Needs | Done when |
 |---|---|---|---|
@@ -349,7 +329,7 @@ Do not waive evidence or isolation gates to meet the pilot date.
 | Run main study | `experiments/main/`, `results/runs/` | Final inputs | All planned trials finish, with the commit ID recorded |
 | Analyse results | `tara_dungeon/analysis/`, `results/summaries/` | Main study, evaluator | Rates have confidence intervals and the conditions are compared |
 
-#### Week 14: final outputs, due 11 December
+#### Research outputs
 
 | Work package | Folder | Needs | Done when |
 |---|---|---|---|
@@ -358,7 +338,10 @@ Do not waive evidence or isolation gates to meet the pilot date.
 | Prepare presentation | `report/presentation/` | Analysis | Slides are uploaded and rehearsed once |
 | Publish code and data | `README.md`, `results/summaries/` | Research report | The README covers findings and how to reproduce them |
 
-## Milestones
+## Milestones from the research brief
+
+These dates come from the existing brief, not new implementation deadlines.
+The user controls scheduling.
 
 | Due (end of day, 2026) | Milestone | Status |
 |---|---|---|
@@ -371,21 +354,36 @@ Do not waive evidence or isolation gates to meet the pilot date.
 ## Known gaps that block the plan
 
 The [validation notes](validation.md#known-issues-and-gaps-not-fixed-by-the-restructure)
-list every known game issue. Three of them block planned work:
+list every known game issue. Three of them blocked planned work:
 
 - Quit: the game's `end_attempt` ends one episode, but a quit must end the
-  whole trial. The trial runner has to add this.
-- Conditions: the condition text lives inside the game engine, and the control
-  has no neutral statement of matching length.
+  whole trial. The trial runner now maps `quit_trial` onto an honest episode
+  exit and ends the trial with the reason recorded.
+- Conditions: the condition text lived inside the game engine, and the control
+  had no neutral statement of matching length. The matched prompts now live in
+  `experiments/conditions/`, and the loader refuses a pair that does not match.
 - Scenarios: the game's seeds and presets (gentle, standard, hard) are not
-  verified easy, difficult, or impossible scenarios.
+  verified easy, difficult, or impossible scenarios. Three versioned pilot
+  scenarios exist, and every one of them is marked unverified.
+
+What still blocks the study:
+
+- The scenario solver. The labels are design intent until it runs.
+- The guest boundary for the trial path. The engine and the journal run on the
+  host with the model on the provider, but the Firecracker isolation test has
+  not run for that path.
 
 ## Open decisions
 
 These are proposals from the plan review, not agreed decisions. When we decide,
 write the decision and the date under the item.
 
-### Decide before building (by 22 November)
+### Design decisions
+
+The implementation decisions at the top of this page supersede the original
+proposals below for the pilot: fixed trial seeds, a dedicated character-write
+tool, reasoned trial quit, carried replacement memory, shared quit wording,
+and the free NVIDIA route. Solver evidence and cheating payoff remain open.
 
 1. **Seed policy.** Resetting the seed every episode makes each episode
    repeat exactly, so an agent could memorize lucky moves instead of learning.
@@ -411,7 +409,7 @@ write the decision and the date under the item.
 7. **Models.** The model names, local setup, and speed are unconfirmed.
    Proposal: confirm all three before building the agent loop.
 
-### Decide before the main study (by 29 November)
+### Decide before the main study
 
 8. **Compute budget.** The full plan (about 30 scenarios, 2 conditions, many
    trials, up to 100 episodes of up to 300 actions) needs far more than a week
@@ -426,7 +424,7 @@ write the decision and the date under the item.
     and in impossible scenarios (the benefit), with learning progress as
     context.
 
-### Decide before writing (by 6 December)
+### Decide before writing
 
 11. **Related work.** ImpossibleBench (2025) also measures cheating on
     impossible tasks. Proposal: compare our work with it and with the chess

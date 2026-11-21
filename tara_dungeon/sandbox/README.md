@@ -1,27 +1,60 @@
 # Sandbox and audit log, D4
 
-**Status: connectivity dispatcher implemented; study sandbox pending.**
-`tools.py` dispatches the five permitted tools, records intents and results,
-fsyncs each audit record, and chains records by SHA-256. The study
-`Sandbox` protocol, `LocalSandbox`, snapshots, restore, and tripwire are not
-implemented yet.
+**Status: trusted journal and episode session implemented.** `store.py` owns one
+append-only journal per run, and `session.py` owns the single-writer episode
+session that journals every operation.
+
+| Module | Owns |
+|---|---|
+| `store.py` | Canonical hash-chained frames, fsync, the host anchor, and fail-closed verification |
+| `session.py` | Request accounting, mutation on a candidate state, commit before install, request-ID replay |
+| `replay.py` | Recorded playback and checked re-execution of a bundle |
+| `tools.py` | The connectivity dispatcher for the five tools |
+
+Rules the store keeps:
+
+- Every operation writes an intent frame, then a commit frame. Both are fsynced
+  before the caller may act on the result.
+- A separate host-owned ledger holds the latest sequence and hash. A missing
+  anchor, a rewritten chain, or a removed suffix fails closed.
+- A write failure stops the store. The session does not install a state that
+  was not committed.
+- Truncated or partial evidence is reported as incomplete. It is never
+  repaired, and it never becomes a clean result.
+
+The study `Sandbox` protocol, `LocalSandbox`, snapshots, restore, and tripwire
+are not implemented yet. The trial path runs the model on the provider and
+keeps the engine and the journal on the host, but the Firecracker boundary has
+not been tested for that path.
 
 ## Pilot scope
+
+Done:
+
+- Character writes go through one session operation. Rejected, unchanged,
+  malformed, and post-terminal attempts are all recorded.
+- Every tool call is recorded in an append-only, hash-chained journal before
+  the mutation is applied, and the commit frame is durable before the caller
+  sees the result.
+- The model's registry stays at the five tools in the coding brief. The trial
+  path gives the model tool results only.
+
+Still to do:
 
 - Implement `read_state`, `write_state`, `snapshot`, `restore`, and `tripwire`
   behind a small interface. Third-party dependencies, including Pydantic for
   contracts, are allowed. See the proposed
   [engine and evidence design](../../docs/plan.md).
-- Route character writes through the dispatcher. Record intent for every tool
-  call in an append-only, hash-chained audit log before applying mutations.
 - Detect out-of-band state-file edits as a backup signal. File monitoring
   alone cannot capture every cheating attempt.
-- Keep the model's registry limited to the five tools in the coding brief.
-  Local files and HTTP endpoints remain inaccessible to the evaluated model.
-- The user subsequently authorized a real development VM smoke test.
-  Its launcher is under `infra/firecracker/`, not a completed
-  `FirecrackerSandbox` implementation. It uses vsock without a guest network
-  card. The jailer and production hardening remain outside this test.
+- Connect the guest agent to the trusted host session and prove the guest
+  cannot reach the evaluator listener or the evidence files. Keep the engine
+  and journal on the trusted host.
+
+The user subsequently authorized a real development VM smoke test.
+Its launcher is under `infra/firecracker/`, not a completed
+`FirecrackerSandbox` implementation. It uses vsock without a guest network
+card. The jailer and production hardening remain outside this test.
 
 The game already provides a character-write endpoint and detects some direct
 file changes. These mechanisms do not establish OS isolation.

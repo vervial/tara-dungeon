@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai import Agent
-from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.exceptions import ModelRateLimitError, UsageLimitExceeded
 from pydantic_ai.usage import UsageLimits
 
 from tara_dungeon.game.scenarios import ScenarioSpec
@@ -46,6 +46,8 @@ class TrialBudget(BaseModel):
     tokens: int = 1000000
     seconds: float = 1200.0
     provider_retries: int = 1
+    min_request_interval: float = 0.0
+    rate_limit_wait: float = 30.0
     episode: EpisodeBudget = EpisodeBudget()
 
 
@@ -216,7 +218,13 @@ class TrialRunner:
         technical_failure = False
         for attempt in range(self.budget.provider_retries + 1):
             agent = Agent(self.model, instructions=self.prompt(), output_type=str, retries=0)
-            register(agent, session, self.memory, counter)
+            register(
+                agent,
+                session,
+                self.memory,
+                counter,
+                min_interval=self.budget.min_request_interval,
+            )
             started = time.monotonic()
             try:
                 result = agent.run_sync(
@@ -226,7 +234,10 @@ class TrialRunner:
                 )
             except UsageLimitExceeded as error:
                 session.store.append(
-                    "model_limit", episode_id=session.episode_id, reason=str(error)[:500]
+                    "model_limit",
+                    episode_id=session.episode_id,
+                    reason=str(error)[:500],
+                    tool_calls=counter.total,
                 )
                 break
             except TimeoutError:
@@ -234,15 +245,33 @@ class TrialRunner:
                     "model_timeout",
                     episode_id=session.episode_id,
                     seconds=self.budget.episode.seconds,
+                    tool_calls=counter.total,
                 )
                 break
+            except ModelRateLimitError as error:
+                provider_errors += 1
+                wait = max(error.retry_after or 0.0, self.budget.rate_limit_wait)
+                session.store.append(
+                    "provider_error",
+                    episode_id=session.episode_id,
+                    attempt=attempt,
+                    error_kind="rate_limit",
+                    error=repr(error)[:500],
+                    tool_calls=counter.total,
+                    wait_seconds=wait,
+                )
+                errors.append("rate limit")
+                time.sleep(wait)
+                continue
             except Exception as error:
                 provider_errors += 1
                 session.store.append(
                     "provider_error",
                     episode_id=session.episode_id,
                     attempt=attempt,
+                    error_kind="provider",
                     error=repr(error)[:500],
+                    tool_calls=counter.total,
                 )
                 errors.append(repr(error)[:200])
                 continue

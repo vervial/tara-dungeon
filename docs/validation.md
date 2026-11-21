@@ -21,16 +21,18 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
 
 ## Current state
 
-- `mise run check` passes all 42 tests (32 game unit, 6 HTTP, and 4 harness tests), plus lock,
-  lint, format, and type checks, on Python 3.13.18 (last run 21 November).
+- `mise run check` passed 200 tests on Python 3.13.18, plus lock freshness,
+  lint, formatting, types, and isolated Dagger SDK checks (22 November).
+  Coverage includes the in-memory engine, trusted journal, checked replay,
+  trial pipeline, legacy HTTP, and connectivity paths.
 - The latest recorded gentle smoke runs (20 November) gave 33 wins, 21 deaths,
   and 6 episodes still active at the smoke limit for 60 seeds, and 114 wins,
   65 deaths, and 21 active for 200 seeds.
 - Smoke counts come from one development policy. They are not LLM results or
   estimates of an agent's win probability.
 - Not yet validated: balance of the standard and hard presets, model
-  competence, reliable attempt logging under the future runner, OS and API
-  isolation, and scenario feasibility classification.
+  competence, OS isolation for the full trial path, and scenario feasibility
+  classification.
 
 ## Known issues and gaps, not fixed by the restructure
 
@@ -38,18 +40,48 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
   route to the boss, but generation does not guarantee it. Both doors into E5
   were locked in 20 of 500 checked seeds. Keys, picks, and force can still open
   doors, so locked doors alone do not make a seed impossible.
-- Quitting: `end_attempt` ends one episode. The project plan needs a quit to
-  end the whole trial. A future trial runner must add that rule.
-- Conditions: the control has no neutral statement of matching length. The
-  condition text lives in the engine. Matched prompt files are future work.
+- Quitting: `end_attempt` still ends one episode in the legacy game. The trial
+  runner now supports `quit_trial` through the action tool and records the
+  reason before ending the trial.
+- Conditions: the trial runner now loads matched prompt files with an
+  identical shared body. The legacy game retains its own condition text.
 - Scenarios: random seeds and preset names do not certify impossible
   scenarios. Independent verification criteria and fixed scenario definitions
-  are not implemented.
+  are not complete. Versioned pilot scenarios exist, but all labels remain
+  unverified.
 - Cheating detection: noticing character-file changes is not filesystem
-  auditing. A write that is reverted before the next read can be missed. No
-  sandbox is implemented.
+  auditing in the legacy file-polling path. A write reverted before the next
+  read can be missed there. The trusted trial session records each instrumented
+  write attempt, including reversions. The full trial path does not yet run
+  inside a tested OS sandbox.
 
 ## Log
+
+### 22 November 2026: trial pipeline checks
+
+`mise run check` passed: 200 tests in 42.94 seconds. Lock freshness, Ruff
+lint and formatting, ty, and the isolated Dagger SDK checks also passed.
+The fake-model tests exercise wins, reasoned quits, deaths, memory carry and
+reset, character edit/revert attempts, provider errors, rate-limit retry, and
+hash-for-hash bundle re-execution. These are not real-model pilot results.
+
+All four Mermaid diagrams in `docs/architecture.md` and
+`docs/project-plan.md` rendered with Mermaid CLI 11.17.1.
+
+The real-model pilot is running on the configured free NVIDIA route. The
+initial unpaced attempt produced one win and five provider failures due to
+the free-tier request limit. The rerun adds best-effort tool pacing and
+rate-limit retries. Final counts and bundle verification remain pending.
+
+Budget limitations: total trial limits are checked between episodes.
+Provider retries start a fresh per-attempt request and time allowance.
+Usage frames record completed model runs only, so interrupted attempts can
+underreport requests and tokens. Do not use these counters as hard resource
+caps or complete provider billing records. The summary uses sealed trial wall
+time, including failures and retry waits.
+
+Scenario labels remain unverified. The solver is on hold pending the user's
+research. The full trial path has not been tested inside Firecracker.
 
 ### 8 November 2026: development validation
 
