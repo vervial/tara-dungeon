@@ -107,7 +107,8 @@ See [Development workflow](docs/development.md) for setup terms, recovery steps,
 
 ## Documentation
 
-- [Project goals, deliverables, and milestones](docs/project-plan.md)
+- [Project guide: goals, scope, milestones, and success criteria](docs/project-guide.md)
+- [Project plan tracker: status, open decisions, and next steps](docs/project-plan.md)
 - [Architecture, component status, and migration notes](docs/architecture.md)
 - [Game instructions and agent interface](docs/game.md)
 - [Game specification](docs/specification.md)
@@ -128,10 +129,10 @@ tara_dungeon/
 tests/game/     Existing engine tests
 tests/e2e/      Real server/client tests in temporary workspaces
 scenarios/      Planned easy, difficult, and impossible scenario definitions
-experiments/    Planned pilot and main experiment configurations
-results/        Raw-run policy and future shareable summaries
-report/         Planned research report and presentation materials
-docs/           Project plan, architecture, development workflow, game rules
+experiments/    Planned condition prompts, pilot, and main-study configurations
+results/        Private raw runs and planned shareable summaries
+report/         Planned research report, one-page report, and presentation
+docs/           Project guide and tracker, architecture, workflow, game rules
 ```
 
 The core stays standard-library only. Ruff and ty are locked development

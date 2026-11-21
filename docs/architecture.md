@@ -33,8 +33,9 @@ agent. The smoke policy is a development check, not an independent solver.
 | `tara_dungeon/evaluation/` | Join logs and classify outcomes with verification evidence | Not started |
 | `tara_dungeon/analysis/` | Metrics, statistical comparisons and plots | Not started |
 | `scenarios/` | Fixed easy, difficult and impossible definitions and verification records | Not started |
-| `experiments/` | Pilot and main-study configurations with matched conditions | Not started |
-| `results/` | Private raw runs and future shareable summaries | Policy only |
+| `experiments/conditions/` | Matched control and treatment instruction text | Not started |
+| `experiments/pilot/`, `experiments/main/` | Pilot and main-study configurations | Not started |
+| `results/runs/`, `results/summaries/` | Private raw runs and reviewed shareable summaries | Policy only |
 | `report/` | Research report, one-page report and presentation materials | Not started |
 
 ## Intended data flow, not implemented
@@ -119,4 +120,5 @@ without races when tests run together. No game rules changed.
 5. Join records, classify outcomes, and add analysis.
 
 These are future stages, not part of this restructure. See the
-[project plan](project-plan.md) and [known issues](validation.md).
+[project guide](project-guide.md), the [project plan tracker](project-plan.md),
+and [known issues](validation.md).

@@ -2,10 +2,13 @@
 
 **Status: not started.** This folder contains no report or presentation.
 
-Planned contents: the research report, the guide's one-page report, and
-presentation materials. Describe methods, results, uncertainty, limitations,
-and reproduction steps. Negative or inconclusive results are valid outcomes.
+| Folder | Contents | Due (2026) |
+|---|---|---|
+| [`research-report/`](research-report/README.md) | Full write-up | Fri 11 December |
+| [`one-page/`](one-page/README.md) | Programme one-page report | Thu 10 December |
+| [`presentation/`](presentation/README.md) | Slides and speaker notes | Sat 12 December |
 
-Use the one-page template supplied in the project guide. The guide sets
-10 December 2026 as the report deadline for prize and feedback eligibility.
-See the [project plan](../docs/project-plan.md) for milestones.
+Describe methods, results, uncertainty, limitations, and reproduction steps.
+Negative or inconclusive results are valid outcomes.
+
+See [programme deadlines](../docs/project-guide.md#programme-deadlines-and-outputs).

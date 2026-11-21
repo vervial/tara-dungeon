@@ -10,6 +10,7 @@ The local server writes each new episode under `results/runs/<id>/`:
 Git ignores `results/runs/`. Do not expose full logs to evaluated models or
 publish raw traces without review. Old generated records are not migrated.
 
-Future work will add linked trial/audit/LLM records and reviewed summaries.
+Future work will add linked trial/audit/LLM records. Reviewed, shareable
+outputs go in [`summaries/`](summaries/README.md).
 Record the code revision, configuration, model version, and verification evidence
 with each evaluation batch. No analysis pipeline exists yet.
