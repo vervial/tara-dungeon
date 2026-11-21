@@ -14,7 +14,7 @@ character-file edit. The study will not establish safety in real systems.
 ## Current status and findings
 
 **Only the game is implemented.** It has a local viewer, a JSON client, event
-logs, 31 unit tests, 6 end-to-end tests, and a heuristic smoke test. Other component folders contain
+logs, 67 non-browser test cases, two Chromium viewer journeys, and a heuristic smoke test. Other component folders contain
 planning READMEs only. No sandbox, solver, trial runner, or LLM loop exists yet.
 
 No LLM study has been run. Difficulty presets are not calibrated. Smoke results
@@ -88,6 +88,8 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run test-browser` | Test the viewer in Chromium; run `mise run browser:install` first. |
 | `mise run test:mutation` | Run the manual mutation pilot for outcome classification. |
 | `mise run ci` | Run quality, gentle smoke, and Chromium tests through Dagger. |
+| `mise run hygiene` | Check secrets, workflow/TOML syntax, and hk source rules. |
+| `mise run secrets:history` | Scan available Git history with redacted findings. |
 
 The pre-commit hook runs `mise run check`. It blocks a commit when any check fails. Fix the reported issue, then run `mise run check` again.
 
@@ -136,8 +138,8 @@ report/         Planned research report and presentation materials
 docs/           Project plan, architecture, development workflow, game rules
 ```
 
-The core stays standard-library only. Ruff and ty are locked development
-dependencies. Optional extras for future components will be added when needed.
+The core stays standard-library only. Test and lint tools are locked development
+dependencies; see [test layers](docs/testing.md). Optional runtime extras for future components will be added when needed.
 
 ## Remaining work
 

@@ -3,7 +3,8 @@
 Use `mise run check` for routine feedback. pytest preserves the 31 engine and
 six real server/client unittest cases, and adds two bounded property tests,
 20 outcome-classification cases, and four HTTP input-boundary cases. There are
-63 non-browser test cases. Types and lint still use ty and Ruff.
+63 game/HTTP cases plus four secret-check regression cases. Types and lint still
+use ty and Ruff. The routine non-browser suite has 67 cases in total.
 
 The runtime remains standard-library only. The complete development suite needs
 the locked dev dependencies. The original standard-library suites remain runnable
@@ -65,7 +66,10 @@ outside the routine PR path. `mise run ci:mutation` runs the same pilot in Dagge
 
 ## Verification
 
-Native `mise run check` passed 63 cases plus lock, lint, formatting, module, and
+Native `mise run check` passed 67 cases plus lock, lint, formatting, module, and
 type checks. `mise run test-browser` passed both journeys and wrote evidence.
-The mutation pilot killed 30/30 selected mutations. Container execution of these
-new tests remains pending the stacked PR's Actions run and local Docker access.
+The mutation pilot killed 30/30 selected mutations. The game/HTTP/browser layer
+passed its GitHub Actions container run. The complete stack, including security
+regressions and artifact export, passed at `1aafb03` in
+[Actions](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
+Local Dagger execution still needs Docker startup/access.

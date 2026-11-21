@@ -1,10 +1,42 @@
 amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Builtins.pkl"
+
+steps {
+  ["gitleaks"] = Builtins.gitleaks
+  // PEM/key files are not always classified as text. Scan all selected file types.
+  ["private-key"] = (Builtins.detect_private_key) {
+    types = List()
+    glob = List("**/*")
+    allow_binary = true
+  }
+  ["merge-conflict"] = Builtins.check_merge_conflict
+  ["case-conflict"] = Builtins.check_case_conflict
+  ["python-debug"] = Builtins.python_debug_statements
+  ["toml"] = Builtins.taplo
+  ["actions"] = Builtins.jactionlint
+}
 
 hooks {
+  ["check"] {
+    fix = false
+    stage = false
+    stash = "none"
+  }
   ["pre-commit"] {
+    fix = false
+    stage = false
+    stash = "none"
     steps {
+      // Scan the index even when the working copy has removed a staged secret.
+      ["gitleaks"] = (Builtins.gitleaks) { scan = "staged" }
       ["checks"] {
-        check = "mise run check"
+        depends = List("gitleaks", "private-key")
+        check = new Config.CommandSpec {
+          command = new Config.Command { argv = List("mise", "run", "check") }
+          // Tests and dependency managers write temporary workspaces and caches.
+          effect = "write"
+        }
       }
     }
   }

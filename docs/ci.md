@@ -71,6 +71,10 @@ first benefit is reproducible feedback before pushing, not a promised speedup.
 
 ## GitHub behavior and review
 
+The `CI` workflow runs redacted working-tree and full-history secret checks before
+Dagger. `mise run check` also runs the hk builtins in the task container. See
+[secret checks and trust](security-checks.md).
+
 The `CI` workflow uses read-only repository permissions, pinned action revisions,
 a 20-minute timeout, and cancellation of superseded PR runs. It records the
 source SHA in the job summary. It does not publish packages, deploy, or make
@@ -83,10 +87,15 @@ PR. Do not merge the stack without the requested review.
 
 ## Verification status
 
-- Native `mise run check`: passed all 63 non-browser cases, lock checks, Ruff,
+- Native `mise run check`: passed all 67 non-browser cases, lock checks, Ruff,
   ty, and the separate Dagger module type check.
 - Dagger CLI: installed with mise; `dagger version` reports 0.21.12.
 - Native browser journeys: both passed; see [test layers](testing.md).
+- The test-layer container run, including Chromium and artifact export,
+  [passed](https://github.com/vervial/tara-dungeon/actions/runs/44767755210).
+- The complete security-layer run at `1aafb03`, including full-history scanning,
+  all 67 non-browser cases, Chromium, and evidence upload,
+  [passed](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
 - Local engine execution and cold/warm cache comparison: pending Docker socket
   access for this user.
 - Container failure injection and input invalidation: pending engine access.

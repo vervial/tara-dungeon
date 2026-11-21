@@ -28,6 +28,13 @@ Expected results:
 - uv creates `.venv` and installs Ruff and ty from the lock file.
 - hk installs a pre-commit hook in this Git checkout.
 
+Dagger and hk's external linter tools are also pinned in `mise.toml`. See
+[CI usage](ci.md) and [secret checks](security-checks.md). `mise run check` now
+uses pytest for unit, property, HTTP, classification, and security tests; it also
+checks the Dagger SDK module and hk builtins. Browser checks run separately with
+`mise run test-browser` and are included in Dagger CI. Earlier validation counts
+below describe their recorded historical runs.
+
 If mise says the config is not trusted, run `mise trust` from this checkout. If the hook is missing or does not run, run `mise run hooks-install`. If dependency installation fails because the lock does not match `pyproject.toml`, run `mise exec -- uv lock`, then run setup and checks again.
 
 ## Edit and submit
