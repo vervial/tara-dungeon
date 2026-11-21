@@ -21,11 +21,11 @@ run = "uv run --locked python -m tara_dungeon.game.client"
 
 [tasks.test]
 description = "Run unit and end-to-end tests"
-run = "uv run --locked python -m unittest discover -s tests -t . -v"
+run = "uv run --locked pytest -m 'not browser'"
 
 [tasks.test-e2e]
 description = "Run the real server and client end-to-end tests"
-run = "uv run --locked python -m unittest tests.e2e.test_game -v"
+run = "uv run --locked pytest tests/e2e"
 
 [tasks.smoke]
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"
@@ -78,3 +78,31 @@ run = "dagger call quality"
 [tasks."ci:smoke"]
 description = "Run the gentle smoke check in Dagger"
 run = "dagger call smoke"
+
+[tasks."browser:install"]
+description = "Download the pinned Playwright Chromium browser"
+run = "uv run --locked playwright install chromium"
+
+[tasks.test-browser]
+description = "Run viewer journeys in Chromium and save traces/screenshots"
+run = "uv run --locked pytest tests/browser -m browser"
+
+[tasks."test:mutation"]
+description = "Run a targeted mutation pilot on outcome classification"
+run = "uv run --locked mutmut run --max-children 2 '*Game*summary*'"
+
+[tasks."test:mutation-results"]
+description = "Show mutation pilot results; survivors require review"
+run = "uv run --locked mutmut results"
+
+[tasks."ci:browser"]
+description = "Run the Chromium viewer journeys in Dagger"
+run = "dagger call browser"
+
+[tasks."ci:browser-artifacts"]
+description = "Export traces and screenshots from the cached Dagger browser run"
+run = "dagger call browser-results export --path artifacts/browser"
+
+[tasks."ci:mutation"]
+description = "Run the manual mutation pilot in Dagger"
+run = "dagger call mutation"

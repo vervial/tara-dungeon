@@ -10,3 +10,6 @@ dungeon_crawler/runs/
 results/runs/
 .dagger/sdk/
 artifacts/
+.pytest_cache/
+.hypothesis/
+mutants/

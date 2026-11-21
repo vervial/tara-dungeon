@@ -6,7 +6,7 @@
 - Server and smoke modules import `.engine`. Tests import `tara_dungeon.game.engine`. Run commands from the repository root through the provided mise tasks.
 - Other folders under `tara_dungeon/` contain only planning READMEs. Do not treat them as implemented components. See `docs/architecture.md`.
 - Server records go to `results/runs/`. They contain evaluator-only information and are ignored by Git.
-- The game runtime uses only the Python standard library. Ruff and ty are development tools declared in the `dev` dependency group and locked in `uv.lock`.
+- The game runtime uses only the Python standard library. Test and analysis tools are development dependencies locked in `uv.lock`. The Dagger SDK uses its own lock under `.dagger/`.
 - `requires-python` records the supported minimum (Python 3.14); mise pins the maintained Python 3.14 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
 
 ## Setup and tasks
@@ -37,6 +37,10 @@ mise run check
 The server accepts arguments after `--`, including `--port`. The agent task accepts the same commands and JSON payloads as `python -m tara_dungeon.game.client`. The smoke task accepts `python -m tara_dungeon.game.smoke` arguments after `--`.
 
 `mise run check` verifies lock freshness, lint, formatting, types, unit tests, and end-to-end tests. End-to-end tests copy the game into temporary workspaces, bind to OS-assigned localhost ports, and stop their subprocesses on cleanup. They must not modify existing runs or use evaluator secrets to play. The pre-commit hk hook runs this same check without rewriting source files. Install or repair the local hook with `mise run hooks-install`; do not install hk hooks globally for this repository.
+
+pytest runs the existing unittest cases and the property, classification, and HTTP boundary tests. `check` excludes browser tests. Run `mise run browser:install` once, then `mise run test-browser` for viewer changes; Dagger CI includes that suite. Browser evidence goes to ignored `artifacts/browser/` and GitHub artifacts, never raw episode logs. Property tests use bounded, deterministic Hypothesis examples and must not infer feasibility or model ability.
+
+Run the manual `mise run test:mutation` pilot when outcome-classification rules change. It targets `Game.summary` only. Inspect survivors with `mise run test:mutation-results`; an untested module or a successful tool exit is not a mutation-quality pass. Do not apply generated mutants to tracked source.
 
 Use mise for tool installation and project commands. Invoke uv through `mise exec -- uv ...` for dependency changes; do not use pip. When upgrading dependencies, verify current releases, retain exact development dependency pins, regenerate `uv.lock`, and run `mise run setup` and `mise run check`. Keep tool pins in `mise.toml` and setup documentation consistent. Run the gentle smoke task after Python or dependency upgrades.
 

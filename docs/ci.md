@@ -37,7 +37,7 @@ and tools. Subsequent runs can reuse the local engine's cached operations.
 | Quality | `mise run check` | Lock, lint, format, type, module, or test check fails |
 | Gentle smoke | `mise run smoke -- --count 60 --difficulty gentle` | Exception or resource/inventory invariant fails |
 
-Quality and smoke run concurrently. Quality already includes the six real
+Quality, smoke, and Chromium viewer tests run concurrently. Quality includes the six real
 HTTP server/client tests, so CI does not run a duplicate HTTP suite.
 Smoke outcome counts are diagnostics, not an expected win-rate gate or model
 performance measure. All source checks are read-only; formatting is an explicit
@@ -65,7 +65,8 @@ which operations execute again. Restore the disposable checkout afterward.
 
 A cache hit means the same operation and inputs passed previously; tests may not
 execute again. Local cache reuse does not automatically carry over to ephemeral
-GitHub-hosted runners. No shared remote cache is configured. This pipeline's
+GitHub-hosted runners. No shared remote cache is configured. Browser downloads
+use a separate local engine cache. This pipeline's
 first benefit is reproducible feedback before pushing, not a promised speedup.
 
 ## GitHub behavior and review
@@ -82,12 +83,14 @@ PR. Do not merge the stack without the requested review.
 
 ## Verification status
 
-- Native `mise run check`: passed all 37 existing tests, lock checks, Ruff,
+- Native `mise run check`: passed all 63 non-browser cases, lock checks, Ruff,
   ty, and the separate Dagger module type check.
 - Dagger CLI: installed with mise; `dagger version` reports 0.21.12.
+- Native browser journeys: both passed; see [test layers](testing.md).
 - Local engine execution and cold/warm cache comparison: pending Docker socket
   access for this user.
 - Container failure injection and input invalidation: pending engine access.
 - First GitHub Actions run: exposed an Alpine/glibc Python bootstrap mismatch.
-  The container now uses Debian/glibc; the replacement run is pending.
+  The container now uses Debian/glibc; the replacement base-PR run
+  [passed](https://github.com/vervial/tara-dungeon/actions/runs/44766276206).
 - Post-merge run and required branch checks: pending review and merge.
