@@ -8,7 +8,7 @@ Use the same setup and checks in every checkout. Run the commands from the repos
 | --- | --- |
 | mise | Selects pinned tool versions and runs project tasks. |
 | uv | Creates `.venv` and keeps Python dependencies in `pyproject.toml` and `uv.lock`. |
-| hk | Runs the local Git pre-commit hook. |
+| hk | Runs local Git pre-commit and pre-push hooks. |
 | ty | Checks Python types and provides a language server for editors. |
 | Ruff | Checks and formats Python code. |
 
@@ -26,7 +26,7 @@ Expected results:
 
 - mise selects Python 3.14.10, uv 0.13.9, hk 2.13.0, and Pkl 0.33.1.
 - uv creates `.venv` and installs Ruff and ty from the lock file.
-- hk installs a pre-commit hook in this Git checkout.
+- hk installs pre-commit and pre-push hooks in this Git checkout.
 
 Dagger and hk's external linter tools are also pinned in `mise.toml`. See
 [CI usage](ci.md) and [secret checks](security-checks.md). `mise run check` now
@@ -51,7 +51,9 @@ flowchart LR
     F --> G[Commit]
     G --> H{hk pre-commit passes?}
     H -->|Yes| I[Push branch]
-    I --> J[Open pull request]
+    I --> L{hk committed-snapshot Dagger CI passes?}
+    L -->|Yes| J[Open pull request]
+    L -->|No| K
     H -->|No| K[Fix reported issue]
     K --> E
 ```
@@ -121,7 +123,7 @@ The ty import root is the repository root. New server records go to
 Still unverified or incomplete:
 
 - The ty extension has not been launched in a live editor session.
-- Dagger and GitHub Actions configuration is tracked separately from verified execution in [CI usage and verification](ci.md). Remote branch protection has not been configured.
+- Dagger and GitHub Actions configuration is tracked separately from verified execution in [CI usage and verification](ci.md). See the [validation tool catalog](validation-tools.md) for commands and coverage. Applying the reviewed main protection policy requires owner access and a supported GitHub plan; it is not active yet.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future work.
 
 For future changes, use a feature branch, commit, push, and open a pull request.

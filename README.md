@@ -31,7 +31,7 @@ mise install
 mise run setup
 ```
 
-Each collaborator must set up their checkout. Setup selects Python 3.14.10, creates `.venv`, installs the locked development tools, and installs hk's pre-commit hook for this checkout only. It does not change global Git hooks.
+Each collaborator must set up their checkout. Setup selects Python 3.14.10, creates `.venv`, installs the locked development tools, and installs hk's pre-commit and pre-push hooks for this checkout only. It does not change global Git hooks.
 
 The game requires Python 3.14 or later and uses only the Python standard library. mise pins Python 3.14.10 for development and validation.
 
@@ -72,7 +72,7 @@ Run tasks from the repository root. `mise run` lists the tasks.
 
 | Command | Purpose |
 | --- | --- |
-| `mise run setup` | Sync the locked Python environment and install the local pre-commit hook. |
+| `mise run setup` | Sync locked dependencies and install local commit/push hooks. |
 | `mise run run` | Start the game server. |
 | `mise run agent -- observe` | Send an agent request to the running server. |
 | `mise run test` | Run unit, property, classification, and HTTP tests with pytest. |
@@ -84,7 +84,7 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run typecheck` | Check Python types with ty. |
 | `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml`. |
 | `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks. |
-| `mise run hooks-install` | Repair or reinstall hk's local pre-commit hook. |
+| `mise run hooks-install` | Repair or reinstall hk's local commit/push hooks. |
 | `mise run test-browser` | Test the viewer in Chromium; run `mise run browser:install` first. |
 | `mise run test:mutation` | Run the manual mutation pilot for outcome classification. |
 | `mise run ci` | Run quality, gentle smoke, and Chromium tests through Dagger. |
@@ -92,6 +92,11 @@ Run tasks from the repository root. `mise run` lists the tasks.
 | `mise run secrets:history` | Scan available Git history with redacted findings. |
 
 The pre-commit hook runs `mise run check`. It blocks a commit when any check fails. Fix the reported issue, then run `mise run check` again.
+
+The pre-push hook runs Dagger CI against the committed tips being pushed, in
+temporary worktrees. Docker must be running. See the
+[validation tool catalog](docs/validation-tools.md) for all tools and commands,
+and [CI operation](docs/ci.md) for DNS recovery and cache behavior.
 
 ## Add a Python dependency
 
@@ -143,7 +148,7 @@ dependencies; see [test layers](docs/testing.md). Optional runtime extras for fu
 
 ## Remaining work
 
-- GitHub Actions is configured to run the Dagger pipeline on PRs and pushes to `main`. See [CI usage and verification](docs/ci.md). Remote branch protection has not been configured.
+- GitHub Actions is configured to run the Dagger pipeline on PRs and pushes to `main`. See [CI usage and verification](docs/ci.md). See the [validation tool catalog](docs/validation-tools.md) for commands and coverage. Applying the reviewed main protection policy requires owner access and a supported GitHub plan; it is not active yet.
 - The ty CLI check passes. A live editor LSP session remains unverified.
 - Model integration, an isolated evaluation runner, and difficulty calibration remain future prototype work. Do not present the difficulty presets as calibrated or claim solvability or optimal win rates.
 

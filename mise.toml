@@ -16,7 +16,7 @@ jactionlint = "2.6.0"
 shellcheck = "0.11.0"
 
 [tasks.setup]
-description = "Install pinned tools, sync the locked Python environment, and install the local pre-commit hook"
+description = "Install pinned tools, sync locked dependencies, and install local commit/push hooks"
 run = ["mise install", "uv sync --locked", "hk install --mise"]
 
 [tasks.run]
@@ -41,7 +41,7 @@ run = "uv run --locked python -m tara_dungeon.game.smoke"
 
 [tasks.lint]
 description = "Lint Python source and tests"
-run = "uv run --locked ruff check tara_dungeon tests .dagger/src"
+run = "uv run --locked ruff check tara_dungeon tests scripts .dagger/src"
 
 [tasks.format]
 description = "Format Python files; pass paths to limit the rewrite"
@@ -49,11 +49,11 @@ run = "uv run --locked ruff format"
 
 [tasks.format-check]
 description = "Check Ruff formatting without changing files"
-run = "uv run --locked ruff format --check tara_dungeon tests .dagger/src"
+run = "uv run --locked ruff format --check tara_dungeon tests scripts .dagger/src"
 
 [tasks.typecheck]
 description = "Check Python types with ty"
-run = "uv run --locked ty check tara_dungeon tests"
+run = "uv run --locked ty check tara_dungeon tests scripts"
 
 [tasks.lock-check]
 description = "Verify uv.lock matches pyproject.toml"
@@ -77,15 +77,15 @@ run = ["uv lock --check --project .dagger", "uv run --locked --project .dagger t
 
 [tasks.ci]
 description = "Run quality, gentle smoke, and browser checks in Dagger (requires Docker)"
-run = "dagger call all"
+run = "python scripts/local_ci.py all"
 
 [tasks."ci:quality"]
 description = "Run repository checks in Dagger"
-run = "dagger call quality"
+run = "python scripts/local_ci.py quality"
 
 [tasks."ci:smoke"]
 description = "Run the gentle smoke check in Dagger"
-run = "dagger call smoke"
+run = "python scripts/local_ci.py smoke"
 
 [tasks."browser:install"]
 description = "Download the pinned Playwright Chromium browser"
@@ -105,15 +105,15 @@ run = "uv run --locked mutmut results"
 
 [tasks."ci:browser"]
 description = "Run the Chromium viewer journeys in Dagger"
-run = "dagger call browser"
+run = "python scripts/local_ci.py browser"
 
 [tasks."ci:browser-artifacts"]
 description = "Export traces and screenshots from the cached Dagger browser run"
-run = "dagger call browser-results export --path artifacts/browser"
+run = "python scripts/local_ci.py browser-results"
 
 [tasks."ci:mutation"]
 description = "Run the manual mutation pilot in Dagger"
-run = "dagger call mutation"
+run = "python scripts/local_ci.py mutation"
 
 [tasks.hygiene]
 description = "Run hk built-in secret, configuration, and source checks without fixes"
@@ -123,3 +123,19 @@ run = "hk check --all --check --safe --no-stage"
 [tasks."secrets:history"]
 description = "Scan available Git history locally with redacted findings"
 run = "gitleaks git --redact --no-banner ."
+
+[tasks."ci:push"]
+description = "Validate the pushed commit tips from hk pre-push stdin in isolated worktrees"
+run = "python scripts/pre_push.py"
+
+[tasks."ci:engine"]
+description = "Create or start the project Dagger engine using the active DNS route"
+run = "python scripts/local_ci.py engine"
+
+[tasks."ci:engine-reset"]
+description = "Recreate only the project engine after DNS changes; preserve its cache volume"
+run = "python scripts/local_ci.py engine-reset"
+
+[tasks."github:protect-main"]
+description = "Apply the reviewed main ruleset (requires repository administration and a supported plan)"
+run = "python scripts/protect_main.py"

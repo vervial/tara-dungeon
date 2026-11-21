@@ -72,4 +72,4 @@ The mutation pilot killed 30/30 selected mutations. The game/HTTP/browser layer
 passed its GitHub Actions container run. The complete stack, including security
 regressions and artifact export, passed at `1aafb03` in
 [Actions](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
-Local Dagger execution still needs Docker startup/access.
+Local Dagger execution and cache reuse have now passed; see [current CI evidence](ci.md#verification-status) and the [validation tool catalog](validation-tools.md).

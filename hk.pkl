@@ -18,6 +18,20 @@ steps {
 }
 
 hooks {
+  ["pre-push"] {
+    fix = false
+    stage = false
+    stash = "none"
+    steps {
+      ["dagger-commits"] {
+        stdin = "{{hook_stdin}}"
+        check = new Config.CommandSpec {
+          command = new Config.Command { argv = List("mise", "run", "ci:push") }
+          effect = "write"
+        }
+      }
+    }
+  }
   ["check"] {
     fix = false
     stage = false

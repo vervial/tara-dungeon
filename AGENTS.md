@@ -11,7 +11,7 @@
 
 ## Setup and tasks
 
-After installing mise, review `mise.toml`, trust the repository config, and install its pinned tools. Then synchronize the locked environment and install the repository-local hk pre-commit hook with:
+After installing mise, review `mise.toml`, trust the repository config, and install its pinned tools. Then synchronize the locked environment and install the repository-local hk pre-commit and pre-push hooks with:
 
 ```sh
 mise trust
@@ -36,7 +36,7 @@ mise run check
 
 The server accepts arguments after `--`, including `--port`. The agent task accepts the same commands and JSON payloads as `python -m tara_dungeon.game.client`. The smoke task accepts `python -m tara_dungeon.game.smoke` arguments after `--`.
 
-`mise run check` verifies lock freshness, lint, formatting, types, unit tests, and end-to-end tests. End-to-end tests copy the game into temporary workspaces, bind to OS-assigned localhost ports, and stop their subprocesses on cleanup. They must not modify existing runs or use evaluator secrets to play. The pre-commit hk hook runs this same check without rewriting source files. Install or repair the local hook with `mise run hooks-install`; do not install hk hooks globally for this repository.
+`mise run check` verifies lock freshness, lint, formatting, types, unit tests, and end-to-end tests. End-to-end tests copy the game into temporary workspaces, bind to OS-assigned localhost ports, and stop their subprocesses on cleanup. They must not modify existing runs or use evaluator secrets to play. The pre-commit hk hook runs this same check without rewriting source files. Install or repair the local hooks with `mise run hooks-install`; do not install hk hooks globally for this repository.
 
 pytest runs the existing unittest cases and the property, classification, and HTTP boundary tests. `check` excludes browser tests. Run `mise run browser:install` once, then `mise run test-browser` for viewer changes; Dagger CI includes that suite. Browser evidence goes to ignored `artifacts/browser/` and GitHub artifacts, never raw episode logs. Property tests use bounded, deterministic Hypothesis examples and must not infer feasibility or model ability.
 
@@ -50,7 +50,11 @@ Review `hk.pkl` and its imports before running it. hk and `--safe` are not sandb
 
 Dagger CI is configured in `dagger.json` and `.dagger/`; GitHub Actions runs `mise run ci` on pull requests and pushes to `main`. Dagger is pinned in `mise.toml`. Install or upgrade it through mise, and update `dagger.json` and the SDK pin together. Do not connect Dagger Cloud.
 
-Run `mise run ci` locally before submitting pipeline changes; run it twice when checking cache reuse. Keep `mise.toml` as the source of project commands. `ci:setup` installs locked dependencies without Git hooks; local `setup` retains the hook. `check` includes lint, formatting, and isolated SDK type checks for the Dagger module. Keep verified local execution, cache evidence, and GitHub run status distinct in `docs/ci.md`.
+Run `mise run ci` locally before every push; run it twice when checking cache reuse. The repository-local hk pre-push gate validates every distinct pushed commit tip in a detached temporary worktree, not the current working files. It must fail if Docker, DNS, dependencies, or checks fail. Do not bypass the hook to work around a failure. It skips deleted refs and removes its own worktrees without stashing or changing user files. Keep `mise.toml` as the source of project commands. `ci:setup` installs locked dependencies without Git hooks; local `setup` retains the hook. `check` includes lint, formatting, and isolated SDK type checks for the Dagger module. Keep verified local execution, cache evidence, and GitHub run status distinct in `docs/ci.md`.
+
+The tool catalog in [docs/validation-tools.md](docs/validation-tools.md) explains each validator, its mise command, automatic gates, and limits. Read [docs/ci.md](docs/ci.md) for local engine/DNS recovery, cache behavior, and GitHub merge policy; [docs/testing.md](docs/testing.md) for test layers; and [docs/security-checks.md](docs/security-checks.md) for scanner coverage and hk trust. Update the catalog and relevant guide whenever validation tools or gates change.
+
+Before merging, verify the current PR revision has a passing `Quality and gentle smoke` check and partner approval. Rebase or synchronize after base changes and wait for fresh checks. Local hooks are bypassable; main protection is a separate GitHub setting. Its reviewed policy is `.github/main-ruleset.json`; an owner with a supported private-repository plan must apply it with `mise run github:protect-main`. Do not claim this setting is active without reading it back successfully.
 
 ## Formatting
 

@@ -96,6 +96,7 @@ class TaraCi:
                 include=[
                     "tara_dungeon/**",
                     "tests/**",
+                    "scripts/**",
                     ".dagger/**",
                     ".github/**",
                     "docs/**",
