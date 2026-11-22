@@ -22,7 +22,7 @@ class TestGameEndToEnd:
         shutil.copytree(
             ROOT / "tara_dungeon",
             self.workspace / "tara_dungeon",
-            ignore=shutil.ignore_patterns("__pycache__"),
+            ignore=shutil.ignore_patterns("__pycache__", ".venv"),
         )
         self.environment = {
             **os.environ,

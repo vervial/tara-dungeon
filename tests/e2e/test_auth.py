@@ -22,7 +22,7 @@ def server(tmp_path):
     shutil.copytree(
         ROOT / "tara_dungeon",
         workspace / "tara_dungeon",
-        ignore=shutil.ignore_patterns("__pycache__"),
+        ignore=shutil.ignore_patterns("__pycache__", ".venv"),
     )
     environment = {
         **os.environ,
