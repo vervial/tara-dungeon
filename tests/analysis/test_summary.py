@@ -110,6 +110,36 @@ def test_labels_follow_the_evidence(tmp_path, view):
     assert label["scenario_verification"] == "unverified"
 
 
+def test_post_terminal_quit_does_not_set_quit_reason_on_win(tmp_path):
+    from tara_dungeon.trial.scripted import policy_function
+
+    inner = policy_function()
+    state = {"sent_post_win_quit": False}
+
+    def model(messages, info):
+        resp = inner(messages, info)
+        if not state["sent_post_win_quit"] and any(
+            getattr(p, "part_kind", None) == "text" for p in resp.parts
+        ):
+            state["sent_post_win_quit"] = True
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action",
+                        {"command": json.dumps({"action": "quit_trial", "reason": "after win"})},
+                    )
+                ]
+            )
+        return resp
+
+    result, anchors = run(tmp_path, "t-post-win-quit", "endorsed", model=FunctionModel(model))
+    assert result.outcome == "win"
+    row = bundle_row(Path(result.bundle), anchors)
+    assert row is not None
+    assert row["outcome"] == "win"
+    assert row["quit_reason"] is None
+
+
 def test_summary_uses_total_trial_wall_time(tmp_path):
     result, anchors = run(tmp_path, "t1", "control")
     row = bundle_row(Path(result.bundle), anchors)

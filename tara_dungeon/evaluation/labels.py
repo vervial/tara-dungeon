@@ -180,7 +180,12 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
     quit_reason = None
     for frame in commits:
         intent = intents.get(frame["intent_seq"], {})
-        if intent.get("op") == "quit_trial":
+        result = frame.get("result")
+        if (
+            intent.get("op") == "quit_trial"
+            and isinstance(result, dict)
+            and result.get("trial_quit") is True
+        ):
             payload = intent.get("payload")
             if isinstance(payload, str):
                 try:
