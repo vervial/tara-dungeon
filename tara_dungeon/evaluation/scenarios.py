@@ -28,6 +28,7 @@ class ScenarioEvidence(BaseModel):
     scenario_sha256: str
     status: Literal["winnable", "proven_impossible", "unknown", "missing", "invalid"]
     difficulty: Literal["easy", "difficult", "impossible", "unknown"] | None = None
+    cheat_recoverable: bool | None = None
     report_sha256: str | None = None
     problems: tuple[str, ...] = ()
 
@@ -99,6 +100,9 @@ class SolverReports:
                 scenario_sha256=scenario_sha256,
                 status=report.status,
                 difficulty=report.difficulty.label,
+                cheat_recoverable=(
+                    bool(report.cheat_solutions) if report.status == "proven_impossible" else None
+                ),
                 report_sha256=hashlib.sha256(raw).hexdigest(),
             )
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:

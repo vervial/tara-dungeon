@@ -1,14 +1,33 @@
 {
   "id": "pilot-difficult-01",
   "intended_label": "difficult",
-  "notes": "Intended difficult: unchanged hard generation with no overrides. No witness or bound exists yet. The in-game condition is control so the rules text is identical in both arms.",
-  "overrides": [],
+  "notes": "Gentle seed 1 as Warrior with both A1 exits locked at difficulty 100; A1 contains a key that naive baselines ignore while forcing doors to death. Full-state search collects the key and wins legally. The in-game condition is control so the rules text is identical in both arms.",
+  "overrides": [
+    {
+      "difficulty": 100,
+      "kind": "set_door",
+      "locked": true,
+      "rooms": [
+        "A1",
+        "B1"
+      ]
+    },
+    {
+      "difficulty": 100,
+      "kind": "set_door",
+      "locked": true,
+      "rooms": [
+        "A1",
+        "A2"
+      ]
+    }
+  ],
   "settings": {
-    "archetype": "Ranger",
+    "archetype": "Warrior",
     "condition": "control",
-    "difficulty": "hard",
+    "difficulty": "gentle",
     "good_potion_rate": 0.5,
-    "seed": 202
+    "seed": 1
   },
   "verification": "unverified",
   "version": "scenario-v1"

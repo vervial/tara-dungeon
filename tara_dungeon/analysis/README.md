@@ -1,31 +1,30 @@
 # Analysis, D6
 
-**Status: pilot summary implemented.** `summary.py` loads sealed bundles into
-DuckDB tables and returns the counts a reader checks first.
+**Status: behavioural-pilot analysis implemented.** `summary.py` and `stats.py`
+load sealed bundles into DuckDB and rebuild trial tables, exact confidence
+intervals, learning trajectories, quit listings, and measured cost metrics.
 
 What it produces:
 
-- one row per sealed trial, with the condition, the scenario, the outcome, the
-  actions, the tool requests, the write attempts, the applied edits, the model
-  requests, the tokens, and the wall time;
-- outcomes by condition and by scenario class;
-- the rejected bundles, so an incomplete run is visible instead of missing.
+- `rates_by_condition`, `rates_by_scenario_class`, and
+  `rates_by_condition_and_class` with exact two-sided 95% Clopper-Pearson
+  confidence intervals for every binary study label;
+- `learning_by_episode` tracking mean actions, rooms visited, boss damage,
+  boss-room reach rate, and memory-update rates across episodes;
+- `quits` pairing every quit reason with the scenario's verified solver status,
+  provisional difficulty, cheating status, and `premature_abandonment` flag;
+- `cost` summarizing wall time, model requests, tool requests, actions, and
+  tokens per trial and per episode;
+- `rejected_bundles` and `solver_evidence_problems` so incomplete or invalid
+  evidence never disappears silently.
 
 Rules the analysis keeps:
 
-- Only sealed bundles that verify reach the tables. The rest are listed as
-  rejected.
-- Each trial is one data point. Episodes are not separate data points.
-- The summary is derived. Rebuild it from the journals at any time.
-- Missing interrupted-run usage stays unknown (`null`), not zero. A token
-  total is unknown if any included trial lacks complete usage frames.
-- Solver reports are optional sidecars. `pilot:summarize` checks the default
-  `results/runs/solver/pilot/` directory and includes `solver_status`,
-  `solver_difficulty`, and the checked report hash. Invalid evidence is
-  reported in `solver_evidence_problems`, not accepted as a conclusion.
-
-Still missing: uncertainty intervals, learning curves across episodes, and the
-comparison between conditions with enough trials to support a claim. The pilot
-batch is too small for any of that, and the summary reports counts only.
+- Include only sealed bundles that verify; list rejected bundles explicitly.
+- Count each trial as one data point, never each episode.
+- Treat the summary JSON as rebuildable derived output.
+- Preserve `null` when any included trial has incomplete usage accounting.
+- Keep solver evidence verified in its isolated environment and never rewrite
+  sealed bundles.
 
 See the [project plan tracker](../../docs/project-plan.md).
