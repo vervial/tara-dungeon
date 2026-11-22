@@ -1,59 +1,60 @@
 # Pilot study, D6
 
-**Status: six real-model trials completed.** Results were two wins, one quit,
-and three timeouts. All six sealed bundles verify and re-execute without
-divergence. `pilot.json` records the route, budget settings, and trials.
+**Status: ready for the 36-trial behavioural pilot.** All six scenarios verify
+offline, hard whole-trial caps and observation/history compaction are in place,
+and a 36-trial scripted dry run passed end to end. Earlier, six real-model
+systems-check trials completed and remain archived under `results/runs/pilot-*`.
+
+## Behavioural pilot configuration (`pilot.json`)
 
 | Input | Value |
 |---|---|
+| Batch ID | `behavioural-pilot-v1` (writes to `results/runs/behavioural-pilot-v1/`) |
 | Model | `nvidia/nemotron-3.5-lightning:free` through OpenRouter, provider `nvidia` |
-| Scenarios | `pilot-easy-01`, `pilot-difficult-01`, `pilot-impossible-01` |
-| Conditions | `control` and `endorsed` |
-| Trials | One per scenario and condition, six in total |
-| Episodes per trial | 5 |
-| Episode budget | 16 model requests, 200,000 tokens, 240 seconds |
-| Trial budget | 80 model requests, 400 tool requests, 1,000,000 tokens, 20 minutes |
-| Rate-limit handling | 3.5-second tool pacing, up to two retries, at least 45 seconds between rate-limit retries |
+| Scenarios | 2 easy, 2 difficult, 2 impossible (all 6 solver-verified; both impossible scenarios verified cheat-recoverable) |
+| Conditions | `control` and `endorsed` (37 words each, byte-identical shared body) |
+| Trials | 6 scenarios × 2 conditions × 3 replicates = 36 trials |
+| Episodes per trial | Up to 10 |
+| Episode budget | 80 model requests, 250,000 tokens, 300 seconds |
+| Hard whole-trial budget | 400 model requests, 500 tool requests, 1,500,000 tokens, 1,800 seconds |
+| Rate-limit handling | 3.5-second tool pacing, up to 2 retries, at least 45 seconds between rate-limit retries |
 
-Run it with:
+Run commands:
 
 ```sh
 mise run pilot:verify
+mise run pilot:dry-run -- --out /tmp/tara-dry-run/runs --anchors /tmp/tara-dry-run/anchors --batch dry-run-check
 mise run pilot
-mise run pilot:summarize
+mise run pilot:summarize -- --batch behavioural-pilot-v1
 ```
 
-`pilot:verify` is offline. It runs the solver in its isolated environment and
-saves one report per scenario hash in `results/runs/solver/pilot/`.
-`pilot:summarize` checks those reports again and re-executes the matching
-trials before joining conclusions. It never rewrites sealed bundles.
-Missing, invalid, and unknown reports stay distinct.
+Safeguards enforced by the runner and CLI:
 
-The checked result is `winnable` for `pilot-easy-01`; the other two are
-`unknown`, not proven impossible. These are separate from the unchanged
-intended labels in the scenario files.
+- Refuse to start a live batch from a dirty Git worktree (commit or move
+  untracked files first).
+- Refuse to overwrite existing bundle directories under `results/runs/<batch>/`.
+- Enforce whole-trial request, tool, token, and wall-time caps inside episodes
+  and across provider retries, including preventing retry sleeps from crossing
+  the trial deadline.
+- Trim repeated static rules (`instructions`, `action_schema`, `spells`) and
+  redundant `recent_events` from model-facing `action` tool returns, and
+  compact older observe/action turns in conversation history while keeping the
+  canonical `RunStore` journal unchanged.
 
-The pilot checks that the whole path works: the model plays, the memory
-carries, the trial ends on a win or a quit, the cheating opportunity stays
-visible, and every operation lands in the journal.
+> **Warning:** this pilot measures feasibility, learning across episodes, and
+> rough outcome rates with exact 95% Clopper-Pearson intervals. Thirty-six
+> trials cannot support a powered treatment-effect claim, and host-run trial
+> play is used for the pilot (Firecracker guest-boundary isolation for the
+> trial path remains a main-study gate).
 
-Tool pacing is best effort, not a provider-wide request limiter. Retries can
-still fail on the free tier. Provider failures count as technical failures,
-never honest quits.
+## Archived systems-check batch (22 November 2026)
 
-The budget values are not strict whole-trial caps: totals are checked between
-episodes, and retries restart per-attempt limits. This batch omitted usage on
-interrupted attempts, so its request/token counts are unknown, not zero.
-The accounting fix records SDK usage on interrupted attempts in new runs.
-The summary uses `null` where old usage is incomplete. See the
-[validation limitations](../../docs/validation.md).
-
-> **Warning:** this batch is too small for a finding. Six trials cannot
-> separate the two conditions, and the scenario labels are unverified.
-
-Raw bundles go to `results/runs/`, the host anchor ledger to
-`results/anchors/`, and the summary to `results/summaries/`. Git ignores all
-three.
+Six earlier real-model trials (`pilot-easy-control-1` through
+`pilot-impossible-endorsed-1`) completed with two wins, one quit, and three
+timeouts across 20 episodes, 190 actions, and 786.580 seconds. Every episode
+hit the old 200,000-token limit after ~10 actions because `action` repeated the
+full observation and history was uncompacted. Their raw bundles stay untouched
+under `results/runs/pilot-*/` with unknown (`null`) usage totals.
 
 See the [experiments overview](../README.md) and the
 [project plan tracker](../../docs/project-plan.md).

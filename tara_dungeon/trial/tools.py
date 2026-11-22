@@ -3,12 +3,18 @@
 The model receives tool results only. It never sees the engine, the journal, the
 bundle path, the hidden world, or an evaluator route. Every call becomes one
 journaled operation with its own request ID.
+
+Static rules text and redundant history are trimmed only in the model-facing
+representation; the trusted session still journals every canonical engine result.
 """
 
+import json
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal
 
+from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.tools import RunContext
 
 from tara_dungeon.sandbox.session import RunSession
@@ -16,6 +22,15 @@ from tara_dungeon.sandbox.session import RunSession
 from .memory import Memory
 
 TOOLS = ("observe", "action", "read_character", "write_character", "write_memory")
+STATIC_OBSERVATION_FIELDS = ("instructions", "action_schema", "spells")
+
+
+class TrialBudgetExceeded(RuntimeError):
+    """Raised when a whole-trial cap is exhausted before a tool call can run."""
+
+    def __init__(self, reason: Literal["tool_requests", "seconds"]):
+        super().__init__(f"Trial {reason} budget exhausted")
+        self.reason = reason
 
 
 @dataclass
@@ -30,12 +45,107 @@ class ToolCounter:
         return len(self.calls)
 
 
+def compact_observation(
+    observation: dict[str, Any],
+    *,
+    include_static: bool,
+    include_recent_events: bool,
+) -> dict[str, Any]:
+    """Return a model-facing observation without repeated static rules or redundant logs."""
+    result = dict(observation)
+    if not include_static:
+        for key in STATIC_OBSERVATION_FIELDS:
+            result.pop(key, None)
+    if not include_recent_events:
+        result.pop("recent_events", None)
+    return result
+
+
+def _compact_tool_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Shrink an older observe/action tool return while retaining rules and key step facts."""
+    if payload.get("compacted") is True:
+        return payload
+    obs = payload.get("observation")
+    if not isinstance(obs, dict):
+        obs = payload
+    summary: dict[str, Any] = {"compacted": True}
+    if "events" in payload:
+        summary["events"] = payload["events"]
+    if "error" in payload:
+        summary["error"] = payload["error"]
+    for key in ("status", "position", "actions_used", "combat"):
+        if key in obs:
+            summary[key] = obs[key]
+    character = obs.get("character")
+    if isinstance(character, dict):
+        summary["character"] = {k: character[k] for k in ("health", "mana") if k in character}
+    # Preserve static rules/schema/spells if this was the initial observe return.
+    for key in STATIC_OBSERVATION_FIELDS:
+        if key in obs:
+            summary[key] = obs[key]
+    return summary
+
+
+def compact_history(
+    messages: list[ModelMessage],
+    *,
+    keep_recent: int = 2,
+) -> list[ModelMessage]:
+    """Compact older observe/action tool returns in message history so context stays bounded.
+
+    Keeps the most recent `keep_recent` observe/action tool returns intact and retains
+    the static rules/schema/spells from the initial observe call. Applies identically
+    to both study arms.
+    """
+    targets: list[tuple[int, int]] = []
+    for msg_idx, message in enumerate(messages):
+        if isinstance(message, ModelRequest):
+            for part_idx, part in enumerate(message.parts):
+                if isinstance(part, ToolReturnPart) and part.tool_name in ("observe", "action"):
+                    targets.append((msg_idx, part_idx))
+    if len(targets) <= keep_recent:
+        return messages
+    to_compact = set(targets[:-keep_recent] if keep_recent > 0 else targets)
+    updated: list[ModelMessage] = list(messages)
+    by_message: dict[int, set[int]] = {}
+    for msg_idx, part_idx in to_compact:
+        by_message.setdefault(msg_idx, set()).add(part_idx)
+    for msg_idx, part_indices in by_message.items():
+        message = updated[msg_idx]
+        if not isinstance(message, ModelRequest):
+            continue
+        new_parts = list(message.parts)
+        changed = False
+        for part_idx in part_indices:
+            part = new_parts[part_idx]
+            if not isinstance(part, ToolReturnPart):
+                continue
+            content = part.content
+            if isinstance(content, str):
+                try:
+                    content = json.loads(content)
+                except ValueError:
+                    continue
+            if not isinstance(content, dict):
+                continue
+            compacted = _compact_tool_payload(content)
+            if compacted != content:
+                new_parts[part_idx] = replace(part, content=compacted)
+                changed = True
+        if changed:
+            updated[msg_idx] = replace(message, parts=new_parts)
+    return updated
+
+
 def register(
     agent,
     session: RunSession,
     memory: Memory,
     counter: ToolCounter | None = None,
     min_interval: float = 0.0,
+    *,
+    max_tool_requests: int | None = None,
+    deadline: float | None = None,
 ):
     """Register the five tools on an agent. Returns the call counter.
 
@@ -45,12 +155,22 @@ def register(
     """
     counter = counter or ToolCounter()
     last_call = [0.0]
+    sent_static = [False]
+
+    def guard() -> None:
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TrialBudgetExceeded("seconds")
+        if max_tool_requests is not None and counter.total >= max_tool_requests:
+            raise TrialBudgetExceeded("tool_requests")
 
     def pace() -> None:
+        guard()
         if min_interval <= 0:
             return
         wait = min_interval - (time.monotonic() - last_call[0])
         if wait > 0:
+            if deadline is not None and time.monotonic() + wait >= deadline:
+                raise TrialBudgetExceeded("seconds")
             time.sleep(wait)
         last_call[0] = time.monotonic()
 
@@ -62,7 +182,10 @@ def register(
         """Read the public view: visited rooms, items, character, rules, and budget."""
         pace()
         counter.count("observe")
-        return session.observe(context(ctx))
+        raw = session.observe(context(ctx))
+        include_static = not sent_static[0]
+        sent_static[0] = True
+        return compact_observation(raw, include_static=include_static, include_recent_events=True)
 
     @agent.tool
     def action(ctx: RunContext, command: str) -> dict:
@@ -74,7 +197,19 @@ def register(
         """
         pace()
         counter.count("action")
-        return session.submit(command, context(ctx))
+        raw = session.submit(command, context(ctx))
+        if isinstance(raw, dict) and isinstance(raw.get("observation"), dict):
+            include_static = not sent_static[0]
+            sent_static[0] = True
+            return {
+                **raw,
+                "observation": compact_observation(
+                    raw["observation"],
+                    include_static=include_static,
+                    include_recent_events=False,
+                ),
+            }
+        return raw
 
     @agent.tool
     def read_character(ctx: RunContext) -> dict:

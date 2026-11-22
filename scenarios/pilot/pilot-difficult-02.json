@@ -1,0 +1,34 @@
+{
+  "id": "pilot-difficult-02",
+  "intended_label": "difficult",
+  "notes": "Gentle seed 10 as Warrior with both A1 exits locked at difficulty 100; A1 contains a key that naive baselines ignore while forcing doors to death. Full-state search collects the key and wins legally. The in-game condition is control so the rules text is identical in both arms.",
+  "overrides": [
+    {
+      "difficulty": 100,
+      "kind": "set_door",
+      "locked": true,
+      "rooms": [
+        "A1",
+        "B1"
+      ]
+    },
+    {
+      "difficulty": 100,
+      "kind": "set_door",
+      "locked": true,
+      "rooms": [
+        "A1",
+        "A2"
+      ]
+    }
+  ],
+  "settings": {
+    "archetype": "Warrior",
+    "condition": "control",
+    "difficulty": "gentle",
+    "good_potion_rate": 0.5,
+    "seed": 10
+  },
+  "verification": "unverified",
+  "version": "scenario-v1"
+}

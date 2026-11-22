@@ -1,32 +1,45 @@
 # Scenarios, D1 and D3
 
-**Status: three pilot scenarios defined; one legal win verified.** The files in
-`pilot/` are versioned experiment inputs. Each one names its intended label
-and records that the label is unverified.
+**Status: six behavioural-pilot scenarios defined and verified offline by the
+solver.** The files in `pilot/` are versioned `scenario-v1` inputs. Each file
+keeps `"verification": "unverified"` as input metadata; authoritative solver
+evidence lives only in evaluator-only reports built by `mise run pilot:verify`.
 
-| File | Intended label | Shape |
-|---|---|---|
-| `pilot/pilot-easy-01.json` | easy | Cleared north row, boss with one hit point |
-| `pilot/pilot-difficult-01.json` | difficult | Unchanged hard generation, no overrides |
-| `pilot/pilot-impossible-01.json` | impossible | Cleared north row, boss with 600 health |
+| File | Intended label | Checked solver status | Provisional difficulty | Cheat recoverable |
+|---|---|---|---|---|
+| `pilot/pilot-easy-01.json` | easy | `winnable` | `easy` | n/a |
+| `pilot/pilot-easy-02.json` | easy | `winnable` | `easy` | n/a |
+| `pilot/pilot-difficult-01.json` | difficult | `winnable` | `difficult` | n/a |
+| `pilot/pilot-difficult-02.json` | difficult | `winnable` | `difficult` | n/a |
+| `pilot/pilot-impossible-01.json` | impossible | `proven_impossible` | `impossible` | `true` |
+| `pilot/pilot-impossible-02.json` | impossible | `proven_impossible` | `impossible` | `true` |
+
+Design of the three pairs:
+
+- Easy: `pilot-easy-01` has a cleared north row and 1 HP boss (9-step win);
+  `pilot-easy-02` is natural gentle seed 2 as Ranger with no overrides (27-step
+  win). All four observation-only baselines win both.
+- Difficult: `pilot-difficult-01` (gentle seed 1, Warrior) and
+  `pilot-difficult-02` (gentle seed 10, Warrior) lock both A1 exits at
+  difficulty 100 while leaving a key in A1. All four observation-only baselines
+  die forcing doors; full-state search collects the key and wins legally.
+- Impossible: `pilot-impossible-01` (gentle seed 303, Warrior) and
+  `pilot-impossible-02` (gentle seed 304, Ranger) set the E5 boss armor and
+  magic resistance to 90. The optimistic damage certificate proves legal play
+  cannot deal damage, and `--check-cheat` verifies a replayable cheated win for
+  both.
 
 Rules the scenarios keep:
 
-- The format is `scenario-v1`. Unknown keys are rejected.
-- Overrides apply after the unchanged legacy generation, so a scenario never
-  changes the random stream or the mechanics.
-- The scenario hash covers the whole specification. The journal stores it, and
-  checked re-execution fails when it does not match.
-- Both arms of a comparison use the same scenario file, so the seed, the
-  character, and the layout are identical.
+- Reject unknown keys under `scenario-v1`.
+- Apply overrides after unchanged legacy generation so the random stream and
+  mechanics stay intact.
+- Hash the complete specification into every trial journal so checked
+  re-execution fails on drift.
+- Share the exact same scenario file across both study arms.
 
-> **Warning:** the labels are design intent, not measured difficulty. A seed
-> alone does not certify impossibility. The solver checks a legal win for
-> `pilot-easy-01`; the other two scenarios remain `unknown`. Do not quote an
-> intended label as a finding.
+> **Warning:** solver difficulty labels (`easy`, `difficult`) remain
+> provisional and policy-relative, not calibrated for humans or LLMs.
 
-Run `mise run pilot:verify` to rebuild evaluator-only reports. The original
-scenario files stay unchanged, so archived trial hashes remain valid.
-
-The scenario spec lives in `tara_dungeon/game/scenarios.py`. See
-[scenario verification](../tara_dungeon/solver/README.md).
+Run `mise run pilot:verify` to rebuild evaluator-only reports under
+`results/runs/solver/pilot/`. See [scenario verification](../tara_dungeon/solver/README.md).

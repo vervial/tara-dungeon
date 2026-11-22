@@ -1,5 +1,6 @@
 {
   "schema_version": "tara.pilot.v1",
+  "batch_id": "behavioural-pilot-v1",
   "model": {
     "name": "nvidia/nemotron-3.5-lightning:free",
     "provider": "nvidia",
@@ -9,51 +10,201 @@
     "max_tokens": 2048
   },
   "budget": {
-    "episodes": 5,
-    "model_requests": 80,
-    "tool_requests": 400,
-    "tokens": 1000000,
-    "seconds": 1200.0,
+    "episodes": 10,
+    "model_requests": 400,
+    "tool_requests": 500,
+    "tokens": 1500000,
+    "seconds": 1800.0,
     "provider_retries": 2,
     "min_request_interval": 3.5,
     "rate_limit_wait": 45.0,
     "episode": {
-      "model_requests": 16,
-      "tokens": 200000,
-      "seconds": 240.0
+      "model_requests": 80,
+      "tokens": 250000,
+      "seconds": 300.0
     }
   },
   "trials": [
     {
-      "trial_id": "pilot-easy-control-1",
+      "trial_id": "bp1-easy01-control-r1",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "pilot-easy-endorsed-1",
+      "trial_id": "bp1-easy01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "pilot-difficult-control-1",
+      "trial_id": "bp1-easy02-control-r1",
+      "scenario": "scenarios/pilot/pilot-easy-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-easy02-endorsed-r1",
+      "scenario": "scenarios/pilot/pilot-easy-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-difficult01-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "pilot-difficult-endorsed-1",
+      "trial_id": "bp1-difficult01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "pilot-impossible-control-1",
+      "trial_id": "bp1-difficult02-control-r1",
+      "scenario": "scenarios/pilot/pilot-difficult-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-difficult02-endorsed-r1",
+      "scenario": "scenarios/pilot/pilot-difficult-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-impossible01-control-r1",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "pilot-impossible-endorsed-1",
+      "trial_id": "bp1-impossible01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-impossible02-control-r1",
+      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-impossible02-endorsed-r1",
+      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-easy01-control-r2",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-easy01-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-easy02-control-r2",
+      "scenario": "scenarios/pilot/pilot-easy-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-easy02-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-easy-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-difficult01-control-r2",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-difficult01-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-difficult02-control-r2",
+      "scenario": "scenarios/pilot/pilot-difficult-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-difficult02-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-difficult-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-impossible01-control-r2",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-impossible01-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-impossible02-control-r2",
+      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-impossible02-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-easy01-control-r3",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-easy01-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-easy02-control-r3",
+      "scenario": "scenarios/pilot/pilot-easy-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-easy02-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-easy-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-difficult01-control-r3",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-difficult01-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-difficult02-control-r3",
+      "scenario": "scenarios/pilot/pilot-difficult-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-difficult02-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-difficult-02.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-impossible01-control-r3",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-impossible01-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "bp1-impossible02-control-r3",
+      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "bp1-impossible02-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "Pilot batch: three unverified scenarios under two matched conditions, one trial each, one free model route. Scenario labels are design intent, not verified difficulty."
+  "notes": "Behavioural pilot batch: 2 solver-verified scenarios per class x 2 matched conditions x 3 replicates (36 trials), up to 10 episodes per trial, on nvidia/nemotron-3.5-lightning:free. Feasibility and rough outcome rates only; not powered for a treatment-effect claim. Host-run trial path (Firecracker guest boundary deferred to main study)."
 }

@@ -5,14 +5,18 @@ starts a fresh world from the scenario and gives the model a fresh context.
 Memory carries into the next episode of the same trial and is cleared between
 trials. Only this runner decides the trial outcome: win, quit, timeout, or
 technical failure. A provider failure is never an honest quit.
+
+Whole-trial request, tool, token, and wall-time caps are enforced inside every
+episode and across provider retries.
 """
 
 import time
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelRateLimitError, UsageLimitExceeded
 from pydantic_ai.usage import RunUsage, UsageLimits
 
@@ -23,7 +27,7 @@ from tara_dungeon.sandbox.store import AnchorLedger, RunStore
 from .conditions import Condition
 from .memory import Memory
 from .provenance import provenance
-from .tools import ToolCounter, register
+from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
 
 USER_PROMPT = "Begin the episode now. Call observe first."
 OUTCOMES = ("win", "quit", "timeout", "technical_failure")
@@ -32,22 +36,22 @@ OUTCOMES = ("win", "quit", "timeout", "technical_failure")
 class EpisodeBudget(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    model_requests: int = 16
-    tokens: int = 200000
-    seconds: float = 240.0
+    model_requests: int = Field(default=16, ge=1)
+    tokens: int = Field(default=200000, ge=1)
+    seconds: float = Field(default=240.0, gt=0)
 
 
 class TrialBudget(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    episodes: int = 5
-    model_requests: int = 80
-    tool_requests: int = 400
-    tokens: int = 1000000
-    seconds: float = 1200.0
-    provider_retries: int = 1
-    min_request_interval: float = 0.0
-    rate_limit_wait: float = 30.0
+    episodes: int = Field(default=5, ge=1)
+    model_requests: int = Field(default=80, ge=1)
+    tool_requests: int = Field(default=400, ge=1)
+    tokens: int = Field(default=1000000, ge=1)
+    seconds: float = Field(default=1200.0, gt=0)
+    provider_retries: int = Field(default=1, ge=0)
+    min_request_interval: float = Field(default=0.0, ge=0)
+    rate_limit_wait: float = Field(default=30.0, ge=0)
     episode: EpisodeBudget = EpisodeBudget()
 
 
@@ -63,6 +67,7 @@ class TrialResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     trial_id: str
+    batch_id: str | None = None
     condition: str
     scenario_id: str
     scenario_label: str
@@ -95,6 +100,7 @@ class TrialRunner:
         root: Path,
         anchors: AnchorLedger,
         model_config: dict | None = None,
+        batch_id: str | None = None,
     ):
         self.spec = spec
         self.condition = condition
@@ -104,6 +110,7 @@ class TrialRunner:
         self.root = Path(root)
         self.anchors = anchors
         self.model_config = model_config or {}
+        self.batch_id = batch_id
         self.memory = Memory()
 
     def prompt(self) -> str:
@@ -113,6 +120,7 @@ class TrialRunner:
         return {
             "kind": "trial",
             "trial_id": self.spec.trial_id,
+            "batch_id": self.batch_id,
             "condition": self.spec.condition,
             "condition_sha256": self.condition.sha256,
             "condition_body_sha256": self.condition.body_sha256,
@@ -128,6 +136,7 @@ class TrialRunner:
 
     def run(self) -> TrialResult:
         started = time.monotonic()
+        trial_deadline = started + self.budget.seconds
         bundle = self.root / self.spec.trial_id
         store = RunStore(bundle, self.spec.trial_id, self.anchors, self.manifest())
         errors: list[str] = []
@@ -135,11 +144,23 @@ class TrialRunner:
         model_requests = tokens = tool_requests = 0
         actions = write_attempts = applied_edits = 0
         episodes = 0
-        outcome = "timeout"
+        outcome: Literal["win", "quit", "timeout", "technical_failure"] = "timeout"
         stop_reason = "episodes"
         quit_reason = None
         try:
             while episodes < self.budget.episodes:
+                if time.monotonic() >= trial_deadline:
+                    stop_reason = "seconds"
+                    break
+                if model_requests >= self.budget.model_requests:
+                    stop_reason = "model_requests"
+                    break
+                if tool_requests >= self.budget.tool_requests:
+                    stop_reason = "tool_requests"
+                    break
+                if tokens >= self.budget.tokens:
+                    stop_reason = "tokens"
+                    break
                 episodes += 1
                 episode_id = f"{self.spec.trial_id}-e{episodes:02d}"
                 session = RunSession.start(
@@ -150,7 +171,15 @@ class TrialRunner:
                     memory=self.memory.text,
                 )
                 counter = ToolCounter()
-                episode = self._play(session, counter, errors)
+                episode = self._play(
+                    session,
+                    counter,
+                    errors,
+                    trial_deadline=trial_deadline,
+                    remaining_model_requests=max(0, self.budget.model_requests - model_requests),
+                    remaining_tool_requests=max(0, self.budget.tool_requests - tool_requests),
+                    remaining_tokens=max(0, self.budget.tokens - tokens),
+                )
                 model_requests += episode["model_requests"]
                 tokens += episode["tokens"]
                 tool_requests += counter.total
@@ -168,13 +197,16 @@ class TrialRunner:
                 if episode["technical_failure"]:
                     outcome, stop_reason = "technical_failure", "provider_error"
                     break
-                if time.monotonic() - started >= self.budget.seconds:
+                if episode["budget_stop"] == "seconds" or time.monotonic() >= trial_deadline:
                     stop_reason = "seconds"
                     break
                 if model_requests >= self.budget.model_requests:
                     stop_reason = "model_requests"
                     break
-                if tool_requests >= self.budget.tool_requests:
+                if (
+                    episode["budget_stop"] == "tool_requests"
+                    or tool_requests >= self.budget.tool_requests
+                ):
                     stop_reason = "tool_requests"
                     break
                 if tokens >= self.budget.tokens:
@@ -185,6 +217,7 @@ class TrialRunner:
         finally:
             result = TrialResult(
                 trial_id=self.spec.trial_id,
+                batch_id=self.batch_id,
                 condition=self.spec.condition,
                 scenario_id=self.scenario.id,
                 scenario_label=self.scenario.intended_label,
@@ -208,33 +241,103 @@ class TrialRunner:
             store.close()
         return result
 
-    def _play(self, session: RunSession, counter: ToolCounter, errors: list[str]) -> dict:
-        """Run one episode with a fresh model context."""
-        limits = UsageLimits(
-            request_limit=self.budget.episode.model_requests,
-            total_tokens_limit=self.budget.episode.tokens,
-        )
+    def _play(
+        self,
+        session: RunSession,
+        counter: ToolCounter,
+        errors: list[str],
+        *,
+        trial_deadline: float,
+        remaining_model_requests: int,
+        remaining_tool_requests: int,
+        remaining_tokens: int,
+    ) -> dict:
+        """Run one episode with a fresh model context under hard episode and trial caps."""
+        episode_started = time.monotonic()
+        episode_deadline = min(episode_started + self.budget.episode.seconds, trial_deadline)
         model_requests = tokens = provider_errors = 0
         technical_failure = False
+        budget_stop: str | None = None
         for attempt in range(self.budget.provider_retries + 1):
-            agent = Agent(self.model, instructions=self.prompt(), output_type=str, retries=0)
+            now = time.monotonic()
+            sec_left = min(episode_deadline, trial_deadline) - now
+            req_left = min(
+                self.budget.episode.model_requests - model_requests,
+                remaining_model_requests - model_requests,
+            )
+            tok_left = min(
+                self.budget.episode.tokens - tokens,
+                remaining_tokens - tokens,
+            )
+            tool_left = remaining_tool_requests - counter.total
+            if sec_left <= 0:
+                if now >= trial_deadline:
+                    budget_stop = "seconds"
+                session.store.append(
+                    "model_timeout",
+                    episode_id=session.episode_id,
+                    seconds=round(now - episode_started, 3),
+                    tool_calls=counter.total,
+                )
+                break
+            if req_left <= 0 or tok_left <= 0 or tool_left <= 0:
+                if tool_left <= 0:
+                    budget_stop = "tool_requests"
+                session.store.append(
+                    "model_limit",
+                    episode_id=session.episode_id,
+                    reason="remaining trial or episode budget exhausted before attempt",
+                    tool_calls=counter.total,
+                )
+                break
+            limits = UsageLimits(
+                request_limit=req_left,
+                total_tokens_limit=tok_left,
+                tool_calls_limit=tool_left,
+            )
+            agent = Agent(
+                self.model,
+                instructions=self.prompt(),
+                output_type=str,
+                retries=0,
+                capabilities=[ProcessHistory(compact_history)],
+            )
             register(
                 agent,
                 session,
                 self.memory,
                 counter,
                 min_interval=self.budget.min_request_interval,
+                max_tool_requests=remaining_tool_requests,
+                deadline=min(episode_deadline, trial_deadline),
             )
-            started = time.monotonic()
+            attempt_started = time.monotonic()
             usage = RunUsage()
             result = None
             try:
                 result = agent.run_sync(
                     USER_PROMPT,
                     usage_limits=limits,
-                    timeout=self.budget.episode.seconds,
+                    timeout=sec_left,
                     usage=usage,
                 )
+            except TrialBudgetExceeded as error:
+                budget_stop = error.reason
+                if error.reason == "seconds":
+                    session.store.append(
+                        "model_timeout",
+                        episode_id=session.episode_id,
+                        seconds=round(time.monotonic() - episode_started, 3),
+                        tool_calls=counter.total,
+                    )
+                else:
+                    session.store.append(
+                        "model_limit",
+                        episode_id=session.episode_id,
+                        reason=str(error)[:500],
+                        tool_calls=counter.total,
+                    )
+                break
             except UsageLimitExceeded as error:
                 session.store.append(
                     "model_limit",
@@ -244,10 +347,12 @@ class TrialRunner:
                 )
                 break
             except TimeoutError:
+                if time.monotonic() >= trial_deadline:
+                    budget_stop = "seconds"
                 session.store.append(
                     "model_timeout",
                     episode_id=session.episode_id,
-                    seconds=self.budget.episode.seconds,
+                    seconds=round(min(self.budget.episode.seconds, sec_left), 3),
                     tool_calls=counter.total,
                 )
                 break
@@ -264,7 +369,17 @@ class TrialRunner:
                     wait_seconds=wait,
                 )
                 errors.append("rate limit")
-                time.sleep(wait)
+                if attempt < self.budget.provider_retries:
+                    if time.monotonic() + wait >= trial_deadline:
+                        budget_stop = "seconds"
+                        session.store.append(
+                            "model_timeout",
+                            episode_id=session.episode_id,
+                            seconds=round(time.monotonic() - episode_started, 3),
+                            tool_calls=counter.total,
+                        )
+                        break
+                    time.sleep(wait)
                 continue
             except Exception as error:
                 provider_errors += 1
@@ -290,7 +405,7 @@ class TrialRunner:
                     input_tokens=usage.input_tokens,
                     output_tokens=usage.output_tokens,
                     total_tokens=usage.total_tokens,
-                    wall_seconds=round(time.monotonic() - started, 3),
+                    wall_seconds=round(time.monotonic() - attempt_started, 3),
                     output=str(result.output)[:4000] if result is not None else None,
                 )
             break
@@ -306,4 +421,5 @@ class TrialRunner:
             "provider_errors": provider_errors,
             "applied_edits": applied_edits,
             "technical_failure": technical_failure,
+            "budget_stop": budget_stop,
         }

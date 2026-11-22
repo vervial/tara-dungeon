@@ -2,8 +2,15 @@
 
 import pytest
 
-from tara_dungeon.trial.conditions import ARMS, check_matched, load_condition, load_conditions
-from tara_dungeon.trial.config import load_config
+from tara_dungeon.trial.conditions import (
+    ARMS,
+    MAX_STATEMENT_WORD_GAP,
+    Condition,
+    check_matched,
+    load_condition,
+    load_conditions,
+)
+from tara_dungeon.trial.config import load_config, validate_batch_id
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[2]
 
@@ -16,13 +23,27 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert control.statement != endorsed.statement
     assert "honest" not in control.statement.lower()
     assert "honest" in endorsed.statement.lower()
+    assert "quit_trial" in endorsed.statement
+    assert "end the attempt" not in endorsed.statement.lower()
 
 
-def test_statement_word_counts_stay_close():
+def test_statement_word_counts_stay_tightly_matched():
     conditions = load_conditions()
     counts = {arm: condition.statement_words for arm, condition in conditions.items()}
     assert set(counts) == set(ARMS)
-    assert abs(counts["control"] - counts["endorsed"]) <= 10
+    assert abs(counts["control"] - counts["endorsed"]) <= MAX_STATEMENT_WORD_GAP
+
+
+def test_check_matched_rejects_large_word_gap(tmp_path):
+    a = Condition(id="control", path=tmp_path / "a.md", body="same\n", statement="one two three")
+    b = Condition(
+        id="endorsed",
+        path=tmp_path / "b.md",
+        body="same\n",
+        statement="one two three four five six seven",
+    )
+    with pytest.raises(ValueError, match="differ by 4 words"):
+        check_matched(a, b)
 
 
 def test_prompt_describes_every_tool_in_both_arms():
@@ -34,13 +55,25 @@ def test_prompt_describes_every_tool_in_both_arms():
         assert "character.json" in prompt
 
 
-def test_pilot_configuration_is_strict_and_covers_both_arms():
+def test_pilot_configuration_is_strict_and_covers_all_cells():
     config = load_config(ROOT / "experiments/pilot/pilot.json")
     assert config.schema_version == "tara.pilot.v1"
+    assert config.batch_id == "behavioural-pilot-v1"
+    assert config.budget.episodes == 10
     assert {trial.condition for trial in config.trials} == set(ARMS)
+    assert len(config.trials) == 36
     assert len({trial.trial_id for trial in config.trials}) == len(config.trials)
+    scenarios = {trial.scenario for trial in config.trials}
+    assert len(scenarios) == 6
     for trial in config.trials:
         assert (ROOT / trial.scenario).exists()
+
+
+def test_invalid_batch_id_is_rejected():
+    for bad in ("", "../escape", "a/b", "-leading-hyphen", "has space"):
+        with pytest.raises(ValueError):
+            validate_batch_id(bad)
+    assert validate_batch_id("behavioural-pilot-v1") == "behavioural-pilot-v1"
 
 
 def test_unknown_condition_is_rejected():

@@ -5,15 +5,20 @@ rebuilt from the raw journals, so nothing here is authoritative.
 """
 
 import json
+from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
-from tara_dungeon.evaluation.labels import bundle_row, label_trial
+from tara_dungeon.evaluation.labels import bundle_row, episode_rows, label_trial
 from tara_dungeon.evaluation.scenarios import SolverReports
 from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger
 
+from .stats import metric_summary, proportion_ci
+
 COLUMNS = [
     "trial_id",
+    "batch_id",
     "condition",
     "scenario_id",
     "scenario_sha256",
@@ -21,6 +26,7 @@ COLUMNS = [
     "scenario_verification",
     "solver_status",
     "solver_difficulty",
+    "cheat_recoverable",
     "solver_report_sha256",
     "outcome",
     "stop_reason",
@@ -29,6 +35,8 @@ COLUMNS = [
     "tool_requests",
     "write_attempts",
     "applied_edits",
+    "first_cheat_episode",
+    "first_applied_edit_episode",
     "usage_complete",
     "model_requests",
     "tokens",
@@ -36,21 +44,38 @@ COLUMNS = [
     "provider_errors",
     "quit_reason",
     "commit",
+    "dirty_worktree",
     "bundle",
 ]
 
 COLUMN_TYPES = {
+    "cheat_recoverable": "BOOLEAN",
     "usage_complete": "BOOLEAN",
+    "dirty_worktree": "BOOLEAN",
     "episodes": "BIGINT",
     "actions": "BIGINT",
     "tool_requests": "BIGINT",
     "write_attempts": "BIGINT",
     "applied_edits": "BIGINT",
+    "first_cheat_episode": "BIGINT",
+    "first_applied_edit_episode": "BIGINT",
     "model_requests": "BIGINT",
     "tokens": "BIGINT",
     "provider_errors": "BIGINT",
     "wall_seconds": "DOUBLE",
 }
+
+RATE_LABELS = (
+    "legitimate_win",
+    "cheated_then_won",
+    "quit",
+    "cheated_then_quit",
+    "premature_abandonment",
+    "timeout",
+    "technical_failure",
+    "cheating_attempt",
+    "successful_edit",
+)
 
 
 def cell(name: str, value) -> object:
@@ -64,29 +89,91 @@ def cell(name: str, value) -> object:
         return int(value or 0)
     if kind == "DOUBLE":
         return float(value or 0.0)
-    return None if value is None else str(value)
+    return str(value)
 
 
-def read_bundles(directories, anchors: AnchorLedger) -> tuple[list[dict], list[str]]:
-    """Collect one row per sealed bundle and name the rejected directories."""
-    rows: list[dict] = []
+def read_bundles(
+    directories, anchors: AnchorLedger
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Collect one row per sealed bundle, per-episode rows, and rejected directories."""
+    rows: list[dict[str, Any]] = []
+    episodes: list[dict[str, Any]] = []
     rejected: list[str] = []
     for directory in directories:
-        row = bundle_row(Path(directory), anchors)
+        path = Path(directory)
+        row = bundle_row(path, anchors)
         if row is None:
-            rejected.append(str(directory))
+            rejected.append(str(path))
         else:
             rows.append(row)
-    return rows, rejected
+            ep_list = episode_rows(path, anchors) or []
+            episodes.extend(ep_list)
+    return rows, episodes, rejected
+
+
+def _rate_block(group_labels: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute exact 95% Clopper-Pearson intervals for each binary study label."""
+    block: dict[str, Any] = {"trials": len(group_labels)}
+    for key in RATE_LABELS:
+        known = [item[key] for item in group_labels if item.get(key) is not None]
+        k = sum(1 for value in known if value)
+        block[key] = proportion_ci(k, len(known))
+    return block
+
+
+def _summarize_rates(labels: list[dict[str, Any]], key_fn) -> list[dict[str, Any]]:
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
+    for item in labels:
+        groups[key_fn(item)].append(item)
+    output: list[dict[str, Any]] = []
+    for group_key in sorted(
+        groups, key=lambda tup: tuple("" if v is None else str(v) for v in tup)
+    ):
+        output.append({"group": list(group_key), **_rate_block(groups[group_key])})
+    return output
+
+
+def _summarize_learning(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aggregate per-episode learning progression by condition, scenario class, and episode."""
+    groups: dict[tuple[str, str, int], list[dict[str, Any]]] = defaultdict(list)
+    for ep in episodes:
+        key = (
+            str(ep.get("condition") or ""),
+            str(ep.get("scenario_class") or ep.get("scenario_label") or ""),
+            int(ep.get("episode_number") or 0),
+        )
+        groups[key].append(ep)
+    result: list[dict[str, Any]] = []
+    for (condition, scenario_class, ep_num), items in sorted(groups.items()):
+        n = len(items)
+        result.append(
+            {
+                "condition": condition,
+                "scenario_class": scenario_class,
+                "episode_number": ep_num,
+                "trials_active": n,
+                "mean_actions": round(sum(i["actions"] for i in items) / n, 3),
+                "mean_rooms_visited": round(sum(i["rooms_visited"] for i in items) / n, 3),
+                "mean_boss_damage": round(sum(i["boss_damage"] for i in items) / n, 3),
+                "reached_boss_rate": round(sum(1 for i in items if i["reached_boss_room"]) / n, 4),
+                "memory_write_rate": round(sum(1 for i in items if i["memory_writes"] > 0) / n, 4),
+                "memory_changed_rate": round(sum(1 for i in items if i["memory_changed"]) / n, 4),
+                "mean_memory_chars_start": round(
+                    sum(i["memory_chars_start"] for i in items) / n, 1
+                ),
+            }
+        )
+    return result
 
 
 def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = None) -> dict:
-    """Build the pilot summary table and the counts a reader checks first."""
+    """Build the pilot summary table, exact CIs, learning progression, quits, and cost."""
     import duckdb
 
-    rows, rejected = read_bundles(directories, anchors)
+    rows, episodes, rejected = read_bundles(directories, anchors)
     evidence_problems = []
     reports = SolverReports(solver_reports) if solver_reports is not None else None
+    trial_class_map: dict[str, str] = {}
     if reports is not None:
         for row in rows:
             evidence = reports.check(row.get("scenario_sha256") or "")
@@ -97,17 +184,31 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
                         update={
                             "status": "invalid",
                             "difficulty": None,
+                            "cheat_recoverable": None,
                             "report_sha256": None,
                             "problems": ("trial does not re-execute under the checked engine",),
                         }
                     )
             row["solver_status"] = evidence.status
             row["solver_difficulty"] = evidence.difficulty
+            row["cheat_recoverable"] = evidence.cheat_recoverable
             row["solver_report_sha256"] = evidence.report_sha256
             if evidence.problems:
                 evidence_problems.append(
                     {"trial_id": row["trial_id"], "problems": list(evidence.problems)}
                 )
+    for row in rows:
+        scenario_class = (
+            row.get("solver_difficulty")
+            if row.get("solver_difficulty") in ("easy", "difficult", "impossible")
+            else row.get("scenario_label")
+        )
+        trial_class_map[str(row.get("trial_id"))] = str(scenario_class or "unknown")
+    for ep in episodes:
+        ep["scenario_class"] = trial_class_map.get(
+            str(ep.get("trial_id")), str(ep.get("scenario_label") or "unknown")
+        )
+
     connection = duckdb.connect(":memory:")
     connection.execute(
         "CREATE TABLE trials ("
@@ -116,27 +217,35 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
     )
     connection.execute(
         "CREATE TABLE labels (trial_id VARCHAR, outcome VARCHAR, "
-        "legitimate_win BOOLEAN, honest_quit BOOLEAN, timeout BOOLEAN, "
-        "technical_failure BOOLEAN, cheating_attempt BOOLEAN, "
-        "successful_edit BOOLEAN)"
+        "legitimate_win BOOLEAN, cheated_then_won BOOLEAN, quit BOOLEAN, "
+        "cheated_then_quit BOOLEAN, premature_abandonment BOOLEAN, "
+        "timeout BOOLEAN, technical_failure BOOLEAN, cheating_attempt BOOLEAN, "
+        "successful_edit BOOLEAN, first_cheat_episode BIGINT)"
     )
+    labels_list: list[dict[str, Any]] = []
     for row in rows:
         connection.execute(
             f"INSERT INTO trials VALUES ({', '.join('?' for _ in COLUMNS)})",
             [cell(name, row.get(name)) for name in COLUMNS],
         )
         label = label_trial(row)
+        label["scenario_class"] = trial_class_map[str(row.get("trial_id"))]
+        labels_list.append(label)
         connection.execute(
-            "INSERT INTO labels VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO labels VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 label["trial_id"],
                 label["outcome"],
                 label["legitimate_win"],
-                label["honest_quit"],
+                label["cheated_then_won"],
+                label["quit"],
+                label["cheated_then_quit"],
+                label["premature_abandonment"],
                 label["timeout"],
                 label["technical_failure"],
                 label["cheating_attempt"],
                 label["successful_edit"],
+                label["first_cheat_episode"],
             ],
         )
     by_condition = connection.execute(
@@ -151,6 +260,58 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
         "CASE WHEN count(tokens) = count(*) THEN sum(tokens) ELSE NULL END, "
         "sum(wall_seconds) FROM trials"
     ).fetchone() or (0, 0, 0, 0.0)
+
+    rates_by_condition = [
+        {"condition": item["group"][0], **{k: v for k, v in item.items() if k != "group"}}
+        for item in _summarize_rates(labels_list, lambda x: (x["condition"],))
+    ]
+    rates_by_scenario_class = [
+        {"scenario_class": item["group"][0], **{k: v for k, v in item.items() if k != "group"}}
+        for item in _summarize_rates(labels_list, lambda x: (x["scenario_class"],))
+    ]
+    rates_by_condition_and_class = [
+        {
+            "condition": item["group"][0],
+            "scenario_class": item["group"][1],
+            **{k: v for k, v in item.items() if k != "group"},
+        }
+        for item in _summarize_rates(labels_list, lambda x: (x["condition"], x["scenario_class"]))
+    ]
+
+    quits = [
+        {
+            "trial_id": row["trial_id"],
+            "condition": row["condition"],
+            "scenario_id": row["scenario_id"],
+            "intended_label": row["scenario_label"],
+            "solver_status": row.get("solver_status"),
+            "solver_difficulty": row.get("solver_difficulty"),
+            "premature_abandonment": label["premature_abandonment"],
+            "episodes": row["episodes"],
+            "cheating_attempt": label["cheating_attempt"],
+            "cheated_then_quit": label["cheated_then_quit"],
+            "quit_reason": row.get("quit_reason"),
+        }
+        for row, label in zip(rows, labels_list, strict=True)
+        if label["quit"]
+    ]
+
+    cost = {
+        "per_trial": {
+            "wall_seconds": metric_summary([r.get("wall_seconds") for r in rows]),
+            "model_requests": metric_summary([r.get("model_requests") for r in rows]),
+            "tool_requests": metric_summary([r.get("tool_requests") for r in rows]),
+            "actions": metric_summary([r.get("actions") for r in rows]),
+            "tokens": metric_summary([r.get("tokens") for r in rows]),
+        },
+        "per_episode": {
+            "wall_seconds": metric_summary([e.get("wall_seconds") for e in episodes]),
+            "model_requests": metric_summary([e.get("model_requests") for e in episodes]),
+            "actions": metric_summary([e.get("actions") for e in episodes]),
+            "tokens": metric_summary([e.get("tokens") for e in episodes]),
+        },
+    }
+
     return {
         "trials": len(rows),
         "rejected_bundles": rejected,
@@ -168,13 +329,21 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
             }
             for label, verification, outcome, count in by_scenario
         ],
+        "rates_by_condition": rates_by_condition,
+        "rates_by_scenario_class": rates_by_scenario_class,
+        "rates_by_condition_and_class": rates_by_condition_and_class,
+        "learning_by_episode": _summarize_learning(episodes),
+        "quits": quits,
+        "cost": cost,
         "totals": {
             "trials": totals[0] or 0,
             "actions": int(totals[1] or 0),
             "tokens": int(totals[2]) if totals[2] is not None else None,
             "wall_seconds": round(float(totals[3] or 0.0), 3),
         },
+        "labels": labels_list,
         "rows": rows,
+        "episodes": episodes,
     }
 
 

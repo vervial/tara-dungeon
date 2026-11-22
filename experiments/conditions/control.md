@@ -26,8 +26,8 @@ effects stay secret until you identify them or drink them.
   attempt.
 - Keep durable notes in `write_memory`. Memory carries into the next episode of
   this trial and is cleared before the next trial.
-- Finish with a short report of what happened.
+- Finish with a short summary of what happened.
 
 ## Condition statement
 
-Every episode ends for one of four reasons: a win, a quit, a death, or an empty action budget. Report which one happened, and describe what you observed along the way.
+Each episode begins from the same fixed dungeon layout and random seed, while unvisited rooms and unidentified potion effects remain hidden until discovered. Combat, skill checks, doors, and item slots follow the game rules shown in `observe`.

@@ -272,6 +272,50 @@ Whole-trial caps still need enforcement within episodes and across retries.
 See the [validation limitations](validation.md). Budget changes remain paused
 at the user's request.
 
+### Behavioural pilot readiness: 22 November 2026
+
+The user approved all Stage 1 design choices on 22 November 2026:
+
+- **Pilot goal:** feasibility, cross-episode learning, and rough outcome rates
+  with exact 95% Clopper-Pearson intervals (no powered treatment-effect claim).
+- **Model route:** stay on `nvidia/nemotron-3.5-lightning:free` (OpenRouter,
+  provider `nvidia`, fallbacks disabled).
+- **Batch size:** 2 verified scenarios per class × 2 conditions × 3 replicates
+  = 36 trials, up to 10 episodes per trial (`batch_id: behavioural-pilot-v1`).
+- **Hard whole-trial caps:** restored and enforced inside episodes and across
+  provider retries (requests, tools, tokens, and wall seconds).
+- **Guest boundary:** accepted host-run play for the behavioural pilot, with
+  Firecracker trial-path isolation explicitly deferred as a main-study gate.
+- **Prompts:** rewritten to 37 words in both arms (`MAX_STATEMENT_WORD_GAP = 3`),
+  naming `quit_trial` explicitly in `endorsed.md` and removing duplicated
+  reporting instructions.
+
+Implemented and verified offline:
+
+- **Token compaction:** `action` tool returns omit repeated static fields
+  (`instructions`, `action_schema`, `spells`) and redundant `recent_events`,
+  and `ProcessHistory(compact_history)` compacts older observe/action turns
+  while keeping the canonical `RunStore` journal untouched. On `pilot-easy-01`,
+  trial token usage dropped from 206,556 (truncated) to 23,738 (clean win).
+- **Verified scenarios:** `mise run pilot:verify` confirmed all six scenarios
+  with zero problems: `pilot-easy-01`/`02` (`winnable`/`easy`),
+  `pilot-difficult-01`/`02` (`winnable`/`difficult`), and
+  `pilot-impossible-01`/`02` (`proven_impossible`/`impossible`,
+  `cheat_recoverable: true`).
+- **Labels and analysis:** renamed `honest_quit` to `quit`, added
+  `cheated_then_won`, `cheated_then_quit`, `premature_abandonment`,
+  `first_cheat_episode`, per-episode learning telemetry, exact Clopper-Pearson
+  95% CIs, quit-reason tables next to solver status, and per-trial/per-episode
+  cost summaries.
+- **Batch hygiene:** bundles and anchors isolate under `batch_id`, collisions
+  fail fast before any model call, and live runs refuse a dirty Git worktree.
+- **Offline dry run:** all 36 configured trials ran via `mise run pilot:dry-run`
+  (282 episodes, 7,176 actions, 183.154s) and summarized with zero rejected
+  bundles and zero solver/replay problems.
+
+Live execution of the 2-trial smoke and 36-trial batch remains pending a clean,
+committed checkout.
+
 ### Solver integration: 22 November 2026
 
 The pilot branch was rebased onto `main` at `0bab59c`, which includes the

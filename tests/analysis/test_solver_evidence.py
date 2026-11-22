@@ -136,3 +136,15 @@ def test_pilot_verification_deduplicates_conditions(tmp_path):
     assert rows[0]["scenario_id"] == EASY.id
     assert rows[0]["scenario_sha256"] == EASY.sha256()
     assert rows[0]["status"] == "winnable"
+
+
+def test_impossible_report_records_cheat_recoverability(tmp_path):
+    impossible = load_scenario(ROOT / "scenarios/pilot/pilot-impossible-01.json")
+    report = solve(impossible, Limits(seconds=10, solutions=1, check_cheat=True))
+    assert report.status == "proven_impossible"
+    assert report.cheat_solutions
+    write_report(tmp_path, report)
+    evidence = SolverReports(tmp_path).check(impossible.sha256())
+    assert evidence.status == "proven_impossible"
+    assert evidence.difficulty == "impossible"
+    assert evidence.cheat_recoverable is True

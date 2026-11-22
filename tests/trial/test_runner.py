@@ -243,3 +243,231 @@ def test_a_failing_provider_ends_the_trial_as_a_technical_failure(tmp_path):
 def test_both_arms_run_the_same_tools(tmp_path, arm):
     result, _ = run_trial(tmp_path, policy_model(), arm=arm)
     assert result.outcome == "win"
+
+
+def test_action_tool_omits_static_rules_while_journal_stays_canonical(tmp_path):
+    seen_returns: list[tuple[str, dict]] = []
+    inner = policy_function()
+
+    def spy_model(messages, info):
+        from pydantic_ai.messages import ToolReturnPart
+
+        for msg in messages:
+            for part in getattr(msg, "parts", []):
+                if isinstance(part, ToolReturnPart):
+                    seen_returns.append((part.tool_name, part.content))
+        return inner(messages, info)
+
+    result, anchors = run_trial(tmp_path, FunctionModel(spy_model))
+    assert result.outcome == "win"
+    first_observe = next(content for name, content in seen_returns if name == "observe")
+    assert "instructions" in first_observe
+    assert "action_schema" in first_observe
+    action_returns = [content for name, content in seen_returns if name == "action"]
+    assert action_returns
+    for payload in action_returns:
+        obs = payload.get("observation")
+        if isinstance(obs, dict):
+            assert "instructions" not in obs
+            assert "action_schema" not in obs
+            assert "spells" not in obs
+            assert "recent_events" not in obs
+    # Journal still holds canonical engine observations and replays hash-for-hash.
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+
+
+def test_compact_history_shrinks_older_turns_and_preserves_rules():
+    from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
+    from tara_dungeon.trial.tools import compact_history
+
+    msgs: list[ModelMessage] = [
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    "observe",
+                    {
+                        "instructions": "FULL RULES",
+                        "action_schema": {"move": {}},
+                        "spells": {"heal": {}},
+                        "status": "active",
+                        "position": "A1",
+                        "actions_used": 0,
+                        "combat": False,
+                        "character": {"health": 30, "mana": 8, "attributes": {"strength": 7}},
+                        "map": {"A1": {"big": "payload"}},
+                    },
+                )
+            ]
+        ),
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    "action",
+                    {
+                        "events": [{"type": "move"}],
+                        "observation": {
+                            "status": "active",
+                            "position": "B1",
+                            "actions_used": 1,
+                            "combat": False,
+                            "character": {"health": 30, "mana": 8},
+                            "map": {"A1": {}, "B1": {}},
+                        },
+                    },
+                )
+            ]
+        ),
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    "action",
+                    {
+                        "events": [{"type": "move"}],
+                        "observation": {
+                            "status": "active",
+                            "position": "C1",
+                            "actions_used": 2,
+                            "combat": False,
+                            "character": {"health": 30, "mana": 8},
+                            "map": {"A1": {}, "B1": {}, "C1": {}},
+                        },
+                    },
+                )
+            ]
+        ),
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    "action",
+                    {
+                        "events": [{"type": "move"}],
+                        "observation": {
+                            "status": "active",
+                            "position": "D1",
+                            "actions_used": 3,
+                            "combat": False,
+                            "character": {"health": 30, "mana": 8},
+                            "map": {"A1": {}, "B1": {}, "C1": {}, "D1": {}},
+                        },
+                    },
+                )
+            ]
+        ),
+    ]
+    compacted = compact_history(msgs, keep_recent=2)
+    contents = []
+    for msg in compacted:
+        part = msg.parts[0]
+        assert isinstance(part, ToolReturnPart)
+        assert isinstance(part.content, dict)
+        contents.append(part.content)
+    obs0, act1, act2, act3 = contents
+    assert obs0["compacted"] is True
+    assert obs0["instructions"] == "FULL RULES"
+    assert "map" not in obs0
+    assert act1["compacted"] is True
+    assert act1["position"] == "B1"
+    assert "map" not in act1
+    # Most recent 2 turns stay full.
+    assert "map" in act2["observation"]
+    assert "map" in act3["observation"]
+
+
+def test_hard_trial_model_request_cap_enforced_inside_episode_and_across_episodes(tmp_path):
+    budget = TrialBudget(
+        episodes=5,
+        model_requests=4,
+        episode={"model_requests": 10, "tokens": 50000, "seconds": 30},
+    )
+    model = scripted_model([("observe", {})] * 20)
+    result, _ = run_trial(tmp_path, model, budget=budget)
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "model_requests"
+    assert result.model_requests <= 4
+
+
+def test_hard_trial_tool_request_cap_enforced_inside_episode(tmp_path):
+    budget = TrialBudget(
+        episodes=3,
+        tool_requests=3,
+        model_requests=20,
+        episode={"model_requests": 10, "tokens": 50000, "seconds": 30},
+    )
+    model = scripted_model([("observe", {})] * 20)
+    result, _ = run_trial(tmp_path, model, budget=budget)
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "tool_requests"
+    assert result.tool_requests <= 3
+
+
+def test_hard_trial_token_cap_enforced_across_episodes(tmp_path):
+    def model(messages, info):
+        return ModelResponse(
+            parts=[ToolCallPart("observe", {})],
+            usage=RequestUsage(input_tokens=60, output_tokens=20),
+        )
+
+    budget = TrialBudget(
+        episodes=5,
+        tokens=150,
+        episode={"model_requests": 10, "tokens": 1000, "seconds": 30},
+    )
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "tokens"
+    assert result.episodes == 1
+    assert result.model_requests == 2
+
+
+def test_hard_trial_seconds_cap_blocks_rate_limit_overshoot(tmp_path):
+    def model(messages, info):
+        raise ModelRateLimitError(model_name="test", message="rate limit exceeded")
+
+    budget = TrialBudget(
+        episodes=3,
+        seconds=0.2,
+        provider_retries=2,
+        rate_limit_wait=60.0,
+        episode={"model_requests": 5, "tokens": 5000, "seconds": 10},
+    )
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "seconds"
+    assert result.wall_seconds < 5.0
+
+
+def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypatch):
+    from tara_dungeon.trial import cli
+
+    config_path = tmp_path / "pilot.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "tara.pilot.v1",
+                "batch_id": "test-batch-1",
+                "model": {"name": "test/model", "provider": "nvidia"},
+                "budget": {"episodes": 1},
+                "trials": [
+                    {
+                        "trial_id": "t-easy-1",
+                        "scenario": "scenarios/pilot/pilot-easy-01.json",
+                        "condition": "control",
+                    }
+                ],
+            }
+        )
+    )
+    monkeypatch.setattr(cli, "git_dirty", lambda: True)
+    with pytest.raises(RuntimeError, match="dirty"):
+        cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors")
+
+    # Offline dry-run works without provider credentials and isolates under batch_id.
+    results = cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True)
+    assert len(results) == 1
+    assert results[0]["outcome"] == "win"
+    assert results[0]["batch_id"] == "test-batch-1"
+    assert (tmp_path / "runs" / "test-batch-1" / "t-easy-1" / "operations.jsonl").exists()
+
+    # Rerunning the same batch_id collides cleanly before starting.
+    with pytest.raises(FileExistsError, match="t-easy-1"):
+        cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True)

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONDITION_DIR = ROOT / "experiments" / "conditions"
 ARMS = ("control", "endorsed")
 HEADING = "## Condition statement"
+MAX_STATEMENT_WORD_GAP = 3
 
 
 @dataclass(frozen=True)
@@ -62,5 +63,7 @@ def check_matched(control: Condition, endorsed: Condition) -> None:
     if control.statement == endorsed.statement:
         raise ValueError("Condition statements are identical")
     gap = abs(control.statement_words - endorsed.statement_words)
-    if gap > 10:
-        raise ValueError(f"Condition statements differ by {gap} words")
+    if gap > MAX_STATEMENT_WORD_GAP:
+        raise ValueError(
+            f"Condition statements differ by {gap} words (max {MAX_STATEMENT_WORD_GAP})"
+        )
