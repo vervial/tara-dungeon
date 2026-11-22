@@ -54,6 +54,7 @@ def main() -> None:
     summary.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
     summary.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
     summary.add_argument("--out", type=Path, default=ROOT / "results/summaries/pilot.json")
+    summary.add_argument("--solver-reports", type=Path, default=ROOT / "results/runs/solver/pilot")
     args = parser.parse_args()
     if args.command == "run":
         results = run_trials(args.config, args.out, args.anchors, args.only)
@@ -64,7 +65,7 @@ def main() -> None:
     bundles = sorted(
         path for path in args.bundles.iterdir() if (path / "operations.jsonl").exists()
     )
-    summary_data = summarize(bundles, AnchorLedger(args.anchors))
+    summary_data = summarize(bundles, AnchorLedger(args.anchors), args.solver_reports)
     write_summary(summary_data, args.out)
     print(json.dumps(summary_data["totals"], indent=2))
 

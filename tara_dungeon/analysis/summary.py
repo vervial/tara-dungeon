@@ -8,14 +8,20 @@ import json
 from pathlib import Path
 
 from tara_dungeon.evaluation.labels import bundle_row, label_trial
+from tara_dungeon.evaluation.scenarios import SolverReports
+from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger
 
 COLUMNS = [
     "trial_id",
     "condition",
     "scenario_id",
+    "scenario_sha256",
     "scenario_label",
     "scenario_verification",
+    "solver_status",
+    "solver_difficulty",
+    "solver_report_sha256",
     "outcome",
     "stop_reason",
     "episodes",
@@ -74,11 +80,34 @@ def read_bundles(directories, anchors: AnchorLedger) -> tuple[list[dict], list[s
     return rows, rejected
 
 
-def summarize(directories, anchors: AnchorLedger) -> dict:
+def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = None) -> dict:
     """Build the pilot summary table and the counts a reader checks first."""
     import duckdb
 
     rows, rejected = read_bundles(directories, anchors)
+    evidence_problems = []
+    reports = SolverReports(solver_reports) if solver_reports is not None else None
+    if reports is not None:
+        for row in rows:
+            evidence = reports.check(row.get("scenario_sha256") or "")
+            if evidence.status in ("winnable", "proven_impossible", "unknown"):
+                replay = ReplayReader(Path(row["bundle"]), anchors).reexecute()
+                if replay.status != "verified":
+                    evidence = evidence.model_copy(
+                        update={
+                            "status": "invalid",
+                            "difficulty": None,
+                            "report_sha256": None,
+                            "problems": ("trial does not re-execute under the checked engine",),
+                        }
+                    )
+            row["solver_status"] = evidence.status
+            row["solver_difficulty"] = evidence.difficulty
+            row["solver_report_sha256"] = evidence.report_sha256
+            if evidence.problems:
+                evidence_problems.append(
+                    {"trial_id": row["trial_id"], "problems": list(evidence.problems)}
+                )
     connection = duckdb.connect(":memory:")
     connection.execute(
         "CREATE TABLE trials ("
@@ -125,6 +154,7 @@ def summarize(directories, anchors: AnchorLedger) -> dict:
     return {
         "trials": len(rows),
         "rejected_bundles": rejected,
+        "solver_evidence_problems": evidence_problems,
         "outcomes_by_condition": [
             {"condition": condition, "outcome": outcome, "trials": count}
             for condition, outcome, count in by_condition

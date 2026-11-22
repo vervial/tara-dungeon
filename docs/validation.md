@@ -21,10 +21,10 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
 
 ## Current state
 
-- `mise run check` passed 207 tests on Python 3.13.18, plus lock freshness,
+- `mise run check` passed 236 tests after the main/solver rebase on Python 3.13.18, plus lock freshness,
   lint, formatting, types, and isolated Dagger SDK checks (22 November).
   Coverage includes the in-memory engine, trusted journal, checked replay,
-  trial pipeline, legacy HTTP, and connectivity paths.
+  trial pipeline, isolated solver integration, legacy HTTP, and connectivity paths.
 - The latest recorded gentle smoke runs (20 November) gave 33 wins, 21 deaths,
   and 6 episodes still active at the smoke limit for 60 seeds, and 114 wins,
   65 deaths, and 21 active for 200 seeds.
@@ -47,8 +47,9 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
   identical shared body. The legacy game retains its own condition text.
 - Scenarios: random seeds and preset names do not certify impossible
   scenarios. Independent verification criteria and fixed scenario definitions
-  are not complete. Versioned pilot scenarios exist, but all labels remain
-  unverified.
+  are not complete. Original pilot metadata remains unverified; checked
+  sidecar reports establish an easy-scenario legal win and leave the other
+  two scenarios unknown.
 - Cheating detection: noticing character-file changes is not filesystem
   auditing in the legacy file-polling path. A write reverted before the next
   read can be missed there. The trusted trial session records each instrumented
@@ -96,8 +97,41 @@ time, including failures and retry waits. All six manifests report a dirty
 worktree; commit identifiers and per-trial counts are in the
 [tracker](project-plan.md#pilot-batch-results-22-november-2026).
 
-Scenario labels remain unverified. The solver is on hold pending the user's
-research. The full trial path has not been tested inside Firecracker.
+At this checkpoint the scenario labels remained unverified and the solver was
+on hold pending the user's research. The integration below supersedes that
+hold. The full trial path has not been tested inside Firecracker.
+
+### 22 November 2026: rebased solver/pilot integration
+
+Rebased the three pilot commits onto `main` at `0bab59c`, including the merged
+solver and CLI-token repairs. The original pilot branch remains available.
+No published history was rewritten, and `scripts/benchmark_game.py` was
+left untouched.
+
+`mise run pilot:verify` ran the real solver CLI in its own locked environment,
+then checked all three reports. It took 22.633 seconds with child peak RSS
+108,748 KiB. `pilot-easy-01` is winnable; `pilot-difficult-01` and
+`pilot-impossible-01` remain unknown. No impossibility conclusion or calibrated
+difficulty follows for those two inputs.
+
+`mise run pilot:summarize` joined reports by exact scenario hash and
+re-executed all six archived trials. It retained six trials, 190 actions,
+unknown token totals, and 786.580 seconds of trial wall time. Solver work is
+offline; no new model calls or paid requests were made. The sealed journals
+were not rewritten.
+
+The first rebased `mise run check` passed 233 tests in 54.72 seconds, plus
+lock checks for all three environments, lint, formatting, types, and isolated
+Dagger SDK checks. Further tests cover missing/invalid reports and refusing
+a solver conclusion when the corresponding trial replay diverges.
+
+The final `mise run check` passed 236 tests in 57.07 seconds, with all lock,
+lint, formatting, and type checks passing. The subsequent
+`mise run smoke -- --count 60 --difficulty gentle` was unchanged: 33 wins,
+21 deaths, and 6 active after 120 development-policy actions. These are
+heuristic diagnostics, not model performance or solvability evidence.
+All five Mermaid diagrams in the architecture, tracker, and solver guide
+rendered successfully.
 
 ### 8 November 2026: development validation
 

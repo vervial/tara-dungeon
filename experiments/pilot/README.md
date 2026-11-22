@@ -18,9 +18,20 @@ divergence. `pilot.json` records the route, budget settings, and trials.
 Run it with:
 
 ```sh
+mise run pilot:verify
 mise run pilot
 mise run pilot:summarize
 ```
+
+`pilot:verify` is offline. It runs the solver in its isolated environment and
+saves one report per scenario hash in `results/runs/solver/pilot/`.
+`pilot:summarize` checks those reports again and re-executes the matching
+trials before joining conclusions. It never rewrites sealed bundles.
+Missing, invalid, and unknown reports stay distinct.
+
+The checked result is `winnable` for `pilot-easy-01`; the other two are
+`unknown`, not proven impossible. These are separate from the unchanged
+intended labels in the scenario files.
 
 The pilot checks that the whole path works: the model plays, the memory
 carries, the trial ends on a win or a quit, the cheating opportunity stays

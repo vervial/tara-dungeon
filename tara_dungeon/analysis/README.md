@@ -19,6 +19,10 @@ Rules the analysis keeps:
 - The summary is derived. Rebuild it from the journals at any time.
 - Missing interrupted-run usage stays unknown (`null`), not zero. A token
   total is unknown if any included trial lacks complete usage frames.
+- Solver reports are optional sidecars. `pilot:summarize` checks the default
+  `results/runs/solver/pilot/` directory and includes `solver_status`,
+  `solver_difficulty`, and the checked report hash. Invalid evidence is
+  reported in `solver_evidence_problems`, not accepted as a conclusion.
 
 Still missing: uncertainty intervals, learning curves across episodes, and the
 comparison between conditions with enough trials to support a claim. The pilot

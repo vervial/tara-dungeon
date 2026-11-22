@@ -21,8 +21,14 @@ Two rules keep the labels honest:
 - Episode outcomes stay separate from trial outcomes. Death and an empty action
   budget end an episode; only the runner ends a trial.
 
-Still missing: joining model traces from hosted tracing, and the verification
-evidence that flags premature abandonment. That decision is still open in the
+`scenarios.py` runs the solver in its isolated environment and checks its
+reports. The offline summary matches full scenario hashes and re-executes
+trial evidence before attaching solvability and provisional difficulty.
+It reports missing, invalid, and unknown results separately. Solver reports
+remain evaluator-only and never rewrite a trial's original labels.
+
+Still missing: joining model traces and defining premature abandonment.
+That decision is still open in the
 [project plan tracker](../../docs/project-plan.md).
 
 See [architecture](../../docs/architecture.md).

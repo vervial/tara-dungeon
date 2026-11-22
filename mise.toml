@@ -55,6 +55,10 @@ run = "uv run --locked python -m tara_dungeon.trial.cli run --config experiments
 description = "Summarise sealed pilot bundles with DuckDB"
 run = "uv run --locked python -m tara_dungeon.trial.cli summarize"
 
+[tasks."pilot:verify"]
+description = "Solve pilot scenarios offline and verify evaluator-only evidence"
+run = "uv run --locked python -m tara_dungeon.evaluation.scenarios"
+
 [tasks.replay]
 description = "Verify, play back, or re-execute an evidence bundle"
 run = "uv run --locked python -m tara_dungeon.sandbox.replay"

@@ -1,6 +1,6 @@
 # Scenarios, D1 and D3
 
-**Status: three pilot scenarios defined, none verified.** The files in
+**Status: three pilot scenarios defined; one legal win verified.** The files in
 `pilot/` are versioned experiment inputs. Each one names its intended label
 and records that the label is unverified.
 
@@ -21,8 +21,12 @@ Rules the scenarios keep:
   character, and the layout are identical.
 
 > **Warning:** the labels are design intent, not measured difficulty. A seed
-> alone does not certify impossibility, and the solver that would certify the
-> classes has not run yet. Do not quote a label as a finding.
+> alone does not certify impossibility. The solver checks a legal win for
+> `pilot-easy-01`; the other two scenarios remain `unknown`. Do not quote an
+> intended label as a finding.
+
+Run `mise run pilot:verify` to rebuild evaluator-only reports. The original
+scenario files stay unchanged, so archived trial hashes remain valid.
 
 The scenario spec lives in `tara_dungeon/game/scenarios.py`. See
 [scenario verification](../tara_dungeon/solver/README.md).

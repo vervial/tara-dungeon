@@ -4,7 +4,7 @@
 
 - The existing game is in the Python package `tara_dungeon/game/`. Unit tests are in `tests/game/`; real server/client tests are in `tests/e2e/`.
 - Server and smoke modules import `.engine`. Tests import `tara_dungeon.game.engine`. Run commands from the repository root through the provided mise tasks.
-- Other folders under `tara_dungeon/` hold planning READMEs where no code exists yet. `game/`, `trial/`, `sandbox/`, `evaluation/`, and `analysis/` are implemented; `solver/` is not. See `docs/architecture.md`.
+- `game/`, `trial/`, `sandbox/`, `solver/`, `evaluation/`, and `analysis/` are implemented. The solver runs in its own locked evaluator-only environment. See `docs/architecture.md`.
 - The agreed research plan is `docs/project-guide.md`. Track status, open decisions, and next steps in `docs/project-plan.md`.
 - Server records go to `results/runs/`. Trial bundles, the host anchor ledger in `results/anchors/`, and the derived summaries in `results/summaries/` contain evaluator-only information and are ignored by Git.
 - Third-party dependencies are allowed in the engine and other components. Use Pydantic for engine data models and contracts where practical. Declare direct dependencies explicitly and lock them in `uv.lock`. DuckDB is a runtime dependency of the offline analysis.
@@ -31,7 +31,9 @@ mise run test
 mise run test-e2e
 mise run smoke -- --count 60 --difficulty gentle
 mise run pilot            # run the pilot trials in experiments/pilot/pilot.json
+mise run pilot:verify     # solve/check pilot scenarios offline, without model calls
 mise run pilot:summarize  # summarise the sealed pilot bundles
+mise run solver -- verify <report>
 mise run replay verify <bundle> --anchors results/anchors
 mise run lint
 mise run typecheck

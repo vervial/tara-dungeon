@@ -23,16 +23,16 @@ The [project guide](docs/project-guide.md) explains the full plan.
 **The game, the trusted session, and the trial runner are built.** The local
 server holds one episode, the trial runner plays multi-episode trials against
 a pinned model route, and every operation lands in a hash-chained journal that
-a separate host ledger anchors. The scenario solver and the guest boundary for
-the trial path are not built yet.
+a separate host ledger anchors. The isolated solver is connected to offline
+evaluation. The guest boundary for the trial path is not built yet.
 
 - A six-trial pilot completed against `nvidia/nemotron-3.5-lightning:free`:
   two wins, one quit, and three timeouts. All six journals verify and
   re-execute without divergence. See [results and limitations](docs/project-plan.md#pilot-batch-results-22-november-2026).
 - No finding about honest failure is supported yet. Six trials cannot separate
   the two conditions.
-- Difficulty presets are not calibrated, and every pilot scenario label is
-  unverified.
+- Difficulty presets are not calibrated. The solver verifies a legal win for
+  `pilot-easy-01`; the other two pilot scenarios remain `unknown`.
 - Smoke results are development checks, not model results or proof that a
   scenario can be won.
 - The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
@@ -124,6 +124,7 @@ Run tasks from the repository root. `mise run` lists them all.
 | `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks (not a measure of model performance) |
 | `mise run pilot` | Run the pilot trials in `experiments/pilot/pilot.json` |
+| `mise run pilot:verify` | Solve/check pilot scenarios offline, without model calls |
 | `mise run pilot:summarize` | Summarise the sealed pilot bundles with DuckDB |
 | `mise run replay verify <bundle> --anchors results/anchors` | Check a bundle's chain, anchor, and completeness |
 | `mise run lint` | Check Python code with Ruff |
@@ -161,7 +162,7 @@ tara_dungeon/
   agent/        Built: Pydantic AI connectivity harness with local Langfuse and a Firecracker launcher
   trial/        Built: multi-episode trials, memory, budgets, and trial outcomes
   sandbox/      Built: trusted session, hash-chained journal, host anchor, checked replay
-  solver/       Planned: independent scenario verification
+  solver/       Built: isolated search, replayable solutions, damage certificates
   evaluation/   Built: outcome labels from sealed evidence
   analysis/     Built: offline summary over sealed bundles
 tests/game/     Built: engine unit tests and golden traces
@@ -169,6 +170,7 @@ tests/trial/    Built: trial runner and condition tests
 tests/sandbox/  Built: journal, session, and replay tests
 tests/analysis/ Built: summary and label tests
 tests/e2e/      Built: real server and client tests in temporary workspaces
+tests/solver/   Built: real-engine solver, certificate, and replay checks
 scenarios/      Built: three pilot scenarios with unverified labels
 experiments/    Built: condition prompts and the pilot configuration
 results/        Private raw runs, the host anchor ledger, and derived summaries
@@ -185,10 +187,9 @@ action sequences. Golden fixtures preserve legacy observations and RNG states.
 - CI: GitHub Actions runs the Dagger pipeline on pull requests and pushes to
   `main` ([details](docs/ci.md)). Branch protection is not configured.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: the scenario solver, the guest boundary for the trial path, the
-  main study, and difficulty calibration are still to come. Until then, do not
-  call the presets calibrated or claim that scenarios can be won or what win
-  rates are optimal.
+- Research: the guest boundary for the trial path, strict whole-trial budget
+  enforcement, the main study, and difficulty calibration remain open. Do not
+  call the presets calibrated or treat unknown solver results as impossible.
 
 ## Working together
 
@@ -204,5 +205,5 @@ action sequences. Golden fixtures preserve legacy observations and RNG states.
 A small Pydantic AI harness can call the game tools inside a Firecracker VM
 and export traces to local Docker-hosted Langfuse. See
 [setup and tests](docs/pilot-setup.md). The trial runner, the outcome labels,
-and the offline summary are built. The scenario solver and the guest boundary
-for the trial path are still pending.
+and the offline summary are built. The [solver guide](tara_dungeon/solver/README.md)
+covers replayable witnesses. The trial guest boundary remains pending.

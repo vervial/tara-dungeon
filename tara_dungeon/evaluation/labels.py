@@ -53,6 +53,7 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict | None:
         "trial_id": manifest.get("trial_id"),
         "condition": manifest.get("condition"),
         "scenario_id": manifest.get("scenario_id"),
+        "scenario_sha256": manifest.get("scenario_sha256"),
         "scenario_label": manifest.get("scenario_label"),
         "scenario_verification": manifest.get("scenario_verification"),
         "outcome": seal.get("status"),

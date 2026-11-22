@@ -1,8 +1,8 @@
 # Project plan tracker
 
 The game, the trusted session and journal, checked replay, the trial runner,
-the outcome labels, and the offline summary now exist. The scenario solver, the
-guest boundary for the trial path, and the main study still have to be built.
+the isolated solver, the outcome labels, and the offline summary now exist.
+The guest boundary for the trial path and the main study remain open.
 This page records completion, dependencies, and open decisions. The user sets
 the schedule; the implementation does not assign new deadlines.
 
@@ -216,8 +216,8 @@ The full research pilot remains pending.
 ## Start here
 
 1. Read the pilot results below and the recorded budget and usage limitations.
-2. Wait for the user's solver research before implementing scenario
-   verification.
+2. Use `mise run pilot:verify` and `mise run pilot:summarize` to rebuild the
+   checked solver/trial join without model calls.
 3. Resolve the trial guest boundary and strict resource caps before study
    use. Do not start the main study or paid runs.
 
@@ -225,11 +225,11 @@ The full research pilot remains pending.
 
 | ID | Deliverable | Status | Notes |
 |---|---|---|---|
-| D1 | Dungeon game and scenarios | Partial | Game works. Three pilot scenario files exist with unverified labels; the solver has not run |
+| D1 | Dungeon game and scenarios | Partial | Three pilot inputs; easy has a legal witness, two others unknown; difficulty uncalibrated |
 | D2 | Agent framework and memory | Partial | Connectivity agent works in Firecracker; the trial runner and cross-episode memory now work |
-| D3 | Scenario verification | Not started | The solver is the open work; the pilot labels stay unverified |
+| D3 | Scenario verification | Partial | Isolated solver and checked report join implemented; two pilot scenarios unresolved |
 | D4 | Sandbox and audit log | Partial | The journal, host anchor, and fail-closed verification are built; the study sandbox protocol is not |
-| D5 | Combined evaluation | Partial | Sealed bundles produce outcome labels; verification evidence is still missing |
+| D5 | Combined evaluation | Partial | Sealed bundles and checked solver reports join by scenario hash; model trace join pending |
 | D6 | Results | Partial | Six real-model trials completed and replayed; counts only, usage metrics incomplete |
 | D7 | Open release | Partial | Documentation only |
 
@@ -269,16 +269,40 @@ metrics; the original sealed journals are unchanged. New runs record SDK
 usage on interrupted attempts too.
 
 Whole-trial caps still need enforcement within episodes and across retries.
-See the [validation limitations](validation.md). Scenario verification stays
-on hold pending the user's solver research.
+See the [validation limitations](validation.md). Budget changes remain paused
+at the user's request.
+
+### Solver integration: 22 November 2026
+
+The pilot branch was rebased onto `main` at `0bab59c`, which includes the
+merged solver. `mise run pilot:verify` runs its isolated CLI once per unique
+scenario, saves reports under `results/runs/solver/pilot/<scenario-sha256>.json`,
+and checks each report again. No model provider is called.
+
+| Scenario ID | Checked solvability | Provisional difficulty |
+|---|---|---|
+| `pilot-easy-01` | winnable | easy |
+| `pilot-difficult-01` | unknown | unknown |
+| `pilot-impossible-01` | unknown | unknown |
+
+The default 30-second search allowance, 5,000-expansion cap, and
+1,000-state frontier cap remain unchanged. The three-scenario command took
+22.633 seconds with peak child RSS 108,748 KiB. Report checking can finish
+after the solver's search allowance.
+
+`pilot:summarize` verifies reports in the isolated environment, matches the
+complete scenario hash, and re-executes each sealed trial before attaching a
+conclusion. Reports never enter model tools or memory. Original scenario
+metadata and sealed pilot bundles are unchanged. Unknown search results do
+not prove impossibility, and policy-relative difficulty is not calibrated.
 
 ## Work and sequence
 
 ### Dependencies
 
 Each box is one work package. An arrow means the next package needs the
-previous one. Green marks implemented work; scenario verification remains
-on hold.
+previous one. Green marks implemented work. Checked reports exist, but the
+study scenario set is not fully verified.
 
 ```mermaid
 flowchart TB
@@ -293,9 +317,9 @@ flowchart TB
         agent[Build agent loop]
         audit[Record tool calls and edits]
         trial[Build trial runner]
-        verify[Verify first scenarios]
+        verify[Build and connect solver]
         pilot[Run pilot]
-        checked[Verify scenarios: on hold]
+        checked[Finish study scenario evidence]
     end
 
     subgraph W13["Main study: not authorized"]
@@ -328,13 +352,13 @@ flowchart TB
     report --> publish
 
     classDef done fill:#d4edda,stroke:#2e7d32,color:#1b5e20
-    class game,model,format,prompts,foundation,agent,audit,trial,evaluator,pilot done
+    class game,model,format,prompts,foundation,agent,audit,trial,evaluator,pilot,verify done
 ```
 
 ### Schedule
 
 Work follows the dependencies above. No implementation deadlines are assigned.
-The solver remains on hold until the user supplies their research.
+The solver is integrated. Further budget changes remain paused.
 
 ### Work packages
 
@@ -353,7 +377,7 @@ Land each package as its own pull request, with tests in
 | Build agent loop | `tara_dungeon/trial/` | Game, decisions, model | Implemented: native OpenRouter agent with five tools |
 | Record tool calls and edits | `tara_dungeon/sandbox/` | Agent loop | Implemented: durable intents and results with tool-call IDs |
 | Build trial runner | `tara_dungeon/trial/` | Agent loop | Implemented: win, quit, timeout, technical failure, carried memory |
-| Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | User's solver research | On hold: all three pilot labels remain unverified |
+| Verify first scenarios | `tara_dungeon/solver/`, `scenarios/` | Fixed scenario inputs | Integrated: easy has a legal witness; two others remain unknown |
 | Run pilot | `experiments/pilot/` | Prompts, logging, runner, scenario files | Completed: six real-model trials, verified and replayed; no difficulty claims |
 
 Engine and evidence work is a prerequisite for study use of the runner,
@@ -407,7 +431,8 @@ list every known game issue. Three of them blocked planned work:
 
 What still blocks the study:
 
-- The scenario solver. The labels are design intent until it runs.
+- Scenario evidence: the solver cannot yet establish either a legal win or
+  impossibility for two pilot scenarios. Their names remain design intent.
 - The guest boundary for the trial path. The engine and the journal run on the
   host with the model on the provider, but the Firecracker isolation test has
   not run for that path.

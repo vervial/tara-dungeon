@@ -54,7 +54,10 @@ The real-model pilot uses the configured free NVIDIA route. See the
 [tracker](project-plan.md) and [validation log](validation.md) for measured
 results. Fake-model tests are development checks, not pilot results.
 
-Scenario verification is on hold pending the user's solver research.
+The solver is merged and connected to offline pilot evaluation. Its checked
+legal witnesses, damage certificates, and explicit unknown results stay
+outside agent observations. The easy pilot scenario has a legal witness;
+the other two remain unknown within the recorded search limits.
 The full trial path still needs a tested Firecracker boundary, joined model
 traces, and uncertainty statistics. No main study or paid run is authorized.
 

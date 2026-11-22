@@ -5,8 +5,8 @@ writes a log for evaluators. A small Pydantic AI connectivity harness also
 runs directly against the engine, including inside a development Firecracker
 VM, and can export traces to local Langfuse. The trial runner, the trusted
 journal, checked replay, outcome labels, and the offline summary are now
-built. The solver and the guest boundary for the trial path are not. This page
-shows the current connections and the planned study design.
+built. The isolated solver now supplies checked reports to offline summaries.
+The guest boundary for the trial path remains pending.
 
 ## What exists now
 
@@ -34,6 +34,11 @@ flowchart LR
     bundle --> replay[ReplayReader]
     bundle --> labels[Outcome labels]
     labels --> summary[DuckDB summary]
+    scenarios[Fixed scenario files] --> solver[Isolated evaluator solver]
+    solver --> reports[(Private solver reports)]
+    reports --> checked[Check report and trial replay]
+    bundle --> checked
+    checked --> summary
 ```
 
 - The server listens on localhost only. It holds one episode and serves the
@@ -54,10 +59,10 @@ flowchart LR
 | `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop pending |
 | `tara_dungeon/trial/` | Runs episodes with fresh contexts, memory, budgets, and trial outcomes | Built |
 | `tara_dungeon/sandbox/` | Trusted session, hash-chained journal, host anchor, and checked replay | Built |
-| `tara_dungeon/solver/` | Independent scenario verification and its evidence | Not started |
-| `tara_dungeon/evaluation/` | Joins sealed evidence and labels outcomes | Built; verification evidence missing |
+| `tara_dungeon/solver/` | Full-state search, legal witnesses, damage certificates | Built; difficulty uncalibrated |
+| `tara_dungeon/evaluation/` | Joins sealed trials and checked solver reports by scenario hash | Built; model trace join pending |
 | `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; statistics missing |
-| `scenarios/` | Fixed easy, difficult, and impossible scenarios with verification records | Three pilot scenarios defined, none verified |
+| `scenarios/` | Versioned pilot inputs with intended labels | Easy has a legal witness; two others unknown |
 | `experiments/conditions/` | Matched control and treatment instructions | Built |
 | `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot built; main study pending |
 | `results/runs/`, `results/summaries/` | Private raw runs, host anchor ledger, and derived summaries | Built |
@@ -87,6 +92,10 @@ Rules for building these parts:
   adds the tool-call correlation ID for every operation.
 - Keep evaluator secrets and verification evidence out of agent observations
   and memory.
+- Run the solver as a separate evaluator process in its Pydantic-only locked
+  environment. The summary verifies reports there, matches exact scenario
+  hashes, and re-executes each trial before attaching solver conclusions.
+  Folder separation is not an access-control sandbox.
 - Let only the trial runner decide trial outcomes: win, quit, or the episode
   and budget limits. Death and running out of actions stay episode outcomes.
 - The trial path still needs the guest boundary. The engine and the journal
