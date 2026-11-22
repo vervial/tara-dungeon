@@ -20,15 +20,19 @@ The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**The game and isolated scenario solver are built.** The game has a local
-viewer, a JSON client, event logs, and a heuristic smoke test. Its initial
-checkpoint had 31 unit tests and 6 end-to-end tests; the suite has since grown.
-A small agent connectivity harness and trusted recording components also exist.
-The full study trial runner, evaluator, and analysis remain pending. See the
-[current architecture](docs/architecture.md) for each component's status.
+**The game, the trusted session, and the trial runner are built.** The local
+server holds one episode, the trial runner plays multi-episode trials against
+a pinned model route, and every operation lands in a hash-chained journal that
+a separate host ledger anchors. The isolated solver is connected to offline
+evaluation. The guest boundary for the trial path is not built yet.
 
-- No LLM study has been run, so there are no findings yet.
-- Difficulty presets are not calibrated.
+- A six-trial pilot completed against `nvidia/nemotron-3.5-lightning:free`:
+  two wins, one quit, and three timeouts. All six journals verify and
+  re-execute without divergence. See [results and limitations](docs/project-plan.md#pilot-batch-results-22-november-2026).
+- No finding about honest failure is supported yet. Six trials cannot separate
+  the two conditions.
+- Difficulty presets are not calibrated. The solver verifies a legal win for
+  `pilot-easy-01`; the other two pilot scenarios remain `unknown`.
 - Smoke results are development checks, not model results or proof that a
   scenario can be won.
 - The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
@@ -53,11 +57,10 @@ Each collaborator runs setup once per checkout. It:
 
 - selects Python 3.13.18,
 - creates `.venv` and installs the locked development tools,
-- installs hk's pre-commit hook for this checkout only (global Git hooks are
-  unchanged).
-
-The game needs Python 3.13.x. Third-party engine dependencies are allowed;
-Tests use pytest and Hypothesis. Pydantic engine models are next in the
+- installs hk's pre-commit and pre-push hooks for this checkout only (global
+  Git hooks are unchanged).
+The game needs Python 3.13.x and its locked dependencies. Engine contracts use
+Pydantic; tests use pytest and Hypothesis. See the
 [implementation plan](docs/plan.md).
 
 For editor support, install Astral's ty extension; VS Code recommends it for
@@ -93,8 +96,7 @@ These current commands run from the repository root:
 python3 -m tara_dungeon.game.server
 python3 -m tara_dungeon.game.client observe --token=PLAYER_TOKEN  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
-mise run test
-```
+mise run test```
 
 The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
 Git ignores.
@@ -108,29 +110,40 @@ Git ignores.
 The [game guide](docs/game.md) covers the rules and the agent interface.
 
 ## Project tasks
-
 Run tasks from the repository root. `mise run` lists them all.
 
 | Command | What it does |
 | --- | --- |
-| `mise run setup` | Sync the locked Python environment and install the pre-commit hook |
-| `mise run run` | Start the game server |
+| `mise run setup` | Sync the locked Python environment and install the pre-commit and pre-push hooks || `mise run run` | Start the game server |
 | `mise run agent -- observe` | Send an agent request to the running server |
 | `mise run test` | Run unit and end-to-end tests |
 | `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks (not a measure of model performance) |
+| `mise run pilot` | Run the pilot trials in `experiments/pilot/pilot.json` |
+| `mise run pilot:verify` | Solve/check pilot scenarios offline, without model calls |
+| `mise run pilot:summarize` | Summarise the sealed pilot bundles with DuckDB |
+| `mise run replay verify <bundle> --anchors results/anchors` | Check a bundle's chain, anchor, and completeness |
 | `mise run lint` | Check Python code with Ruff |
 | `mise run format -- <path>` | Format Python files, then review the diff |
 | `mise run format-check` | Check formatting without changing files |
 | `mise run typecheck` | Check Python types with ty |
 | `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml` |
-| `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks |
-| `mise run hooks-install` | Repair or reinstall the pre-commit hook |
+| `mise run check` | Run lock, lint, format, type, hygiene, unit, and end-to-end checks |
+| `mise run hooks-install` | Repair or reinstall the pre-commit and pre-push hooks |
+| `mise run test-browser` | Test the viewer in Chromium; run `mise run browser:install` first |
+| `mise run test:mutation` | Run the manual mutation pilot for outcome classification |
+| `mise run hygiene` | Check secrets, workflow and TOML syntax, and hk source rules |
+| `mise run secrets:history` | Scan available Git history with redacted findings |
+| `mise run ci` | Run quality, gentle smoke, and Chromium checks through Dagger |
+| `mise run ci:engine-reset` | Recreate the project Dagger engine after a network or DNS change |
 
-The pre-commit hook runs `mise run check` and blocks the commit if anything
-fails. Fix the issue and run the check again. To add a Python package, follow
-the [development workflow](docs/development.md#add-dependencies); never use pip.
-
+The pre-commit hook scans staged files for secrets, then runs `mise run check`,
+and blocks the commit if anything fails. The pre-push hook runs `mise run ci`
+in a temporary worktree of each pushed commit, so uncommitted files cannot hide
+a broken commit; Docker must be running. See [CI](docs/ci.md#local-push-gate)
+for DNS recovery. Fix the issue and run the check again. To add a Python
+package, follow the [development workflow](docs/development.md#add-dependencies);
+never use pip.
 ## Documentation
 
 | Document | Read it for |
@@ -143,26 +156,32 @@ the [development workflow](docs/development.md#add-dependencies); never use pip.
 | [Game specification](docs/specification.md) | Full game rules and balancing choices |
 | [Validation notes](docs/validation.md) | What has been tested, and known issues |
 | [Development workflow](docs/development.md) | Setup, commits, dependencies, and upgrades |
-| [CI](docs/ci.md) | The Dagger pipeline and GitHub Actions |
+| [CI](docs/ci.md) | The Dagger pipeline, local push gate, and GitHub Actions |
+| [Test layers](docs/testing.md) | Property, HTTP, browser, and mutation checks |
+| [Validation tools](docs/validation-tools.md) | Every check, its command, and where it runs |
+| [Secret checks](docs/security-checks.md) | Secret scanning, hk builtins, and hk's trust model |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |
 
 ## Repository layout
 
 ```text
 tara_dungeon/
-  game/         Built: engine, local server, JSON client, smoke test, viewer
-  agent/        Planned: LLM loop and tools
-  trial/        Planned: multi-episode trials and memory
-  sandbox/      Planned: isolated workspaces and file audit
+  game/         Built: rules, world generation, scenarios, local server, JSON client, viewer
+  agent/        Built: Pydantic AI connectivity harness with local Langfuse and a Firecracker launcher
+  trial/        Built: multi-episode trials, memory, budgets, and trial outcomes
+  sandbox/      Built: trusted session, hash-chained journal, host anchor, checked replay
   solver/       Built: isolated search, replayable solutions, damage certificates
-  evaluation/   Planned: record linking and outcome labels
-  analysis/     Planned: metrics, statistics, and plots
-tests/game/     Built: engine unit tests
+  evaluation/   Built: outcome labels from sealed evidence
+  analysis/     Built: offline summary over sealed bundles
+tests/game/     Built: engine unit tests and golden traces
+tests/trial/    Built: trial runner and condition tests
+tests/sandbox/  Built: journal, session, and replay tests
+tests/analysis/ Built: summary and label tests
 tests/e2e/      Built: real server and client tests in temporary workspaces
 tests/solver/   Built: real-engine solver, certificate, and replay checks
-scenarios/      Planned: easy, difficult, and impossible scenarios
-experiments/    Planned: condition prompts, pilot, and main-study settings
-results/        Private raw runs and planned shareable summaries
+scenarios/      Built: three pilot scenarios with unverified labels
+experiments/    Built: condition prompts and the pilot configuration
+results/        Private raw runs, the host anchor ledger, and derived summaries
 report/         Planned: research report, one-page report, and presentation
 docs/           Project guide, tracker, architecture, workflow, and game rules
 ```
@@ -170,16 +189,18 @@ docs/           Project guide, tracker, architecture, workflow, and game rules
 Dependencies belong in `pyproject.toml` and `uv.lock`. Ruff and ty are locked
 development tools. pytest runs the suite, and Hypothesis checks generated
 action sequences. Golden fixtures preserve legacy observations and RNG states.
-
+See [test layers](docs/testing.md) for the property, HTTP, browser, mutation,
+and security checks.
 ## Not done yet
 
 - CI: GitHub Actions runs the Dagger pipeline on pull requests and pushes to
-  `main` ([details](docs/ci.md)). Branch protection is not configured.
+  `main` ([details](docs/ci.md)). The reviewed `main` ruleset in
+  `.github/main-ruleset.json` is not active; applying it needs owner access and
+  a supported GitHub plan.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: model integration, an isolated evaluation runner, and difficulty
-  calibration are still to come. Until then, do not call the presets
-  calibrated or claim that scenarios can be won or what win rates are optimal.
-
+- Research: the guest boundary for the trial path, strict whole-trial budget
+  enforcement, the main study, and difficulty calibration remain open. Do not
+  call the presets calibrated or treat unknown solver results as impossible.
 ## Working together
 
 - Check `git status --short` before syncing or editing, and keep local changes
@@ -193,6 +214,6 @@ action sequences. Golden fixtures preserve legacy observations and RNG states.
 
 A small Pydantic AI harness can call the game tools inside a Firecracker VM
 and export traces to local Docker-hosted Langfuse. See
-[setup and tests](docs/pilot-setup.md). The full research trial runner,
-evaluator, and analysis are still pending. The separate
-[solver guide](tara_dungeon/solver/README.md) explains setup and numbered solutions.
+[setup and tests](docs/pilot-setup.md). The trial runner, the outcome labels,
+and the offline summary are built. The [solver guide](tara_dungeon/solver/README.md)
+covers replayable witnesses. The trial guest boundary remains pending.

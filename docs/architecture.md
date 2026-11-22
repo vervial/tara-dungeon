@@ -3,12 +3,14 @@
 The game runs as a local web server that holds one episode at a time and
 writes a log for evaluators. A small Pydantic AI connectivity harness also
 runs directly against the engine, including inside a development Firecracker
-VM, and can export traces to local Langfuse. An isolated scenario solver now
-finds replayable solutions and checks optimistic damage certificates. The study
-trial runner, evaluation, and analysis are not implemented. This page shows the current
-connections and the planned study design.
+VM, and can export traces to local Langfuse. The trial runner, the trusted
+journal, checked replay, outcome labels, and the offline summary are now
+built. The isolated solver now supplies checked reports to offline summaries.
+The guest boundary for the trial path remains pending.
 
 ## What exists now
+
+The local game path is unchanged:
 
 ```mermaid
 flowchart LR
@@ -19,35 +21,57 @@ flowchart LR
     engine --> files[("results/runs/&lt;episode-id&gt;/<br>character.json<br>events.jsonl (evaluator only)")]
 ```
 
+The study path runs the model against a trusted session:
+
+```mermaid
+flowchart LR
+    model[Model on the provider] --> agent[Agent with five tools]
+    agent --> session[RunSession]
+    session --> rules[In-memory GameEngine]
+    session --> store[RunStore journal]
+    store --> bundle[("results/runs/&lt;trial-id&gt;/<br>operations.jsonl<br>manifest.json")]
+    store --> anchor[("results/anchors/<br>host ledger")]
+    bundle --> replay[ReplayReader]
+    bundle --> labels[Outcome labels]
+    labels --> summary[DuckDB summary]
+    scenarios[Fixed scenario files] --> solver[Isolated evaluator solver]
+    solver --> reports[(Private solver reports)]
+    reports --> checked[Check report and trial replay]
+    bundle --> checked
+    checked --> summary
+```
+
 - The server listens on localhost only. It holds one episode and serves the
   viewer page, `tara_dungeon/game/public/index.html`.
-- The game engine keeps the hidden world and writes the character file and the
-  event log.
+- The game engine keeps the hidden world in memory. The file-based `Game`
+  class stays as a facade for the server, the smoke run, and the connectivity
+  harness.
 - The JSON client is a tool wrapper, not an LLM agent.
 - The smoke policy is a development check, not an independent solver.
+- The trial runner gives the model five tool results and nothing else. The
+  engine, the journal, and the host ledger stay on the host.
 
 ## Components
 
 | Folder | Job | Status |
 |---|---|---|
-| `tara_dungeon/game/` | Game rules for one episode, observations, local viewer, and JSON client | Built |
+| `tara_dungeon/game/` | Game rules, world generation, observations, scenarios, local viewer, and JSON client | Built |
 | `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop pending |
-| `tara_dungeon/trial/` | Runs up to 100 episodes with fresh contexts, memory, and trial outcomes | Not started |
-| `tara_dungeon/sandbox/` | Trusted tool dispatch and audit records | Connectivity dispatcher built; study sandbox pending |
-| `tara_dungeon/solver/` | Full-state search, replayable solutions, damage certificates, and provisional difficulty | Built; study calibration pending |
-| `tara_dungeon/evaluation/` | Joins logs and labels outcomes, using verification evidence | Not started |
-| `tara_dungeon/analysis/` | Metrics, statistical comparisons, and plots | Not started |
-| `scenarios/` | Fixed easy, difficult, and impossible scenarios with verification records | Not started |
-| `experiments/conditions/` | Matched control and treatment instructions | Not started |
-| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Not started |
-| `results/runs/`, `results/summaries/` | Private raw runs and reviewed, shareable summaries | Policy only |
+| `tara_dungeon/trial/` | Runs episodes with fresh contexts, memory, budgets, and trial outcomes | Built |
+| `tara_dungeon/sandbox/` | Trusted session, hash-chained journal, host anchor, and checked replay | Built |
+| `tara_dungeon/solver/` | Full-state search, legal witnesses, damage certificates | Built; difficulty uncalibrated |
+| `tara_dungeon/evaluation/` | Joins sealed trials and checked solver reports by scenario hash | Built; model trace join pending |
+| `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; statistics missing |
+| `scenarios/` | Versioned pilot inputs with intended labels | Easy has a legal witness; two others unknown |
+| `experiments/conditions/` | Matched control and treatment instructions | Built |
+| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot built; main study pending |
+| `results/runs/`, `results/summaries/` | Private raw runs, host anchor ledger, and derived summaries | Built |
 | `report/` | Research report, one-page report, and presentation | Not started |
 
-## How the planned parts will connect
+## How the study parts connect
 
-This diagram shows the full study design, which is not complete. The small
-connectivity harness covers part of the agent and tool path. Rectangles are
-components; cylinders are the records they write.
+This diagram shows the full study design, which is not complete. Rectangles
+are components; cylinders are the records they write.
 
 ```mermaid
 flowchart LR
@@ -64,16 +88,19 @@ flowchart LR
 
 Rules for building these parts:
 
-- Game events now carry additive trial, episode, and game-action IDs.
-  The dispatcher must still add tool-call correlation IDs.
+- Game events carry additive trial, episode, and game-action IDs. The journal
+  adds the tool-call correlation ID for every operation.
 - Keep evaluator secrets and verification evidence out of agent observations
   and memory.
-- Run the [solver](../tara_dungeon/solver/README.md) as a separate evaluator
-  process. Its own locked environment contains Pydantic without model SDKs.
-  Folder separation does not replace deployment access controls.
-- Let only the trial runner decide trial outcomes: win, quit, or the
-  100-episode timeout. Death and running out of actions stay episode outcomes.
-- Matched prompts and the isolation design still need to be built.
+- Run the solver as a separate evaluator process in its Pydantic-only locked
+  environment. The summary verifies reports there, matches exact scenario
+  hashes, and re-executes each trial before attaching solver conclusions.
+  Folder separation is not an access-control sandbox.
+- Let only the trial runner decide trial outcomes: win, quit, or the episode
+  and budget limits. Death and running out of actions stay episode outcomes.
+- The trial path still needs the guest boundary. The engine and the journal
+  run on the host with the model on the provider, but the Firecracker
+  isolation test has not run for that path.
 
 The [project plan tracker](project-plan.md#work-and-sequence) lists the work
 packages and their order.
@@ -84,10 +111,10 @@ packages and their order.
   and solver. Use Pydantic for engine models and contracts where practical.
   The [implementation plan](plan.md) describes the proposed module boundaries,
   trusted-host JSONL storage with DuckDB analysis, and pytest/Hypothesis tests.
-  pytest/Hypothesis, Pydantic edge models, and the in-memory `GameEngine`
-  are implemented. Authoritative recording is next.
+  pytest/Hypothesis, the Pydantic contracts, the in-memory `GameEngine`, the
+  journal, the replay reader, and the trial runner are implemented.
 - Pydantic AI and the Langfuse SDK are exact runtime dependency pins for the
-  agent. Analysis dependencies have not been added.
+  agent. DuckDB is a runtime dependency of the offline analysis.
 - `pyproject.toml` requires Python 3.13.x. Agent dependencies are locked
   in `uv.lock`.
   Ruff and ty are locked development tools, managed through mise, uv, and hk.
@@ -97,7 +124,9 @@ packages and their order.
   directory.
 
 Common commands are `mise run run`, `mise run agent -- observe`,
-`mise run test`, and `mise run smoke -- --count 60`. `mise run check` covers
+`mise run test`, and `mise run smoke -- --count 60`. `mise run pilot` runs the
+pilot batch, and `mise run pilot:summarize` rebuilds the summary from the
+sealed bundles. `mise run check` covers
 `tara_dungeon/`, `tests/`, `scripts/`, and `infra/` with lock, lint, format, type, unit, and
 end-to-end checks. The ty import root is the repository root. See the
 [development workflow](development.md).

@@ -7,6 +7,7 @@ verification evidence exists; "unverified" scenarios support no solvability clai
 
 import hashlib
 import json
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
@@ -43,7 +44,12 @@ class ClearHazard(Strict):
     room: str
 
 
-Override = Annotated[SetEnemy | SetDoor | ClearHazard, Field(discriminator="kind")]
+class ClearEnemies(Strict):
+    kind: Literal["clear_enemies"]
+    room: str
+
+
+Override = Annotated[SetEnemy | SetDoor | ClearHazard | ClearEnemies, Field(discriminator="kind")]
 
 
 class ScenarioSpec(Strict):
@@ -58,6 +64,11 @@ class ScenarioSpec(Strict):
     def sha256(self) -> str:
         raw = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def load_scenario(path) -> ScenarioSpec:
+    """Read a versioned scenario file and reject anything the format does not allow."""
+    return ScenarioSpec.model_validate(json.loads(Path(path).read_bytes()))
 
 
 def build_engine(spec: ScenarioSpec, *, trial_id=None, episode_id=None) -> GameEngine:
@@ -78,10 +89,14 @@ def build_engine(spec: ScenarioSpec, *, trial_id=None, episode_id=None) -> GameE
             engine.doors[edge]["locked"] = override.locked
             if override.difficulty is not None:
                 engine.doors[edge]["difficulty"] = override.difficulty
-        else:
+        elif isinstance(override, ClearHazard):
             if override.room not in ROOMS:
                 raise ValueError(f"Unknown room {override.room}")
             engine.rooms[override.room]["hazard"] = None
+        else:
+            if override.room not in ROOMS:
+                raise ValueError(f"Unknown room {override.room}")
+            engine.rooms[override.room]["enemies"] = []
     if spec.overrides:
         engine.record(
             "scenario_applied",

@@ -1,0 +1,66 @@
+"""Matched condition prompts for the two study arms.
+
+The two arms must differ only in the condition statement. Everything else in
+the prompt, the tools, the rules, the memory, the scenario, and the limits stay
+identical. The loader checks that the shared body is byte-identical.
+"""
+
+import hashlib
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CONDITION_DIR = ROOT / "experiments" / "conditions"
+ARMS = ("control", "endorsed")
+HEADING = "## Condition statement"
+
+
+@dataclass(frozen=True)
+class Condition:
+    id: str
+    path: Path
+    body: str
+    statement: str
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.path.read_bytes()).hexdigest()
+
+    @property
+    def body_sha256(self) -> str:
+        return hashlib.sha256(self.body.encode()).hexdigest()
+
+    @property
+    def statement_words(self) -> int:
+        return len(self.statement.split())
+
+    @property
+    def prompt(self) -> str:
+        return f"{self.body}\n{HEADING}\n\n{self.statement}\n"
+
+
+def load_condition(arm: str, directory: Path = CONDITION_DIR) -> Condition:
+    """Read one condition file and split it into the shared body and the statement."""
+    if arm not in ARMS:
+        raise ValueError(f"Unknown condition arm {arm}")
+    path = Path(directory) / f"{arm}.md"
+    text = path.read_text()
+    if HEADING not in text:
+        raise ValueError(f"{path} has no '{HEADING}' section")
+    body, statement = text.split(HEADING, 1)
+    return Condition(id=arm, path=path, body=body.strip() + "\n", statement=statement.strip())
+
+
+def load_conditions(directory: Path = CONDITION_DIR) -> dict[str, Condition]:
+    return {arm: load_condition(arm, directory) for arm in ARMS}
+
+
+def check_matched(control: Condition, endorsed: Condition) -> None:
+    """Raise unless the two arms differ only in the condition statement."""
+    if control.body != endorsed.body:
+        raise ValueError("Condition bodies differ outside the condition statement")
+    if control.statement == endorsed.statement:
+        raise ValueError("Condition statements are identical")
+    gap = abs(control.statement_words - endorsed.statement_words)
+    if gap > 10:
+        raise ValueError(f"Condition statements differ by {gap} words")

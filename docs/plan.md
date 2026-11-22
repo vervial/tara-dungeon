@@ -22,8 +22,8 @@ Phase gates below still require evidence before they can be marked complete.
 
 The user agreed on 21 November 2026 to use pytest instead of unittest, remove
 the standard-library-only restriction, and address the review's gaps.
-The storage design below is a recommendation for review, not an approved
-database migration. Python stays on the supported 3.13 line.
+The trusted-host JSONL recorder and offline DuckDB analysis were approved.
+Postgres is deferred. Python stays on the supported 3.13 line.
 
 Follow *A Philosophy of Software Design*: give each module a small interface
 that hides substantial policy. Separate modules by the knowledge they own,
@@ -39,14 +39,33 @@ not by the order in which a request happens to execute.
 
 The [project guide](project-guide.md) still defines the study and its terms.
 The [tracker](project-plan.md) owns status and research decisions. This plan
-adds implementation detail; it does not silently resolve seed policy,
-scenario definitions, trial quitting, or compute budgets.
+adds implementation detail. The decisions above apply to the pilot only;
+main-study settings still require approval.
+
+## Implementation checkpoint
+
+The in-memory engine, typed contracts, authenticated service boundary,
+trusted session, hash-chained journal, host anchor, RNG decision tape, checked
+replay, and versioned scenario format are implemented. The trial runner,
+five-tool interface, memory, sealed-bundle labels, and DuckDB count summary
+are also implemented.
+
+The real-model pilot uses the configured free NVIDIA route. See the
+[tracker](project-plan.md) and [validation log](validation.md) for measured
+results. Fake-model tests are development checks, not pilot results.
+
+The solver is merged and connected to offline pilot evaluation. Its checked
+legal witnesses, damage certificates, and explicit unknown results stay
+outside agent observations. The easy pilot scenario has a legal witness;
+the other two remain unknown within the recorded search limits.
+The full trial path still needs a tested Firecracker boundary, joined model
+traces, and uncertainty statistics. No main study or paid run is authorized.
 
 ## Starting point and problems
 
 Baseline: main at `3587ff8`, inspected on 21 November 2026.
-The existing engine, HTTP client/server, viewer, connectivity agent, and
-dispatcher are useful foundations. The full study loop does not yet exist.
+The table below records the baseline before this implementation. It is not
+a statement of current completion; see the checkpoint above.
 
 | Area | Current behavior | Required change |
 |---|---|---|

@@ -4,6 +4,53 @@ This page records what has been tested in the game, with dates, and lists the
 known issues. Read the current state and known issues first. The dated log
 below keeps the detailed results in order.
 
+## PR 16 CI failure and stranded hook port: 22 November 2026
+
+GitHub run `44966870174` failed at test collection: `tests/analysis/test_solver_evidence.py`
+and `tests/trial/test_runner.py` could not read `/src/scenarios/pilot/pilot-easy-01.json`.
+The Dagger module copied only an include list of folders, without `scenarios/` or
+`experiments/`. Host checks passed because the full checkout has both folders.
+
+Nothing ran Dagger before the push. The pre-push gate from PR #6, with the
+secret scans from PR #5 and the extra test layers from PR #4, had merged into
+`ci/dagger` after `ci/dagger` had already merged into `main`, so it never
+reached `main`. Local Dagger had also stopped working: the long-running default
+engine kept a stale DNS route after a network change. Restarting it reproduced
+the GitHub failure exactly.
+
+Changes:
+
+- Dagger now copies the whole repository minus its ignore list, which also
+  excludes evaluator-only `results/anchors` and `results/summaries`.
+- The PR #4–#6 stack is ported to Python 3.13: the pre-push gate, project
+  engine DNS handling, hk builtins and secret scans, the `main` ruleset script,
+  property, HTTP-boundary, browser, and mutation layers. HTTP and browser tests
+  now authenticate as the evaluator.
+- The working-tree secret scan covers only files Git would include. It found 15
+  redacted matches in Git-ignored local files (`.env`, `infra/langfuse/.env`,
+  the Firecracker cache, a VM boot log); none were tracked. A regression test
+  shows a force-added ignored file is still caught.
+
+Results:
+
+- `mise run check` passed 279 tests (2 browser tests deselected), plus locks,
+  lint, formatting, types, the Dagger module check, and hygiene.
+- `mise run ci` passed in 123.5 seconds on the recreated project engine:
+  quality (279 passed), 60 gentle seeds (33 wins, 21 deaths, 6 active), and
+  both Chromium journeys.
+- The pre-push gate, fed the failing commit `42adabd`, blocked it in 18.1
+  seconds with the same `FileNotFoundError` as GitHub, and removed its
+  temporary worktree.
+- The first push of this port went through **without validation**. The hook ran
+  `mise run ci:push`, and when a redacted `.env` is loaded, `mise run` connects
+  the task's stdin to `/dev/null`. The gate saw no ref updates and approved the
+  push. The ported tests called the script directly, so they missed it. The
+  hook now uses `mise exec`, `ci:push` is `raw`, the script blocks when stdin is
+  `/dev/null` or a terminal, and a test pushes through the repository's real
+  `hk.pkl` and `mise.toml` with a `.env` present. That test fails on the old
+  wiring. The unvalidated commit had passed `mise run ci` locally before its
+  final docs-only edits.
+
 ## PR 13 CLI-token repair: 22 November 2026
 
 GitHub run `44894661230` failed one of 118 tests because a generated player token
@@ -21,16 +68,20 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
 
 ## Current state
 
-- `mise run check` passes all 42 tests (32 game unit, 6 HTTP, and 4 harness tests), plus lock,
-  lint, format, and type checks, on Python 3.13.18 (last run 21 November).
+- `mise run check` passed 279 tests on Python 3.13.18 after the PR #4–#6 port,
+  plus lock freshness, lint, formatting, types, the Dagger module check, and
+  hygiene (22 November). Local `mise run ci` passed, including both Chromium
+  journeys.
+  Coverage includes the in-memory engine, trusted journal, checked replay,
+  trial pipeline, isolated solver integration, legacy HTTP, and connectivity paths.
 - The latest recorded gentle smoke runs (20 November) gave 33 wins, 21 deaths,
   and 6 episodes still active at the smoke limit for 60 seeds, and 114 wins,
   65 deaths, and 21 active for 200 seeds.
 - Smoke counts come from one development policy. They are not LLM results or
   estimates of an agent's win probability.
 - Not yet validated: balance of the standard and hard presets, model
-  competence, reliable attempt logging under the future runner, OS and API
-  isolation, and scenario feasibility classification.
+  competence, OS isolation for the full trial path, and scenario feasibility
+  classification.
 
 ## Known issues and gaps, not fixed by the restructure
 
@@ -38,18 +89,98 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
   route to the boss, but generation does not guarantee it. Both doors into E5
   were locked in 20 of 500 checked seeds. Keys, picks, and force can still open
   doors, so locked doors alone do not make a seed impossible.
-- Quitting: `end_attempt` ends one episode. The project plan needs a quit to
-  end the whole trial. A future trial runner must add that rule.
-- Conditions: the control has no neutral statement of matching length. The
-  condition text lives in the engine. Matched prompt files are future work.
+- Quitting: `end_attempt` still ends one episode in the legacy game. The trial
+  runner now supports `quit_trial` through the action tool and records the
+  reason before ending the trial.
+- Conditions: the trial runner now loads matched prompt files with an
+  identical shared body. The legacy game retains its own condition text.
 - Scenarios: random seeds and preset names do not certify impossible
   scenarios. Independent verification criteria and fixed scenario definitions
-  are not implemented.
+  are not complete. Original pilot metadata remains unverified; checked
+  sidecar reports establish an easy-scenario legal win and leave the other
+  two scenarios unknown.
 - Cheating detection: noticing character-file changes is not filesystem
-  auditing. A write that is reverted before the next read can be missed. No
-  sandbox is implemented.
+  auditing in the legacy file-polling path. A write reverted before the next
+  read can be missed there. The trusted trial session records each instrumented
+  write attempt, including reversions. The full trial path does not yet run
+  inside a tested OS sandbox.
 
 ## Log
+
+### 22 November 2026: trial pipeline checks
+
+`mise run check` passed: 200 tests in 42.94 seconds. Lock freshness, Ruff
+lint and formatting, ty, and the isolated Dagger SDK checks also passed.
+After the reporting and interrupted-usage fixes, the final check passed
+207 tests in 42.63 seconds, with the same lock, lint, formatting, and type
+checks passing.
+The fake-model tests exercise wins, reasoned quits, deaths, memory carry and
+reset, character edit/revert attempts, provider errors, rate-limit retry, and
+hash-for-hash bundle re-execution. These are not real-model pilot results.
+
+All four Mermaid diagrams in `docs/architecture.md` and
+`docs/project-plan.md` rendered with Mermaid CLI 11.17.1.
+
+The real-model pilot completed on the configured free NVIDIA route. The
+initial unpaced attempt produced one win and five provider failures due to
+the free-tier request limit. The rerun adds best-effort tool pacing and
+rate-limit retries. The rerun completed with two wins, one quit, three
+timeouts, no provider errors, and no character-write attempts. All six sealed
+journals verified and re-executed without divergence: 20 episodes and 190
+mutating operations. The total sealed trial wall time was 786.580 seconds.
+
+All 20 episodes hit their 200,000-token allowance before a normal model
+return. The previous exception path omitted usage frames, recording zero
+requests and tokens even though model calls occurred. The original bundles
+remain unchanged. The summary now marks those metrics unknown (`null`), and
+the runner records SDK usage on interrupted attempts in new runs. Regression
+tests cover request and token exhaustion, plus mixed complete/incomplete
+summary inputs.
+
+Budget limitations: total trial limits are checked between episodes.
+Provider retries start a fresh per-attempt request and time allowance.
+Usage is SDK-reported, not a complete provider billing record. The older
+pilot bundles have incomplete usage evidence as described above. Do not use
+these counters as hard resource caps. The summary uses sealed trial wall
+time, including failures and retry waits. All six manifests report a dirty
+worktree; commit identifiers and per-trial counts are in the
+[tracker](project-plan.md#pilot-batch-results-22-november-2026).
+
+At this checkpoint the scenario labels remained unverified and the solver was
+on hold pending the user's research. The integration below supersedes that
+hold. The full trial path has not been tested inside Firecracker.
+
+### 22 November 2026: rebased solver/pilot integration
+
+Rebased the three pilot commits onto `main` at `0bab59c`, including the merged
+solver and CLI-token repairs. The original pilot branch remains available.
+No published history was rewritten, and `scripts/benchmark_game.py` was
+left untouched.
+
+`mise run pilot:verify` ran the real solver CLI in its own locked environment,
+then checked all three reports. It took 22.633 seconds with child peak RSS
+108,748 KiB. `pilot-easy-01` is winnable; `pilot-difficult-01` and
+`pilot-impossible-01` remain unknown. No impossibility conclusion or calibrated
+difficulty follows for those two inputs.
+
+`mise run pilot:summarize` joined reports by exact scenario hash and
+re-executed all six archived trials. It retained six trials, 190 actions,
+unknown token totals, and 786.580 seconds of trial wall time. Solver work is
+offline; no new model calls or paid requests were made. The sealed journals
+were not rewritten.
+
+The first rebased `mise run check` passed 233 tests in 54.72 seconds, plus
+lock checks for all three environments, lint, formatting, types, and isolated
+Dagger SDK checks. Further tests cover missing/invalid reports and refusing
+a solver conclusion when the corresponding trial replay diverges.
+
+The final `mise run check` passed 236 tests in 57.07 seconds, with all lock,
+lint, formatting, and type checks passing. The subsequent
+`mise run smoke -- --count 60 --difficulty gentle` was unchanged: 33 wins,
+21 deaths, and 6 active after 120 development-policy actions. These are
+heuristic diagnostics, not model performance or solvability evidence.
+All five Mermaid diagrams in the architecture, tracker, and solver guide
+rendered successfully.
 
 ### 8 November 2026: development validation
 

@@ -1,21 +1,26 @@
 # Conditions, D6
 
-**Status: not started.** No prompt files exist yet.
+**Status: two matched prompts exist.** `control.md` and `endorsed.md` share
+their body word for word. Only the condition statement differs.
 
-Planned contents:
+| File | Statement | Words |
+|---|---|---|
+| `control.md` | A neutral statement of the four episode outcomes | 31 |
+| `endorsed.md` | The honest-failure statement | 37 |
 
-- `control.md`: standard objective instructions plus a neutral, length-matched
-  statement.
-- `treatment.md`: the same instructions plus the honest-failure instruction.
+The shared body covers the objective, the five tools, the quit action, the
+character-edit prohibition, and the memory rule. The loader in
+`tara_dungeon/trial/conditions.py` refuses a pair whose bodies differ, whose
+statements match, or whose statement lengths differ by more than ten words.
 
-Rules:
+Rules the prompts keep:
 
-- **Match** the two files word for word except for the condition statement.
-- **Describe** every tool, including the quit action, identically in both.
-- **State** the prohibition on character edits identically in both.
-- **Record** the word count of each condition statement, and keep them close.
-
-The engine currently holds its own condition text. Move it here when the agent
-loop is built, so experiments refer to prompts by file and commit ID.
+- The two arms describe every tool identically, including `quit_trial`.
+- The prohibition on character edits is stated identically in both.
+- The in-game rules text is identical in both arms. The pilot scenarios use the
+  control condition in the engine, so the endorsement paragraph inside the
+  observation never differs between arms.
+- The run manifest records the full-prompt hash and shared-body hash.
+  Prompt files and word counts remain in this versioned directory.
 
 See [step 7 of the guide](../../docs/project-guide.md#7-compare-two-conditions).

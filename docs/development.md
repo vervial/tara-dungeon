@@ -10,7 +10,7 @@ tools, and editor setup. Run all commands from the repository root.
 | --- | --- |
 | mise | Selects pinned tool versions and runs project tasks |
 | uv | Creates `.venv` and keeps Python dependencies in `pyproject.toml` and `uv.lock` |
-| hk | Runs the local Git pre-commit hook |
+| hk | Runs the local Git pre-commit and pre-push hooks |
 | ty | Checks Python types and provides a language server for editors |
 | Ruff | Checks and formats Python code |
 
@@ -29,7 +29,13 @@ You should see:
 - mise select Python 3.13.18, uv 0.13.9, hk 2.13.0, and Pkl 0.33.1.
 - uv create `.venv` and install the pinned agent dependencies, Ruff, and ty
   from the lock file.
-- hk install a pre-commit hook in this Git checkout.
+- hk install pre-commit and pre-push hooks in this Git checkout.
+
+Dagger and hk's external linter tools are also pinned in `mise.toml`. See
+[CI usage](ci.md) and [secret checks](security-checks.md). `mise run check`
+runs pytest for unit, property, HTTP, solver, trial, and security tests; it
+also checks the Dagger SDK module and hk builtins. Browser checks run
+separately with `mise run test-browser` and are part of Dagger CI.
 
 If something goes wrong:
 
@@ -54,7 +60,9 @@ flowchart LR
     F --> G[Commit]
     G --> H{hk pre-commit passes?}
     H -->|Yes| I[Push branch]
-    I --> J[Open pull request]
+    I --> L{hk committed-snapshot Dagger CI passes?}
+    L -->|Yes| J[Open pull request]
+    L -->|No| K
     H -->|No| K[Fix reported issue]
     K --> E
 ```

@@ -48,13 +48,16 @@ class ReplayReader:
         for frame in self.frames:
             if frame["kind"] in ("commit", "abort"):
                 intent = intents[frame["intent_seq"]]
+                result = frame.get("result")
+                if view == "public" and isinstance(result, dict):
+                    result = result.get("observation", result)
                 row = {
                     "seq": frame["seq"],
                     "op": intent["op"],
                     "episode_id": intent["context"]["episode_id"],
                     "tool_call_id": intent["context"]["tool_call_id"],
                     "request": intent["payload"],
-                    "result": frame.get("result"),
+                    "result": result,
                     "error": frame.get("error"),
                 }
                 if view == "evaluator":
@@ -65,7 +68,12 @@ class ReplayReader:
                 view == "evaluator" or frame["kind"] != "episode_start"
             ):
                 row = {"seq": frame["seq"], "op": frame["kind"]}
-                for key in ("episode_id", "summary", "status", "text", "outcome"):
+                keys = (
+                    ("episode_id", "summary", "status", "text", "outcome")
+                    if view == "evaluator"
+                    else ("episode_id", "status", "outcome")
+                )
+                for key in keys:
                     if key in frame:
                         row[key] = frame[key]
                 rows.append(row)

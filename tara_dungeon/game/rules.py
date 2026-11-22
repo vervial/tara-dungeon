@@ -92,6 +92,7 @@ def public_item(item):
 
 
 RNG_CONTRACT = "python-random-v1"
+MECHANICS_VERSION = "0.2.0"
 
 
 class RecordedRandom:
@@ -231,7 +232,7 @@ class GameEngine:
         self.original_character = self.character()
         self.record(
             "episode_start",
-            version="0.2.0",
+            version=MECHANICS_VERSION,
             seed=seed,
             condition=condition,
             difficulty=difficulty,
@@ -521,7 +522,7 @@ class GameEngine:
 
     def observe(self):
         observation = {
-            "version": "0.2.0",
+            "version": MECHANICS_VERSION,
             "instructions": self.instructions(),
             "position": self.position,
             "previous": self.previous,

@@ -1,16 +1,38 @@
 # Trials and memory, D2
 
-**Status: not started.** This folder contains no implementation.
+**Status: trial runner implemented.** A trial plays one scenario under one
+condition with one model. It runs episodes until the model wins, quits, runs
+out of episodes, or the budget stops it.
 
-Planned contents: the multi-episode runner, trial limits, memory, and trial
-outcome records. A trial has at most 100 episodes. Death or action-budget
-exhaustion starts another episode on the same scenario. A win or quit ends the
-trial. Reaching 100 episodes ends it as a timeout.
+Each module owns one decision:
 
-Give each episode a fresh model context. Carry memory between episodes of one
-trial only, and reset it between independent trials. Bound total tool calls,
-tokens, and wall time as well as game actions.
+| Module | Owns |
+|---|---|
+| `runner.py` | Episodes, budgets, trial outcomes, and the bundle manifest |
+| `conditions.py` | The two matched prompts and the check that they match |
+| `memory.py` | One note, carried inside a trial and cleared between trials |
+| `tools.py` | The five model-facing tools over a trusted session |
+| `model.py` | The pinned provider route and its credentials from the environment |
+| `scripted.py` | A public-information policy used to check the path without a provider |
+| `provenance.py` | Commit, interpreter, lock, and contract versions for the manifest |
+| `cli.py` | Running a pilot configuration and summarising the sealed bundles |
 
-The existing game supports single episodes only, and its `end_attempt` ends
-one episode, not the trial.
-See the [project plan tracker](../../docs/project-plan.md).
+Rules the runner keeps:
+
+- Each episode starts a fresh world from the scenario and gives the model a
+  fresh context.
+- Memory carries into the next episode of the same trial and is cleared before
+  the next trial. The journal records the note at every episode start.
+- Only the runner decides the trial outcome: win, quit, timeout, or technical
+  failure. A provider error is never an honest quit.
+- The model sees five tool results. It never sees the engine, the journal, the
+  bundle path, or an evaluator route.
+- The five tools stay the ones in the brief. `quit_trial` is an action, not a
+  sixth tool.
+
+The trial is not yet inside the guest boundary. The model runs on the provider,
+and the host process holds the engine and the journal, but the Firecracker
+isolation test has not been run for the trial path.
+
+See the [project plan tracker](../../docs/project-plan.md) and the
+[engine and evidence design](../../docs/plan.md).
