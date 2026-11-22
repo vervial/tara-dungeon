@@ -15,6 +15,7 @@ Source = Annotated[
         [
             ".git",
             ".venv",
+            "**/.venv",
             "**/__pycache__",
             "**/*.pyc",
             ".ruff_cache",

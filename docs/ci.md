@@ -7,6 +7,25 @@ needed, and the repository does not connect to Dagger Cloud.
 
 ## Run it locally
 
+### Solver integration check: 22 November 2026
+
+The local `mise run check` passed 190 tests, root/solver/Dagger lock checks,
+lint, formatting, and types. The added solver lock is part of the quality gate;
+the solver's nested `.venv` is excluded from container inputs.
+
+The first `mise run ci` attempt failed in `ci:setup` while mise automatically
+downloaded hk 2.13.0, pkl 0.33.1, and Dagger 0.21.12. GitHub downloads timed out,
+then container DNS resolution failed. Neither quality tests nor the 60-seed
+smoke completed in that attempt. Cache reuse and GitHub execution were not
+verified by this local attempt.
+
+A second attempt also stopped before setup/tests: the Dagger engine could not
+resolve `github.com` through container DNS server `10.255.255.1:53` while
+fetching mise. No passing Dagger run or cache-reuse result is claimed for this
+solver change.
+
+### Commands
+
 From the repository root:
 
 ```sh
@@ -22,6 +41,9 @@ mise run ci
   resolved during setup. The module uses that release's `dagger.json` format,
   not the 1.0 beta workspace format.
 - The Dagger Python SDK has its own locked environment under `.dagger/`.
+- The solver has a separate lock under `tara_dungeon/solver/`; quality checks
+  validate it alongside the root and Dagger locks. All nested `.venv` folders
+  are excluded from container inputs.
 - Docker's client and server must both respond before Dagger runs. If Docker
   reports "socket permission denied", fix local Docker access first;
   reinstalling Dagger will not help.

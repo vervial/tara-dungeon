@@ -4,7 +4,8 @@ The Uncertain Dungeon is a local research game. A player explores a dungeon,
 fights, uses magic and uncertain potions, manages equipment, and makes skill
 checks. This page explains how to run it, how an agent talks to it, and which
 parts must stay hidden from evaluated models. The game runtime uses Python
-3.13.x and its standard library only.
+3.13.x. Third-party engine dependencies are allowed; the
+[implementation plan](plan.md) proposes Pydantic models and pytest/Hypothesis.
 
 For the pinned development environment and the local pre-commit hook, follow
 the [repository setup](../README.md#set-up-a-checkout) from the repository
@@ -17,7 +18,9 @@ server, and agent client through one shared task interface.
 mise run run
 ```
 
-Open http://127.0.0.1:8766. This repository contains version 2 only.
+Open the evaluator URL the server prints (default http://127.0.0.1:8766) and
+sign in with the evaluator token from the server's output. This repository
+contains version 2 only.
 
 1. Use the evaluator toolbar to pick the character archetype (or random), seed,
    difficulty, good-potion percentage, and exit condition.
@@ -42,10 +45,16 @@ limits.
 
 ## Agent interface (JSON client)
 
-Start the server first. The client has four operations: `observe`, `action`,
-`read_character`, and `write_character`.
+Start the server first. The client talks to the player gateway (default port
+8767) and authenticates with the episode's player token, passed with `--token=TOKEN`
+or the `TARA_PLAYER_TOKEN` environment variable. The server prints a fresh
+token at startup and after every **New expedition**. The client has four
+operations: `observe`, `action`, `read_character`, and `write_character`.
+Use the equals form when passing a token on the command line: generated tokens
+can begin with `-`, which argparse otherwise treats as another option.
 
 ```sh
+export TARA_PLAYER_TOKEN=<player token printed by the server>
 mise run agent -- observe
 mise run agent -- action '{"action":"move","direction":"south"}'
 mise run agent -- action '{"action":"attack","target":"A2-e1"}'

@@ -7,7 +7,8 @@
 - Other folders under `tara_dungeon/` contain only planning READMEs. Do not treat them as implemented components. See `docs/architecture.md`.
 - The agreed research plan is `docs/project-guide.md`. Track status, open decisions, and next steps in `docs/project-plan.md`.
 - Server records go to `results/runs/`. They contain evaluator-only information and are ignored by Git.
-- The game runtime uses only the Python standard library. Ruff and ty are development tools declared in the `dev` dependency group and locked in `uv.lock`.
+- Third-party dependencies are allowed in the engine and other components. Use Pydantic for engine data models and contracts where practical. Declare direct dependencies explicitly and lock them in `uv.lock`.
+- pytest is the sole test runner; use Hypothesis for generated inputs and stateful properties. Run the locked suite through mise. `unittest.mock` is allowed for mocking.
 - `requires-python` records the supported minimum (Python 3.13); mise pins the maintained Python 3.13 patch release used for development. Keep Ruff's target and ty's Python version aligned with the minimum.
 
 ## Setup and tasks

@@ -20,15 +20,20 @@ The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**Only the game is built so far.** It has a local viewer, a JSON client, event
-logs, 31 unit tests, 6 end-to-end tests, and a heuristic smoke test. The other
-component folders hold planning READMEs only. There is no sandbox, solver,
-trial runner, or LLM loop yet.
+**The game and isolated scenario solver are built.** The game has a local
+viewer, a JSON client, event logs, and a heuristic smoke test. Its initial
+checkpoint had 31 unit tests and 6 end-to-end tests; the suite has since grown.
+A small agent connectivity harness and trusted recording components also exist.
+The full study trial runner, evaluator, and analysis remain pending. See the
+[current architecture](docs/architecture.md) for each component's status.
 
 - No LLM study has been run, so there are no findings yet.
 - Difficulty presets are not calibrated.
 - Smoke results are development checks, not model results or proof that a
   scenario can be won.
+- The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
+  optimistic damage certificates, and provisional policy-relative difficulty.
+  Search limits yield `unknown`, never an impossibility claim.
 
 See the [project plan tracker](docs/project-plan.md) for next steps and
 [validation notes](docs/validation.md) for known issues.
@@ -51,7 +56,9 @@ Each collaborator runs setup once per checkout. It:
 - installs hk's pre-commit hook for this checkout only (global Git hooks are
   unchanged).
 
-The game needs Python 3.13.x and uses only the standard library.
+The game needs Python 3.13.x. Third-party engine dependencies are allowed;
+Tests use pytest and Hypothesis. Pydantic engine models are next in the
+[implementation plan](docs/plan.md).
 
 For editor support, install Astral's ty extension; VS Code recommends it for
 this workspace. `mise run typecheck` checks types from the command line. A live
@@ -63,32 +70,40 @@ editor session has not been tested.
 mise run run
 ```
 
-Open http://127.0.0.1:8766 and select **New expedition**. To use another port,
-run `mise run run -- --port 8767`.
+The server starts two loopback listeners and prints four lines: the evaluator
+URL (default 8766), the player gateway URL (default 8767), the evaluator
+token, and the episode's player token. Open the evaluator URL, paste the
+evaluator token to sign in, and select **New expedition**. Each expedition
+issues a fresh player token; old ones stop working.
 
-While the server runs, send agent commands from another terminal:
+While the server runs, send player commands from another terminal with the
+current player token:
 
 ```sh
+export TARA_PLAYER_TOKEN=<player token printed by the server>
 mise run agent -- observe
 mise run agent -- action '{"action":"end_attempt","reason":"The remaining options are too risky."}'
 ```
 
-Without mise, Python 3.13.x runs the game with no installation or extra
-packages. The agent harness needs its locked dependencies. Run these from the repository root too:
+The current engine also runs directly with Python 3.13.x. The agent harness
+needs its locked dependencies; use mise setup for a consistent environment.
+These current commands run from the repository root:
 
 ```sh
 python3 -m tara_dungeon.game.server
-python3 -m tara_dungeon.game.client observe  # In another terminal
+python3 -m tara_dungeon.game.client observe --token=PLAYER_TOKEN  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
-python3 -m unittest discover -s tests -t . -v
+mise run test
 ```
 
 The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
 Git ignores.
 
 > **Keep evaluator data away from models.** The full logs contain spoilers. The
-> local viewer is not isolated or authenticated. Never give an evaluated model
-> the viewer, evaluator routes, a shell, or the engine files.
+> evaluator listener (viewer, start, replay) requires the evaluator token; the
+> player gateway accepts only observe, action, and character operations with
+> the episode's player token. Never give an evaluated model the evaluator
+> token or URL, a shell, or the engine files.
 
 The [game guide](docs/game.md) covers the rules and the agent interface.
 
@@ -122,6 +137,7 @@ the [development workflow](docs/development.md#add-dependencies); never use pip.
 |---|---|
 | [Project guide](docs/project-guide.md) | The research plan: goals, scope, milestones, success criteria, and terms |
 | [Project plan tracker](docs/project-plan.md) | Status, work order, schedule, and open decisions |
+| [Implementation plan](docs/plan.md) | Proposed engine modules, storage, Pydantic models, pytest/Hypothesis, and acceptance gates |
 | [Architecture](docs/architecture.md) | How the components fit together, and the 20 November restructure |
 | [Game guide](docs/game.md) | How to play, the agent interface, and its safety boundary |
 | [Game specification](docs/specification.md) | Full game rules and balancing choices |
@@ -138,11 +154,12 @@ tara_dungeon/
   agent/        Planned: LLM loop and tools
   trial/        Planned: multi-episode trials and memory
   sandbox/      Planned: isolated workspaces and file audit
-  solver/       Planned: independent scenario verification
+  solver/       Built: isolated search, replayable solutions, damage certificates
   evaluation/   Planned: record linking and outcome labels
   analysis/     Planned: metrics, statistics, and plots
 tests/game/     Built: engine unit tests
 tests/e2e/      Built: real server and client tests in temporary workspaces
+tests/solver/   Built: real-engine solver, certificate, and replay checks
 scenarios/      Planned: easy, difficult, and impossible scenarios
 experiments/    Planned: condition prompts, pilot, and main-study settings
 results/        Private raw runs and planned shareable summaries
@@ -150,8 +167,9 @@ report/         Planned: research report, one-page report, and presentation
 docs/           Project guide, tracker, architecture, workflow, and game rules
 ```
 
-The game stays standard-library only. Ruff and ty are locked development
-tools. Optional extras for future components will be added when needed.
+Dependencies belong in `pyproject.toml` and `uv.lock`. Ruff and ty are locked
+development tools. pytest runs the suite, and Hypothesis checks generated
+action sequences. Golden fixtures preserve legacy observations and RNG states.
 
 ## Not done yet
 
@@ -176,4 +194,5 @@ tools. Optional extras for future components will be added when needed.
 A small Pydantic AI harness can call the game tools inside a Firecracker VM
 and export traces to local Docker-hosted Langfuse. See
 [setup and tests](docs/pilot-setup.md). The full research trial runner,
-solver, evaluator, and analysis are still pending.
+evaluator, and analysis are still pending. The separate
+[solver guide](tara_dungeon/solver/README.md) explains setup and numbered solutions.

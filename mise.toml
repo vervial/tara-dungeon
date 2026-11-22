@@ -23,13 +23,25 @@ run = "uv run --locked python -m tara_dungeon.game.server"
 description = "Run the JSON agent client; pass its command and arguments"
 run = "uv run --locked python -m tara_dungeon.game.client"
 
+[tasks."solver:setup"]
+description = "Sync the solver's isolated locked environment (no model SDKs)"
+run = "uv sync --locked --project tara_dungeon/solver"
+
+[tasks.solver]
+description = "Solve, verify, or show evaluator-only game solutions"
+run = "uv run --locked --project tara_dungeon/solver python -m tara_dungeon.solver"
+
+[tasks."solver:lock-check"]
+description = "Verify the isolated solver lock matches its dependency declaration"
+run = "uv lock --check --project tara_dungeon/solver"
+
 [tasks.test]
 description = "Run unit and end-to-end tests"
-run = "uv run --locked python -m unittest discover -s tests -t . -v"
+run = "uv run --locked pytest"
 
 [tasks.test-e2e]
 description = "Run real server/client tests and the offline Pydantic AI harness tests"
-run = "uv run --locked python -m unittest tests.e2e.test_game tests.e2e.test_harness -v"
+run = "uv run --locked pytest tests/e2e"
 
 [tasks.smoke]
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"
@@ -57,7 +69,7 @@ run = "uv lock --check"
 
 [tasks.check]
 description = "Run lock, lint, format, type, unit, and end-to-end checks"
-depends = ["lock-check", "lint", "format-check", "typecheck", "test", "ci:module-check"]
+depends = ["lock-check", "solver:lock-check", "lint", "format-check", "typecheck", "test", "ci:module-check"]
 
 [tasks.hooks-install]
 description = "Install the repository-local hk hooks through mise"
