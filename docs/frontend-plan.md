@@ -1,0 +1,56 @@
+# Dungeon frontend audit and implementation plan
+
+Rebuild the evaluator viewer as an atmospheric, accessible dungeon interface over the existing authoritative engine. Preserve action semantics, hidden information, research conditions, and the separate player gateway. This work uses native JavaScript modules and CSS rather than introducing a second build system.
+
+## Audit: confirmed findings
+
+- Architecture: Python `ThreadingHTTPServer`, Pydantic observation contracts, and a single HTML viewer with inline JavaScript and CSS. No React, Vite, Tailwind, or existing illustration library is installed.
+- Flow: evaluator sign-in → observe or start → submit action → render observation and public events. The separate authenticated player listener serves AI clients.
+- Mechanics: the Python engine owns combat, inventory, obstacles, movement, RNG, action limits, and terminal outcomes. The viewer already renders all of these; retain its request payloads.
+- UX: the original large map precedes decisions; evaluator generation controls dominate the header; raw event JSON competes with gameplay; the UI lacks scene art and reduced-motion handling.
+- Reliability: a local busy flag prevents clicks in one tab, but the API has no browser stale-observation or repeated-request guard. Polling may race an action response.
+- Preserve: observable map discovery, potion secrecy, target-specific attacks, spells, inventory operations, honest exit, authenticated replay export, CSRF, and existing real-browser tests.
+- Replace: inline styling and script, three-column dashboard hierarchy, raw-only event presentation, and decorative treatment.
+
+## Decisions
+
+Keep the current dependency-free browser stack. Native modules give this interface separate transport, rendering, and scene responsibilities without adding a Node toolchain to the Python/Dagger environment. Add a framework only when component complexity demonstrates a need.
+
+Compose original CSS stonework, arches, torchlight, floor, fog, and symbols. Select scene variants only from public combat, obstacle, concealment, boss, and terminal observations. Art is atmosphere, not an assertion about hidden room contents.
+
+Keep authoritative state separate from presentation. Animation reads changes between server observations; it never rolls damage, consumes resources, or delays server transitions. Keep research controls in an evaluator-only disclosure.
+
+## Implementation sequence (implemented)
+
+1. Capture the original real-browser baseline and inspect engine/API/test contracts.
+2. Separate HTML shell, CSS design system, scene rendering, and application orchestration.
+3. Rebuild scene, HUD, action choices, discovered map, inventory, spellbook, history, and terminal/restart guidance.
+4. Add authenticated allowlisted static assets and browser-only version/request guards under the session lock. Reject stale or repeated submissions without action execution; preserve player payloads and responses.
+5. Add regression journeys for mobile layout, reduced motion, keyboard access, network failure, combat/resources, and submission guards.
+6. Run locked quality checks and real-browser tests; inspect desktop/mobile screenshots. Record verified results and limits below. Open a review PR only after required checks permit publishing.
+
+## Acceptance and risks
+
+- Start, explore, fight, inspect inventory, stop, and restart through the real server.
+- Preserve every backend-supported action, unknown potion effect, condition text, and all AI endpoints.
+- Reject stale and duplicate browser actions without changing game records.
+- Keep actions reachable on mobile, preserve keyboard focus, and honor reduced motion.
+- Do not infer risk, probability, or hidden outcomes. Availability labels are UI guidance; the engine remains the validator.
+- A network failure may happen after a committed turn: refresh observation before another choice, and never automatically retry a mutation.
+- Scene art is reusable procedural composition rather than bespoke room illustrations. Difficulty remains uncalibrated.
+
+## Verification record
+
+The original viewer passed both existing browser journeys before changes. Evidence is retained locally at `artifacts/browser/baseline/desktop.png`. The rebuilt viewer passed all 9 Chromium journeys, including a complete legal victory, real defeat, restart, keyboard combat, inventory changes, stale/duplicate rejection, offline recovery, and recovery after a committed response is lost. Native `mise run check` passed 285 non-browser tests plus lock, lint, formatting, types, and hygiene checks. Desktop and 390px mobile screenshots were inspected.
+
+The first local `mise run ci` passed 285 tests, 8 browser journeys, and 60 gentle smoke episodes (33 won, 21 dead, 6 still active when the development rollout stopped at 120 actions). This smoke result is not an agent-performance or difficulty estimate. The ninth journey was added afterward; final committed-snapshot CI is required by the push hook.
+
+Important files: `public/index.html` supplies the shell; `game.css` supplies visual tokens and responsive layout; `scene.js`, `player.js`, `inventory.js`, and `events.js` render public state; `transport.js` handles HTTP; `app.js` coordinates state, controls, polling, and history. `server.py` adds the authenticated asset allowlist and browser guards. Existing mechanics, player API, and dependencies are unchanged. No files were removed.
+
+Remaining limits: artwork uses procedural CSS rather than bespoke enemy illustrations; animation presents short observation changes rather than a timed combat timeline; authoritative action availability is still enforced by the engine, with limited public-state explanations in the viewer. Chromium is verified; Safari, Firefox, manual screen-reader testing, and human usability testing remain unverified. Currency and floors are absent from the game contract and were not invented.
+
+The first real commit-hook run exposed inherited Git repository variables in the
+security tests' temporary repositories. A scoped `tests/security/conftest.py`
+fixture now removes those variables for security tests only. Scanner assertions
+and commit/push gates remain enabled. Ordinary and Dagger checks had passed
+before this hook-only issue appeared.

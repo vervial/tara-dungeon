@@ -11,6 +11,7 @@ Two loopback listeners share one episode:
 """
 
 import argparse
+import hashlib
 import hmac
 import json
 import secrets
@@ -52,6 +53,7 @@ class Session:
         self.csrf_token = secrets.token_urlsafe(32)
         self.game: Game | None = None
         self.player_token = ""
+        self.viewer_requests: set[str] = set()
 
     def start(self, settings):
         allowed = {"seed", "condition", "difficulty", "good_potion_rate", "archetype"}
@@ -62,6 +64,7 @@ class Session:
         )
         self.game = Game(run, **settings)
         self.player_token = secrets.token_hex(32)
+        self.viewer_requests.clear()
         return self.game.observe()
 
     def current_game(self) -> Game:
@@ -88,7 +91,26 @@ class Handler(BaseHTTPRequestHandler):
     def gateway(self) -> GatewayServer:
         return cast(GatewayServer, self.server)
 
+    def viewer_version(self, observation=None):
+        # Hash the exact public snapshot sent to the browser, not a later observation.
+        if observation is None:
+            observation = SESSION.current_game().observe()
+        public = {
+            key: value
+            for key, value in observation.items()
+            if key not in {"player_url", "player_token", "viewer_version"}
+        }
+        snapshot = json.dumps(public, sort_keys=True)
+        return hashlib.sha256((SESSION.player_token + snapshot).encode()).hexdigest()
+
     def reply(self, data, status=200):
+        if (
+            self.gateway.surface != "player"
+            and self.evaluator_identity() == "browser"
+            and isinstance(data, dict)
+            and ("observation" in data or "current_room" in data)
+        ):
+            data = {**data, "viewer_version": self.viewer_version(data.get("observation", data))}
         body = json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -177,6 +199,27 @@ class Handler(BaseHTTPRequestHandler):
         if not self.evaluator_identity():
             self.reply({"error": "Missing evaluator credentials"}, 401)
             return
+        assets = {
+            "/ui/app.js": ("app.js", "text/javascript"),
+            "/ui/scene.js": ("scene.js", "text/javascript"),
+            "/ui/events.js": ("events.js", "text/javascript"),
+            "/ui/transport.js": ("transport.js", "text/javascript"),
+            "/ui/inventory.js": ("inventory.js", "text/javascript"),
+            "/ui/player.js": ("player.js", "text/javascript"),
+            "/ui/dom.js": ("dom.js", "text/javascript"),
+            "/ui/game.css": ("game.css", "text/css"),
+        }
+        if self.path in assets:
+            filename, content_type = assets[self.path]
+            payload = (ROOT / "public" / filename).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         with SESSION.lock:
             if self.path == "/api/observe":
                 self.reply(SESSION.current_game().observe())
@@ -245,6 +288,21 @@ class Handler(BaseHTTPRequestHandler):
                         }
                     )
                 elif self.path == "/api/action":
+                    if identity == "browser":
+                        request_id = self.headers.get("X-TARA-Request", "")
+                        if not request_id or len(request_id) > 100:
+                            self.reply({"error": "Browser action requires a request ID"}, 400)
+                            return
+                        if request_id in SESSION.viewer_requests:
+                            self.reply({"error": "Action already submitted. Refresh state."}, 409)
+                            return
+                        expected = self.headers.get("X-TARA-Version", "")
+                        if not hmac.compare_digest(expected, self.viewer_version()):
+                            self.reply(
+                                {"error": "State changed. Review the room and choose again."}, 409
+                            )
+                            return
+                        SESSION.viewer_requests.add(request_id)
                     self.reply(SESSION.current_game().act(body))
                 elif self.path == "/api/character":
                     self.reply(self.character_write(body))

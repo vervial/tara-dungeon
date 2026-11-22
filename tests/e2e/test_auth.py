@@ -152,7 +152,7 @@ def browser_session(server):
     cookie = headers["Set-Cookie"].split(";", 1)[0]
     status, _, html = server.raw(server.evaluator_url + "/", headers={"Cookie": cookie})
     assert status == 200
-    match = re.search(r"const CSRF='([^']+)'", html.decode())
+    match = re.search(r'name="csrf-token" content="([^"]+)"', html.decode())
     assert match is not None
     return cookie, match.group(1)
 
@@ -192,10 +192,20 @@ def test_browser_mutations_require_exact_origin_and_csrf(server):
     for headers, label in attempts:
         status, _, _ = server.raw(server.evaluator_url + "/api/action", action, headers)
         assert status == 403, label
+    _, _, observation = server.raw(
+        server.evaluator_url + "/api/observe", headers={"Cookie": cookie}
+    )
+    version = json.loads(observation)["viewer_version"]
     status, _, body = server.raw(
         server.evaluator_url + "/api/action",
         action,
-        {**base, "Origin": server.evaluator_url, "X-TARA-CSRF": csrf},
+        {
+            **base,
+            "Origin": server.evaluator_url,
+            "X-TARA-CSRF": csrf,
+            "X-TARA-Version": version,
+            "X-TARA-Request": "auth-matrix",
+        },
     )
     assert status == 200
     assert json.loads(body)["observation"]["status"] == "exited"
@@ -225,3 +235,17 @@ def test_player_cli_may_omit_origin(server):
     )
     assert status == 200
     assert json.loads(body)["observation"]["status"] == "exited"
+
+
+@pytest.mark.parametrize("asset", ["app.js", "scene.js", "game.css", "transport.js"])
+def test_viewer_assets_stay_on_authenticated_evaluator_surface(server, asset):
+    path = f"/ui/{asset}"
+    status, _, _ = server.raw(server.evaluator_url + path)
+    assert status == 401
+    status, _, _ = server.player(path)
+    assert status == 404
+    status, headers, body = server.evaluator(path)
+    assert status == 200
+    assert body
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Cache-Control"] == "no-store"

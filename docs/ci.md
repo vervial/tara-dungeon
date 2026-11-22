@@ -196,3 +196,19 @@ had merged into `main`, so their hooks, secret scans, and tests never reached
 | Cold/warm cache comparison | Not verified for the Python 3.13.18 image |
 | Container failure injection and input invalidation | Not yet recorded |
 | Required branch checks | Not active; see the ruleset note above |
+
+### Frontend rebuild verification: 22 November 2026
+
+The local frontend rebuild passed `mise run check` with 285 non-browser tests,
+and `mise run test-browser` with nine real Chromium journeys. The final local
+`mise run ci` passed the same 285 tests, nine browser journeys, and 60 gentle
+smoke episodes: 33 won, 21 dead, and 6 still active at the development rollout's
+120-action cutoff. These smoke counts do not estimate agent performance.
+Desktop and mobile screenshots were inspected. Browser coverage also checks
+tablet overflow, reduced motion, complete victory, defeat, restart, stale and
+repeated requests, and network failures before and after turn commitment.
+
+The first commit-hook attempt exposed inherited Git environment variables in
+security-test subprocesses. A security-test-only fixture isolates temporary
+repositories from the parent hook's Git variables. The hook must pass before
+publication; hosted execution remains separate from the local results above.
