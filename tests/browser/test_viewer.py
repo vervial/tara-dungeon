@@ -259,3 +259,31 @@ def test_map_shows_you_and_only_adjoining_moves(page):
     expect(page.locator("#grid .you")).to_have_attribute("data-room", "B1")
     expect(page.locator("#mapHelp")).to_have_text("Fight the monster or retreat before moving.")
     expect(page.get_by_role("button", name="Go west", exact=True)).to_be_disabled()
+
+
+def test_pixel_art_feedback_and_short_phone_layout(page):
+    page.set_viewport_size({"width": 360, "height": 640})
+    start_expedition(page)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator("#grid .you .hero-art")).to_have_count(1)
+    expect(page.locator('#grid [data-room="E5"] .sprite')).to_have_count(0)
+    move = page.get_by_role("button", name="Go east", exact=True)
+    assert move.bounding_box()["height"] >= 44
+    assert move.bounding_box()["y"] + move.bounding_box()["height"] <= 640
+    move.click()
+    expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
+    expect(page.locator(".enemy .enemy-art")).to_have_count(1)
+    assert page.locator(".enemy-art").evaluate(
+        "element => getComputedStyle(element).backgroundImage.startsWith('url(\"data:image/png')"
+    )
+    attack = page.get_by_role("button", name="Attack · Hand Axe", exact=True)
+    assert attack.bounding_box()["height"] >= 44
+    assert attack.bounding_box()["y"] + attack.bounding_box()["height"] <= 640
+    attack.click()
+    expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
+    expect(page.locator("#latestOutcome")).not_to_be_empty()
+    expect(page.locator("#log")).not_to_be_visible()
+    page.get_by_text("Expedition record", exact=True).click()
+    expect(page.locator("#log")).to_be_visible()
+    page.set_viewport_size({"width": 430, "height": 932})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

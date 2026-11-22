@@ -3,7 +3,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
     <meta name="csrf-token" content="__TARA_CSRF__" />
     <title>TARA · The Uncertain Dungeon</title>
     <link rel="stylesheet" href="/ui/game.css" />
@@ -85,9 +88,10 @@
         </section>
 
         <section class="panel record">
-          <span class="eyebrow">THE STORY SO FAR</span>
-          <h2>Expedition record</h2>
-          <div id="log" class="log" aria-live="polite"></div>
+          <details>
+            <summary>Expedition record</summary>
+            <div id="log" class="log"></div>
+          </details>
         </section>
       </section>
       <aside class="supplies">
@@ -126,6 +130,12 @@
             <div id="room"></div>
             <div id="actions" class="actions" tabindex="-1"></div>
             <div id="exits" class="actions exits"></div>
+            <p
+              id="latestOutcome"
+              class="outcome"
+              role="status"
+              aria-live="polite"
+            ></p>
             <details open>
               <summary>Objects in this room</summary>
               <div id="loot"></div>

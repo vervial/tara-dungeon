@@ -103,3 +103,37 @@ asserts the desktop map covers over five times the illustration area and limits
 the illustration to 120px. The full legal solution still passes, including opening
 inventory/spell panels when required. Desktop exploration, mobile exploration,
 and mobile combat screenshots were inspected. No game rules changed.
+
+## Visual feedback pass — existing game preserved
+
+The user confirmed that the new browser-RPG brief is visual feedback, not a
+request to replace the research game. Keep its current room graph, health/mana,
+inventory, spells, enemies, action limits, seeded outcomes, and honest exit.
+Do not add energy, torches, gold, merchants, rest rooms, heavy attacks, enemy
+intents, a different run length, or new probability disclosures in this pass.
+The existing room map remains the primary playfield; a frontend/backend migration
+is unnecessary for these presentation changes.
+
+Adopt the compatible improvements:
+
+- Use a coherent CC0 sprite pack for the player marker, existing enemies, weapons,
+  bottles, and dungeon texture. Add original utility icons for existing items.
+- Keep the map large and the room illustration compact. Put readable outcome
+  feedback near the action controls and make full event history collapsible.
+- Support short and tall portrait screens, 44px controls, safe-area padding,
+  dynamic viewport height, keyboard access, and reduced motion.
+- Record asset sources, licenses, sprite mappings, and missing-art briefs in
+  [ASSETS.md](../ASSETS.md). No external image host or new asset endpoint is needed.
+
+All sprite choices use public observations. Unknown potion effects and unknown
+rooms remain hidden. The engine, models, persistence, gateway, and action payloads
+are unchanged; their checksums are checked during this pass. The new browser
+journey covers 360 × 640 and 430 × 932 layouts, visible primary combat controls,
+minimum touch targets, decorative assets, immediate feedback, and collapsible
+history. Earlier full-run, secrecy, duplicate, stale, and recovery checks remain.
+
+Visual-pass verification: all 11 Chromium journeys passed, including the complete
+legal solution and the new short/tall phone checks. Desktop, mobile exploration,
+mobile combat, and the expanded inventory were inspected against the real server.
+Checksums for `rules.py`, `engine.py`, `models.py`, and `server.py` match the start
+of the pass. The new files are artwork/provenance records, not engine content.

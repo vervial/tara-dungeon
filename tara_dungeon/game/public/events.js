@@ -8,7 +8,7 @@ export function eventTitle(event) {
     case "spell_damage":
       return `Spell hit: ${event.damage} damage`;
     case "health_loss":
-      return `${event.amount} HP lost · ${event.source}`;
+      return `You lost ${event.amount} HP`;
     case "enemy_attack":
       return `Enemy attack: ${event.damage} damage`;
     case "cast":

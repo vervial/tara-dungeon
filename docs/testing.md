@@ -85,3 +85,8 @@ by restart. The victory test obtains a witness offline and activates matching
 real UI controls, checking each resulting room, action count, and health. No
 solver code or witness is sent to the browser. Browser tests fail on uncaught
 JavaScript errors. Evidence remains evaluator-only in `artifacts/browser/`.
+
+The visual-only asset pass adds a short-phone journey at 360 × 640 and a tall
+portrait check at 430 × 932. It checks primary controls within reach, 44px targets,
+no horizontal overflow, loaded decorative sprites, unknown-room secrecy, visible
+outcome feedback, and expandable history. Artwork sources are in [ASSETS.md](../ASSETS.md).

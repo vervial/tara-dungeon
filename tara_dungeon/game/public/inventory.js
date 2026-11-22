@@ -1,3 +1,4 @@
+import { sprite, pixelIcon } from "/ui/dom.js";
 export function createInventory({ el, button, getState }) {
   function itemDetail(i) {
     if (i.kind === "weapon")
@@ -12,7 +13,40 @@ export function createInventory({ el, button, getState }) {
   }
   function itemCard(i, container, location) {
     const state = getState();
-    const card = el("div", undefined, "item");
+    const card = el("div", undefined, "item illustrated-item");
+    let art;
+    if (["key", "scroll", "rope", "lockpick", "armor"].includes(i.kind))
+      art = pixelIcon(i.kind, "item-art");
+    else if (i.kind === "weapon" && i.ranged)
+      art = pixelIcon("bow", "item-art");
+    else {
+      const name = i.name.toLowerCase();
+      const tile =
+        i.kind === "potion"
+          ? name.includes("green")
+            ? 114
+            : name.includes("violet")
+              ? 116
+              : name.includes("amber")
+                ? 115
+                : 113
+          : i.kind === "shield"
+            ? 102
+            : i.kind === "weapon"
+              ? i.name.toLowerCase().includes("axe")
+                ? 118
+                : i.name.toLowerCase().includes("mace") ||
+                    i.name.toLowerCase().includes("hammer")
+                  ? 117
+                  : 104
+              : 89;
+      art = sprite(tile, "item-art");
+      if (i.kind === "potion" && name.includes("violet"))
+        art.classList.add("potion-violet");
+      if (i.kind === "potion" && name.includes("amber"))
+        art.classList.add("potion-amber");
+    }
+    card.append(art);
     card.append(el("strong", i.name), el("small", itemDetail(i)));
     const actions = el("div", undefined, "actions");
     if (location === "loot")

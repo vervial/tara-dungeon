@@ -1,5 +1,5 @@
 import { api } from "/ui/transport.js";
-import { el } from "/ui/dom.js";
+import { el, sprite, pixelIcon } from "/ui/dom.js";
 import { renderPlayer } from "/ui/player.js";
 import { createInventory } from "/ui/inventory.js";
 
@@ -15,6 +15,29 @@ let state,
 function button(text, action, disabled = false) {
   const b = el("button", text);
   b.setAttribute("aria-label", text);
+  const tiles = {
+    attack: 104,
+    defend: 102,
+    search: 89,
+    pickup: 90,
+    drink: 113,
+    equip: 106,
+    reveal: 104,
+  };
+  const utilities = {
+    cast: "magic",
+    retreat: "retreat",
+    cross: "retreat",
+    unlock: "key",
+    identify: "scroll",
+    disarm: "lockpick",
+    rope: "rope",
+    drop: "bag",
+  };
+  if (action.action in tiles)
+    b.prepend(sprite(tiles[action.action], "action-art"));
+  else if (action.action in utilities)
+    b.prepend(pixelIcon(utilities[action.action], "action-art"));
   const hints = {
     search: "Inspect the room",
     attack: "Strike this target",
@@ -76,6 +99,7 @@ function render(s) {
   if (state && state.character_file !== s.character_file) {
     history = [];
     $("log").replaceChildren();
+    $("latestOutcome").textContent = "";
   }
   state = s;
   renderScene(s, previousState);
@@ -127,6 +151,14 @@ function render(s) {
   for (const e of s.current_room.enemies) {
     if (e.health <= 0) continue;
     const card = el("div", undefined, "enemy");
+    const portraits = {
+      "Goblin scout": 123,
+      "Crypt guard": 97,
+      "Ash spider": 122,
+      "Bone archer": 124,
+      "The Warden": 110,
+    };
+    card.append(sprite(portraits[e.name] ?? 121, "enemy-art"));
     card.append(
       el("strong", `${e.name} · ${e.health}/${e.max_health} HP`),
       el(
@@ -286,6 +318,7 @@ function render(s) {
   }
 }
 function showEvents(events) {
+  const fresh = [];
   for (const event of events) {
     if (
       event.type === "transition" ||
@@ -293,7 +326,9 @@ function showEvents(events) {
     )
       continue;
     history.push(event);
+    if (event.type !== "action") fresh.push(event);
   }
+  if (fresh.length) $("latestOutcome").textContent = eventTitle(fresh.at(-1));
   history = history.slice(-250);
   $("log").replaceChildren();
   for (const event of history) {
@@ -370,6 +405,7 @@ $("start").onclick = () =>
     );
     history = [];
     $("log").textContent = "Expedition started.";
+    $("latestOutcome").textContent = "A new expedition begins.";
     $("endReason").value = "";
   });
 $("end").onclick = () =>

@@ -1,4 +1,4 @@
-import { el } from "/ui/dom.js";
+import { el, sprite } from "/ui/dom.js";
 // Presentation uses public observations only. No outcomes or hidden rooms are inferred.
 export function renderScene(state, previous) {
   const scene = document.getElementById("scene");
@@ -116,7 +116,20 @@ export function renderNavigation(state, { busy, onMove, onDoor }) {
       if (current) {
         cell.classList.add("you");
         cell.setAttribute("aria-current", "location");
-        cell.append(el("strong", "♟"), el("span", "YOU"), el("small", id));
+        const heroes = {
+          Warrior: 96,
+          Thief: 111,
+          Mage: 84,
+          Ranger: 112,
+          Battlemage: 87,
+          Guardian: 97,
+          Acrobat: 99,
+        };
+        cell.append(
+          sprite(heroes[state.archetype] ?? 96, "hero-art"),
+          el("span", "YOU"),
+          el("small", id),
+        );
       } else if (route) {
         const [direction, exit] = route;
         cell.classList.add(exit.locked ? "locked" : "reachable");
