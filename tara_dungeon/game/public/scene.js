@@ -137,7 +137,7 @@ export function renderNavigation(state, { busy, onMove, onDoor }) {
             : exit.locked
               ? "Choose how to unlock this door below"
               : `Enter room ${id}${exit.visited ? "" : " · unexplored"}`;
-        if (exit.locked) cell.onclick = onDoor;
+        if (exit.locked) cell.onclick = () => onDoor(direction);
         else {
           const action = { action: "move", direction };
           cell.dataset.action = JSON.stringify(action);

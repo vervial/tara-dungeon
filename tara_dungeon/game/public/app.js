@@ -92,9 +92,12 @@ function render(s) {
   renderNavigation(s, {
     busy: busy || offline,
     onMove: act,
-    onDoor: () => {
-      $("exits").scrollIntoView({ behavior: "instant", block: "center" });
-      $("exits").querySelector("button:not(:disabled)")?.focus();
+    onDoor: (direction) => {
+      const door = [...$("exits").children].find(
+        (group) => group.dataset.direction === direction,
+      );
+      door?.scrollIntoView({ behavior: "instant", block: "center" });
+      door?.querySelector("button:not(:disabled)")?.focus();
     },
   });
   $("terminal").replaceChildren();
@@ -212,6 +215,7 @@ function render(s) {
   for (const [dir, exit] of Object.entries(s.current_room.exits)) {
     if (exit.locked) {
       const group = el("div", undefined, "item");
+      group.dataset.direction = dir;
       group.append(
         el(
           "small",
