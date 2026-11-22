@@ -47,7 +47,8 @@ hooks {
       ["dagger-commits"] {
         stdin = "{{hook_stdin}}"
         check = new Config.CommandSpec {
-          command = new Config.Command { argv = List("mise", "run", "ci:push") }
+          // mise exec forwards Git's ref updates; mise run drops stdin when .env is redacted.
+          command = new Config.Command { argv = List("mise", "exec", "--", "python", "scripts/pre_push.py") }
           effect = "write"
         }
       }

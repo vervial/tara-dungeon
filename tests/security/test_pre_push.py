@@ -2,10 +2,12 @@
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -195,3 +197,56 @@ def test_inherited_relative_index_does_not_redirect_worktree_checkout(project):
     git(repository, "push", "origin", "HEAD:topic", env=env)
     assert json.loads(record.read_text()) == ["good"]
     assert git(repository, "worktree", "list", "--porcelain").stdout.count("worktree ") == 1
+
+
+def test_disconnected_stdin_blocks_instead_of_skipping(project):
+    repository, _, record, env = project
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/pre_push.py")],
+        cwd=repository,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Hook input is not connected" in result.stderr
+    assert not record.exists()
+
+
+@pytest.fixture
+def repository_config_project(project):
+    """The repository's own hk.pkl and mise.toml, with a redacted .env present."""
+    repository, remote, record, env = project
+    # Keep the real [env] and ci:push task; trim tools and stub the Dagger pipeline.
+    mise = (ROOT / "mise.toml").read_text()
+    python = tomllib.loads(mise)["tools"]["python"]
+    mise = re.sub(r"\[tools\]\n.*?\n\n", f'[tools]\npython = "{python}"\n\n', mise, flags=re.S)
+    mise, replaced = re.subn(
+        r"\[tasks\.ci\]\ndescription = [^\n]*\nrun = [^\n]*\n",
+        '[tasks.ci]\nrun = "python verify.py"\n',
+        mise,
+    )
+    assert replaced == 1
+    (repository / "mise.toml").write_text(mise)
+    shutil.copyfile(ROOT / "hk.pkl", repository / "hk.pkl")
+    (repository / "scripts").mkdir()
+    shutil.copyfile(ROOT / "scripts/pre_push.py", repository / "scripts/pre_push.py")
+    (repository / ".gitignore").write_text(".env\n")
+    (repository / ".env").write_text("TARA_TEST_SECRET=redacted-by-mise\n")
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Repository hook configuration")
+    env = {**env, "MISE_TRUSTED_CONFIG_PATHS": str(repository / "mise.toml")}
+    return repository, remote, record, env
+
+
+def test_repository_hook_config_delivers_refs_through_mise(repository_config_project):
+    repository, remote, record, env = repository_config_project
+    (repository / "value.txt").write_text("bad")
+    git(repository, "add", "value.txt")
+    git(repository, "commit", "--quiet", "-m", "Broken snapshot")
+    result = git(repository, "push", "origin", "HEAD:topic", env=env, check=False)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "no changed commit tips" not in result.stdout + result.stderr
+    assert json.loads(record.read_text()) == ["bad"]
+    assert git(remote, "show-ref", "--verify", "refs/heads/topic", check=False).returncode != 0

@@ -41,6 +41,16 @@ Results:
 - The pre-push gate, fed the failing commit `42adabd`, blocked it in 18.1
   seconds with the same `FileNotFoundError` as GitHub, and removed its
   temporary worktree.
+- The first push of this port went through **without validation**. The hook ran
+  `mise run ci:push`, and when a redacted `.env` is loaded, `mise run` connects
+  the task's stdin to `/dev/null`. The gate saw no ref updates and approved the
+  push. The ported tests called the script directly, so they missed it. The
+  hook now uses `mise exec`, `ci:push` is `raw`, the script blocks when stdin is
+  `/dev/null` or a terminal, and a test pushes through the repository's real
+  `hk.pkl` and `mise.toml` with a `.env` present. That test fails on the old
+  wiring. The unvalidated commit had passed `mise run ci` locally before its
+  final docs-only edits.
+
 ## PR 13 CLI-token repair: 22 November 2026
 
 GitHub run `44894661230` failed one of 118 tests because a generated player token

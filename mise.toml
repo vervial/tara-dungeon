@@ -165,6 +165,8 @@ run = "gitleaks git --redact --no-banner ."
 
 [tasks."ci:push"]
 description = "Validate the pushed commit tips from hk pre-push stdin in isolated worktrees"
+# Without raw, mise connects stdin to /dev/null whenever the redacted .env is loaded.
+raw = true
 run = "python scripts/pre_push.py"
 
 [tasks."ci:engine"]

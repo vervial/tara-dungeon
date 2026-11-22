@@ -78,6 +78,11 @@ unavailable VPN default resolver blocks execution instead of falling back.
 
 Run `mise run setup` or `mise run hooks-install` in every checkout. hk installs
 both pre-commit and pre-push hooks locally. Pre-commit runs the native checks;
+The hook calls `mise exec -- python scripts/pre_push.py`, not `mise run`:
+`mise run` gives tasks `/dev/null` as stdin when the redacted `.env` is loaded,
+which once let a push through unvalidated. The script now blocks when its
+input is `/dev/null` or a terminal.
+
 pre-push reads Git's full ref-update payload and runs `mise run ci` from an
 isolated detached worktree for every distinct changed commit tip. Deleted refs
 are skipped. Multiple pushed branches and annotated tags are resolved to their

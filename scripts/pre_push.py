@@ -3,6 +3,7 @@
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -113,8 +114,17 @@ def validate(root: Path, payload: str) -> None:
                 )
 
 
+def stdin_connected() -> bool:
+    """Git passes ref updates through a pipe; /dev/null or a terminal means the input was lost."""
+    return not stat.S_ISCHR(os.fstat(sys.stdin.fileno()).st_mode)
+
+
 def main() -> int:
     try:
+        if not stdin_connected():
+            # mise run gives tasks /dev/null when a redacted .env is loaded; an empty
+            # payload would otherwise look like a push with nothing to validate.
+            raise ValueError("Hook input is not connected; Git's ref updates did not arrive")
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
         validate(root, sys.stdin.read())
     except (ValueError, OSError, subprocess.SubprocessError) as error:
