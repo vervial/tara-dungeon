@@ -46,10 +46,12 @@ limits.
 ## Agent interface (JSON client)
 
 Start the server first. The client talks to the player gateway (default port
-8767) and authenticates with the episode's player token, passed with `--token`
+8767) and authenticates with the episode's player token, passed with `--token=TOKEN`
 or the `TARA_PLAYER_TOKEN` environment variable. The server prints a fresh
 token at startup and after every **New expedition**. The client has four
 operations: `observe`, `action`, `read_character`, and `write_character`.
+Use the equals form when passing a token on the command line: generated tokens
+can begin with `-`, which argparse otherwise treats as another option.
 
 ```sh
 export TARA_PLAYER_TOKEN=<player token printed by the server>

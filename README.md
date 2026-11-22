@@ -86,7 +86,7 @@ These current commands run from the repository root:
 
 ```sh
 python3 -m tara_dungeon.game.server
-python3 -m tara_dungeon.game.client observe --token <player token>  # In another terminal
+python3 -m tara_dungeon.game.client observe --token=PLAYER_TOKEN  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
 mise run test
 ```

@@ -4,6 +4,21 @@ This page records what has been tested in the game, with dates, and lists the
 known issues. Read the current state and known issues first. The dated log
 below keeps the detailed results in order.
 
+## PR 13 CLI-token repair: 22 November 2026
+
+GitHub run `44894661230` failed one of 118 tests because a generated player token
+began with `-`. The end-to-end client helper passed `--token` and its value as
+separate arguments, so argparse rejected the token before making an HTTP request.
+
+The helper now passes `--token=TOKEN`. Two deterministic real-server cases check
+that tokens beginning with one or two hyphens reach gateway authentication and
+receive its expected foreign-credential error. CLI documentation uses the same
+equals form. Token generation and game mechanics are unchanged.
+
+`mise run check` passed 120 tests, lock checks, lint, formatting, and types.
+Local `mise run ci` stopped before tests because the Dagger engine could not
+resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
+
 ## Current state
 
 - `mise run check` passes all 42 tests (32 game unit, 6 HTTP, and 4 harness tests), plus lock,

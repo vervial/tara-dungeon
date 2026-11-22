@@ -1,6 +1,6 @@
 """Small player JSON client; never give an evaluated model evaluator endpoints or shell access.
 
-Authenticate with --token or the TARA_PLAYER_TOKEN environment variable. The evaluator
+Authenticate with --token=TOKEN or the TARA_PLAYER_TOKEN environment variable. The evaluator
 prints a fresh episode-bound player token on start; old tokens stop working after reset.
 """
 

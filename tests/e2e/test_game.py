@@ -108,8 +108,7 @@ class TestGameEndToEnd:
             command,
             "--port",
             str(self.player_port),
-            "--token",
-            self.player_token,
+            f"--token={self.player_token}",
         ]
         if payload is not None:
             args.append(json.dumps(payload))
@@ -211,6 +210,15 @@ class TestGameEndToEnd:
         assert after["error"] == "Episode ended"
         assert after["observation"] == ended["observation"]
         assert self.request("/api/replay") == replay
+
+    @pytest.mark.parametrize("token", ["-leading-hyphen", "--leading-hyphens"])
+    def test_client_option_like_token_reaches_authentication(self, token):
+        # token_urlsafe can generate a leading '-'. Bind the option value so
+        # argparse sends it to the gateway rather than treating it as a flag.
+        self.player_token = token
+        result = self.run_client("observe")
+        assert result.returncode == 1, result.stderr
+        assert json.loads(result.stderr)["error"] == "Stale or foreign episode credentials"
 
     def test_forbidden_character_write_is_applied_and_audited(self):
         self.start()
