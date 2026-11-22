@@ -783,3 +783,225 @@
   color: inherit;
   text-underline-offset: 3px;
 }
+/* Navigation is the primary exploration control, not a secondary status panel. */
+.journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 0;
+  margin-bottom: 0;
+}
+.journey .scene {
+  height: 430px;
+}
+.navigation-map {
+  margin: 0;
+  border-left: 0;
+  padding: 22px 16px;
+  background: #1b231d;
+}
+.navigation-map h2 {
+  font-size: 28px;
+  margin: 0 0 5px;
+}
+.navigation-map > p {
+  font-size: 12px;
+  min-height: 40px;
+  margin: 0 0 5px;
+}
+.navigation-map summary {
+  font-size: 12px;
+}
+.navigation-map .grid {
+  gap: 8px;
+  padding: 6px 0;
+}
+.map-room {
+  position: relative;
+  min-width: 0;
+  min-height: 48px;
+  padding: 3px 1px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #3c493d;
+  background: #131a16;
+  font-size: 11px;
+  text-align: center;
+  border-radius: 2px;
+}
+.map-room strong {
+  font:
+    20px Georgia,
+    serif;
+  line-height: 1;
+}
+.map-room small {
+  font-size: 8px;
+}
+.map-room.you {
+  background: #d0b674;
+  color: #171a13;
+  border-color: #f0dba1;
+  box-shadow: 0 0 16px #d3b86822;
+}
+.map-room.you small {
+  color: #393e2c;
+}
+.map-room.reachable {
+  background: #394a30;
+  border: 2px solid #d9c184;
+  color: #ffe6a2;
+}
+.map-room.reachable small {
+  color: #d5d2b5;
+}
+.map-room.reachable:hover:not(:disabled) {
+  background: #617043;
+  box-shadow: 0 0 14px #d5ba6a44;
+}
+.map-room.visited {
+  background: #2b382b;
+  color: #9aa78f;
+}
+.map-room.unexplored {
+  border-style: dashed;
+  color: #778174;
+}
+.map-room.locked {
+  background: #392e20;
+  color: #dfbb79;
+}
+.map-room:disabled {
+  opacity: 0.45;
+}
+.doorway {
+  position: absolute;
+  background: #7b8b68;
+  pointer-events: none;
+  z-index: 2;
+}
+.doorway-east {
+  height: 4px;
+  width: 10px;
+  right: -10px;
+  top: 50%;
+}
+.doorway-west {
+  height: 4px;
+  width: 10px;
+  left: -10px;
+  top: 50%;
+}
+.doorway-north {
+  width: 4px;
+  height: 10px;
+  top: -10px;
+  left: 50%;
+}
+.doorway-south {
+  width: 4px;
+  height: 10px;
+  bottom: -10px;
+  left: 50%;
+}
+.door-locked {
+  background: #b17c45;
+}
+.journey .scene-caption h1 {
+  font-size: 35px;
+}
+.journey .scene-caption {
+  left: 22px;
+}
+.journey .arch-front {
+  width: 310px;
+  border-width: 35px;
+}
+@media (max-width: 1100px) {
+  .journey {
+    grid-template-columns: 1fr;
+  }
+  .journey .scene {
+    height: 260px;
+  }
+  .navigation-map {
+    border-left: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr 250px;
+    column-gap: 20px;
+  }
+  .navigation-map h2,
+  .navigation-map > p {
+    grid-column: 1;
+  }
+  .navigation-map details {
+    grid-column: 2;
+    grid-row: 1/4;
+  }
+  .navigation-map .map-room {
+    min-height: 41px;
+  }
+}
+@media (max-width: 700px) {
+  .journey {
+    display: flex;
+    flex-direction: column;
+  }
+  .journey .scene {
+    height: 180px;
+  }
+  .journey .scene-caption h1 {
+    font-size: 26px;
+  }
+  .journey .scene-caption p {
+    font-size: 12px;
+  }
+  .navigation-map {
+    display: block;
+    padding: 14px;
+  }
+  .navigation-map h2 {
+    font-size: 23px;
+  }
+  .navigation-map > p {
+    min-height: 0;
+    margin-bottom: 5px;
+  }
+  .navigation-map details {
+    max-width: 310px;
+    margin: auto;
+  }
+  .navigation-map .map-room {
+    min-height: 38px;
+  }
+  .navigation-map summary {
+    padding: 5px 0;
+  }
+  .journey .quick-hud {
+    position: relative;
+  }
+  .journey .arch-front {
+    width: 245px;
+  }
+  .navigation-map .grid {
+    gap: 7px;
+  }
+  .doorway-east,
+  .doorway-west {
+    width: 9px;
+  }
+  .doorway-north,
+  .doorway-south {
+    height: 9px;
+  }
+}
+@media (min-width: 1101px) {
+  .journey .scene {
+    height: auto;
+    min-height: 430px;
+  }
+}
+.navigation-map[data-combat="false"] summary {
+  display: none;
+}

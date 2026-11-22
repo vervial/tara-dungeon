@@ -54,3 +54,26 @@ security tests' temporary repositories. A scoped `tests/security/conftest.py`
 fixture now removes those variables for security tests only. Scanner assertions
 and commit/push gates remain enabled. Ordinary and Dagger checks had passed
 before this hook-only issue appeared.
+
+## Navigation usability revision
+
+The first screenshots looked atmospheric but did not make movement obvious.
+The small sidebar map and coordinate-labelled action buttons required too much
+interpretation. From the requested teenage browser-game perspective, the room
+art looked decorative rather than playable.
+
+Use one exploration control: a central dungeon map beside the room scene.
+The gold pawn says **YOU**. Lit adjoining rooms say **Go** and show their direction;
+clicking one submits the existing move action. Known doors connect discovered
+rooms. Locked doors point to the existing unlock choices; combat and visible
+obstacles explain why movement is blocked. Undiscovered rooms stay unknown.
+On mobile the map precedes exploration controls and folds during combat. No
+room-click teleports, new resources, or rule changes are introduced.
+
+The navigation revision passed all 10 Chromium journeys, including the new
+current-marker, adjoining-room movement, combat restriction, and unknown-room
+checks. The complete legal victory path still passes through the clickable map.
+Desktop exploration, mobile exploration, and mobile combat screenshots were
+inspected; review illustrations are in `docs/images/frontend-desktop.png` and
+`docs/images/frontend-mobile.png`. These selected illustrations were committed
+at the user's request for PR media; raw traces and replay logs remain private.

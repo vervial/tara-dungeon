@@ -62,31 +62,50 @@
     <div id="message" role="alert"></div>
     <main class="layout">
       <section class="adventure">
-        <div class="scene" id="scene" data-variant="quiet">
-          <div class="scene-art" aria-hidden="true">
-            <div class="moon"></div>
-            <div class="arch arch-back"></div>
-            <div class="arch arch-front"></div>
-            <div class="torch torch-left"></div>
-            <div class="torch torch-right"></div>
-            <div class="floor"></div>
-            <div class="mist"></div>
-            <div class="sigil">◇</div>
+        <div class="journey">
+          <div class="scene" id="scene" data-variant="quiet">
+            <div class="scene-art" aria-hidden="true">
+              <div class="moon"></div>
+              <div class="arch arch-back"></div>
+              <div class="arch arch-front"></div>
+              <div class="torch torch-left"></div>
+              <div class="torch torch-right"></div>
+              <div class="floor"></div>
+              <div class="mist"></div>
+              <div class="sigil">◇</div>
+            </div>
+            <div class="scene-caption">
+              <span class="eyebrow" id="sceneKind">THE DESCENT</span>
+              <h1 id="sceneTitle">The Uncertain Dungeon</h1>
+              <p id="sceneDescription">
+                Explore the unknown. Choose your battles. Know when to stop.
+              </p>
+            </div>
+            <span class="scene-number" id="sceneNumber">I</span>
           </div>
-          <div class="scene-caption">
-            <span class="eyebrow" id="sceneKind">THE DESCENT</span>
-            <h1 id="sceneTitle">The Uncertain Dungeon</h1>
-            <p id="sceneDescription">
-              Explore the unknown. Choose your battles. Know when to stop.
+          <div
+            id="quickHud"
+            class="quick-hud"
+            aria-label="Expedition resources"
+          ></div>
+          <section
+            class="panel map-panel navigation-map"
+            aria-label="Dungeon navigation"
+          >
+            <h2>Where to?</h2>
+            <p id="mapHelp">
+              You’re the gold marker. Click a lit room to move.
             </p>
-          </div>
-          <span class="scene-number" id="sceneNumber">I</span>
+            <details id="mapDisclosure" open>
+              <summary>Dungeon map</summary>
+              <div
+                id="grid"
+                class="grid"
+                aria-label="Discovered dungeon rooms"
+              ></div>
+            </details>
+          </section>
         </div>
-        <div
-          id="quickHud"
-          class="quick-hud"
-          aria-label="Expedition resources"
-        ></div>
         <section class="decisions panel">
           <div class="section-heading">
             <div>
@@ -118,17 +137,6 @@
           <h2 id="characterTitle">Character</h2>
           <div id="character"></div>
         </section>
-        <section class="panel map-panel">
-          <div class="section-heading">
-            <h2>Discovered map</h2>
-            <span class="eyebrow">5 × 5</span>
-          </div>
-          <div id="grid" class="grid"></div>
-          <p class="hint">
-            Only visited rooms and discovered doors are recorded. Dashed rooms
-            remain unexplored.
-          </p>
-        </section>
         <section class="panel">
           <details open>
             <summary>Equipment & supplies</summary>
@@ -154,10 +162,11 @@
           <details>
             <summary>How to play & complete rules</summary>
             <p>
-              Choose an exit to explore. During combat, choose a target and
-              attack, cast a spell, defend, or retreat. Each choice resolves
-              through the game server. Use Tab and Enter to choose actions. Open
-              Expedition settings to restart.
+              You are the gold marker on the dungeon map. Click a lit room next
+              to you to move. During combat, choose a target and attack, cast a
+              spell, defend, or retreat. Each choice resolves through the game
+              server. Use Tab and Enter to choose actions. Open Expedition
+              settings to restart.
             </p>
             <pre id="rules"></pre>
           </details>

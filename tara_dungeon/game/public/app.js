@@ -4,7 +4,7 @@ import { renderPlayer } from "/ui/player.js";
 import { createInventory } from "/ui/inventory.js";
 
 import { eventTitle } from "/ui/events.js";
-import { renderScene } from "/ui/scene.js";
+import { renderScene, renderNavigation } from "/ui/scene.js";
 const $ = (id) => document.getElementById(id);
 let state,
   busy = false,
@@ -89,38 +89,14 @@ function render(s) {
   for (const i of s.backpack) itemCard(i, $("bag"), "bag");
   $("position").textContent =
     `${s.position} · ${s.actions_used}/${s.action_limit} actions`;
-  $("grid").replaceChildren();
-  const discovered = new Set(Object.keys(s.map));
-  for (const room of Object.values(s.map))
-    for (const exit of Object.values(room.exits)) discovered.add(exit.room);
-  for (let y = 1; y <= 5; y++)
-    for (let x = 0; x < 5; x++) {
-      const id = String.fromCharCode(65 + x) + y,
-        r = s.map[id];
-      const cell = el(
-        "div",
-        undefined,
-        "room" + (!r ? " unknown" : "") + (id === s.position ? " current" : ""),
-      );
-      cell.append(el("strong", discovered.has(id) ? id : "?"));
-      cell.append(
-        el(
-          "small",
-          id === s.position
-            ? "You are here"
-            : !r
-              ? discovered.has(id)
-                ? "Unexplored"
-                : "Unknown"
-              : r.enemies.some((e) => e.health > 0)
-                ? "Enemies remain"
-                : r.hazard && !r.hazard.resolved
-                  ? "Obstacle"
-                  : "Visited",
-        ),
-      );
-      $("grid").append(cell);
-    }
+  renderNavigation(s, {
+    busy: busy || offline,
+    onMove: act,
+    onDoor: () => {
+      $("exits").scrollIntoView({ behavior: "instant", block: "center" });
+      $("exits").querySelector("button:not(:disabled)")?.focus();
+    },
+  });
   $("terminal").replaceChildren();
   if (s.status !== "active")
     $("terminal").append(
@@ -208,7 +184,7 @@ function render(s) {
         button("Search", { action: "search" }, s.current_room.searched),
       );
       $("actions").append(
-        button(h ? "Cross obstacle" : "Check / cross passage", {
+        button(h ? "Cross obstacle" : "Check the passage", {
           action: "cross",
         }),
       );
@@ -237,26 +213,23 @@ function render(s) {
     if (exit.locked) {
       const group = el("div", undefined, "item");
       group.append(
-        el("small", `${dir} → ${exit.room} · locked · DC ${exit.difficulty}`),
+        el(
+          "small",
+          `Locked door to the ${dir} · difficulty ${exit.difficulty}`,
+        ),
       );
       for (const method of ["key", "pick", "force"])
         group.append(
           button(
-            method,
+            { key: "Use key", pick: "Pick lock", force: "Force door" }[method],
             { action: "unlock", direction: dir, method },
             s.combat,
           ),
         );
       $("exits").append(group);
-    } else
-      $("exits").append(
-        button(
-          `${dir} → ${exit.room}${exit.visited ? "" : " ?"}`,
-          { action: "move", direction: dir },
-          s.combat,
-        ),
-      );
+    }
   }
+
   $("loot").replaceChildren();
   for (const i of s.current_room.loot) itemCard(i, $("loot"), "loot");
   if (!s.current_room.loot.length)

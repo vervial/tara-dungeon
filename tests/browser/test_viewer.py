@@ -50,7 +50,7 @@ def start_expedition(page):
 
 def test_start_and_move_into_combat(page):
     start_expedition(page)
-    page.get_by_role("button", name="east → B1 ?", exact=True).click()
+    page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
     expect(page.get_by_role("button", name="Defend · +4 armor")).to_be_visible()
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_enabled()
@@ -80,7 +80,7 @@ def test_mobile_keyboard_reduced_motion_and_inventory(page):
         == "none"
     )
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    assert page.locator("#actions").bounding_box()["y"] < 760
+    assert page.get_by_role("button", name="Go east", exact=True).bounding_box()["y"] < 760
     expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
         "aria-valuenow", "30"
     )
@@ -88,7 +88,7 @@ def test_mobile_keyboard_reduced_motion_and_inventory(page):
     retreat = page.get_by_role("button", name="Retreat", exact=True)
     expect(retreat).to_be_disabled()
     expect(page.get_by_text("No previous room to retreat to", exact=True)).to_be_visible()
-    move = page.get_by_role("button", name="east → B1 ?", exact=True)
+    move = page.get_by_role("button", name="Go east", exact=True)
     move.focus()
     page.keyboard.press("Enter")
     expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
@@ -143,7 +143,7 @@ def test_network_failure_pauses_choices_and_recovers(page):
 
 def test_double_click_only_submits_one_turn(page):
     start_expedition(page)
-    page.get_by_role("button", name="east → B1 ?", exact=True).evaluate(
+    page.get_by_role("button", name="Go east", exact=True).evaluate(
         "button => {button.click();button.click()}"
     )
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
@@ -206,7 +206,7 @@ def test_real_defeat_and_restart(page):
     page.get_by_role("button", name="New expedition", exact=True).click()
     expect(page.locator("#characterTitle")).to_have_text("Mage")
     page.locator(".settings").evaluate("element => element.open = false")
-    page.get_by_role("button", name="east → B1 ?", exact=True).click()
+    page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
     # Spend real turns without attacking. The hard encounter must kill the Mage.
     for turn in range(1, 40):
@@ -237,3 +237,17 @@ def test_lost_response_refreshes_committed_turn_without_retry(page, game_server)
     expect(page.locator("#log")).to_contain_text("You chose search")
     replay = game_server.request("/api/replay")
     assert len([event for event in replay["events"] if event["type"] == "action"]) == 1
+
+
+def test_map_shows_you_and_only_adjoining_moves(page):
+    start_expedition(page)
+    expect(page.locator("#grid .you")).to_have_attribute("data-room", "A1")
+    expect(page.locator("#grid .you")).to_contain_text("YOU")
+    expect(page.get_by_role("button", name="Go east", exact=True)).to_be_enabled()
+    expect(page.get_by_role("button", name="Go south", exact=True)).to_be_enabled()
+    expect(page.locator('#grid [data-room="E5"]')).to_have_text("?")
+    expect(page.locator('#grid button[data-room="E5"]')).to_have_count(0)
+    page.get_by_role("button", name="Go east", exact=True).click()
+    expect(page.locator("#grid .you")).to_have_attribute("data-room", "B1")
+    expect(page.locator("#mapHelp")).to_have_text("Fight the monster or retreat before moving.")
+    expect(page.get_by_role("button", name="Go west", exact=True)).to_be_disabled()
