@@ -6,13 +6,19 @@ uv = "0.13.9"
 hk = "2.13.0"
 pkl = "0.33.1"
 dagger = "0.21.12"
+gitleaks = "8.30.1"
+taplo = "0.10.0"
+jactionlint = "2.6.0"
+shellcheck = "0.11.0"
 
 [env]
+HK_PKL_OFFLINE = "1"
+HK_PKL_EMBEDDED = "1"
 PYDANTIC_AI_NO_BANNER = "1"
 _.file = { path = ".env", optional = true, redact = true }
 
 [tasks.setup]
-description = "Install pinned tools, sync the locked Python environment, and install the local pre-commit hook"
+description = "Install pinned tools, sync locked dependencies, and install local commit/push hooks"
 run = ["mise install", "uv sync --locked", "hk install --mise"]
 
 [tasks.run]
@@ -36,8 +42,8 @@ description = "Verify the isolated solver lock matches its dependency declaratio
 run = "uv lock --check --project tara_dungeon/solver"
 
 [tasks.test]
-description = "Run unit and end-to-end tests"
-run = "uv run --locked pytest"
+description = "Run unit, property, HTTP, solver, trial, and security tests"
+run = "uv run --locked pytest -m 'not browser'"
 
 [tasks.test-e2e]
 description = "Run real server/client tests and the offline Pydantic AI harness tests"
@@ -84,8 +90,17 @@ description = "Verify uv.lock matches pyproject.toml"
 run = "uv lock --check"
 
 [tasks.check]
-description = "Run lock, lint, format, type, unit, and end-to-end checks"
-depends = ["lock-check", "solver:lock-check", "lint", "format-check", "typecheck", "test", "ci:module-check"]
+description = "Run lock, lint, format, type, test, and security checks"
+depends = [
+  "lock-check",
+  "solver:lock-check",
+  "lint",
+  "format-check",
+  "typecheck",
+  "test",
+  "ci:module-check",
+  "hygiene",
+]
 
 [tasks.hooks-install]
 description = "Install the repository-local hk hooks through mise"
@@ -100,16 +115,69 @@ description = "Check the locked Dagger SDK module in its own environment"
 run = ["uv lock --check --project .dagger", "uv run --locked --project .dagger ty check .dagger/src"]
 
 [tasks.ci]
-description = "Run quality and smoke in Dagger (requires Docker)"
-run = "dagger call all"
+description = "Run quality, gentle smoke, and browser checks in Dagger (requires Docker)"
+run = "python scripts/local_ci.py all"
 
 [tasks."ci:quality"]
 description = "Run repository checks in Dagger"
-run = "dagger call quality"
+run = "python scripts/local_ci.py quality"
 
 [tasks."ci:smoke"]
 description = "Run the gentle smoke check in Dagger"
-run = "dagger call smoke"
+run = "python scripts/local_ci.py smoke"
+
+[tasks."browser:install"]
+description = "Download the pinned Playwright Chromium browser"
+run = "uv run --locked playwright install chromium"
+
+[tasks.test-browser]
+description = "Run viewer journeys in Chromium and save traces/screenshots"
+run = "uv run --locked pytest tests/browser -m browser"
+
+[tasks."test:mutation"]
+description = "Run a targeted mutation pilot on outcome classification"
+run = "uv run --locked mutmut run --max-children 2 '*Game*summary*'"
+
+[tasks."test:mutation-results"]
+description = "Show mutation pilot results; survivors require review"
+run = "uv run --locked mutmut results"
+
+[tasks."ci:browser"]
+description = "Run the Chromium viewer journeys in Dagger"
+run = "python scripts/local_ci.py browser"
+
+[tasks."ci:browser-artifacts"]
+description = "Export traces and screenshots from the cached Dagger browser run"
+run = "python scripts/local_ci.py browser-results"
+
+[tasks."ci:mutation"]
+description = "Run the manual mutation pilot in Dagger"
+run = "python scripts/local_ci.py mutation"
+
+[tasks.hygiene]
+description = "Run hk built-in secret, configuration, and source checks without fixes"
+env = { HK_PKL_OFFLINE = "1", HK_PKL_EMBEDDED = "1" }
+run = "hk check --all --check --safe --no-stage"
+
+[tasks."secrets:history"]
+description = "Scan available Git history locally with redacted findings"
+run = "gitleaks git --redact --no-banner ."
+
+[tasks."ci:push"]
+description = "Validate the pushed commit tips from hk pre-push stdin in isolated worktrees"
+run = "python scripts/pre_push.py"
+
+[tasks."ci:engine"]
+description = "Create or start the project Dagger engine using the active DNS route"
+run = "python scripts/local_ci.py engine"
+
+[tasks."ci:engine-reset"]
+description = "Recreate only the project engine after DNS changes; preserve its cache volume"
+run = "python scripts/local_ci.py engine-reset"
+
+[tasks."github:protect-main"]
+description = "Apply the reviewed main ruleset (requires repository administration and a supported plan)"
+run = "python scripts/protect_main.py"
 
 [tasks."langfuse:up"]
 depends = ["langfuse:setup"]

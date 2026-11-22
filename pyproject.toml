@@ -13,6 +13,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "hypothesis==6.170.17",
+    "mutmut==3.8.1",
+    "playwright==1.65.2",
     "pytest==9.2.0",
     "ruff==0.17.6",
     "ty==0.0.107",
@@ -39,3 +41,8 @@ select = ["E4", "E7", "E9", "F"]
 [tool.ty.environment]
 python-version = "3.13"
 root = ["."]
+
+[tool.mutmut]
+source_paths = ["tara_dungeon/"]
+pytest_add_cli_args_test_selection = ["tests/game/test_summary.py"]
+pytest_add_cli_args = ["-q"]

@@ -1,9 +1,10 @@
 # CI with Dagger and GitHub Actions
 
-`mise run ci` runs the repository checks and a 60-seed gentle smoke check
-inside containers. GitHub Actions runs the same command on every pull request,
-every push to `main`, and manual runs. No Dagger Cloud account or token is
-needed, and the repository does not connect to Dagger Cloud.
+`mise run ci` runs the repository checks, a 60-seed gentle smoke check, and the
+Chromium viewer journeys inside containers. GitHub Actions runs the same
+command on every pull request, every push to `main`, merge-group events, and
+manual runs. No Dagger Cloud account or token is needed, and the repository
+does not connect to Dagger Cloud.
 
 ## Run it locally
 
@@ -52,16 +53,56 @@ mise run ci
 - `mise run ci:quality` and `mise run ci:smoke` each run one half of the
   pipeline.
 
+Local mise tasks create or start `tara-dungeon-dagger-v0.21.12`, a dedicated
+project engine with a persistent named cache volume. They select the active
+systemd-resolved default DNS route, including the VPN's resolver, instead of the
+host-only DNS stub. No host Docker, VPN, firewall, or system DNS settings change.
+The engine is privileged, as required by this Dagger setup; it publishes no host
+ports. GitHub Actions uses Dagger's standard engine on its disposable runner.
+
+If the VPN/DNS route changes, wait for active jobs to finish, then run:
+
+```sh
+mise run ci:engine-reset
+mise run ci
+```
+
+Reset recreates only the labeled project engine and preserves its named cache
+volume. It refuses to replace an unrelated container. A stopped matching engine
+starts automatically. If resolver discovery cannot select a reachable address,
+set `TARA_DAGGER_DNS` to your active container-reachable resolver (comma-separated
+IP addresses). Do not use a public resolver to bypass a VPN DNS failure. An
+unavailable VPN default resolver blocks execution instead of falling back.
+
+## Local push gate
+
+Run `mise run setup` or `mise run hooks-install` in every checkout. hk installs
+both pre-commit and pre-push hooks locally. Pre-commit runs the native checks;
+pre-push reads Git's full ref-update payload and runs `mise run ci` from an
+isolated detached worktree for every distinct changed commit tip. Deleted refs
+are skipped. Multiple pushed branches and annotated tags are resolved to their
+commits. A failed check, unavailable Docker engine, or interruption blocks the
+push. The hook removes only its own temporary worktrees, without changing,
+staging, or stashing the user's files. A dirty local fix cannot mask a failure in
+the committed snapshot.
+
+These are trusted repository commands, not a sandbox: the gate executes the
+pushed commit's configuration with local developer permissions. Review incoming
+changes before enabling hooks. Hooks can be bypassed or absent, so GitHub must
+enforce the merge boundary separately. Agents must run local CI and investigate
+failures rather than skip the hook. See the [tool catalog](validation-tools.md).
+
 ## What runs
 
 | Stage | Command inside the container | Fails when |
 | --- | --- | --- |
 | Setup | `mise run ci:setup` | Locked dependencies cannot be installed |
-| Quality | `mise run check` | A lock, lint, format, type, module, or test check fails |
+| Quality | `mise run check` | A lock, lint, format, type, module, hygiene, or test check fails |
 | Gentle smoke | `mise run smoke -- --count 60 --difficulty gentle` | An exception occurs or a resource or inventory invariant fails |
+| Chromium viewer | `mise run test-browser` | A viewer journey assertion or the browser or server fails |
 
-- Quality and smoke run at the same time.
-- Quality includes six real HTTP server/client tests and four offline harness
+- Quality, smoke, and the Chromium journeys run at the same time.
+- Quality includes the real HTTP server/client tests and four offline harness
   tests. The fake model uses no provider credentials or network calls. CI does
   not run a second HTTP suite.
 - Smoke outcome counts are diagnostics, not a win-rate gate or a measure of
@@ -77,14 +118,15 @@ mise run ci
 - mise 2026.11.8 is downloaded from its official release and checked against
   its SHA-256 digest.
 - Local Docker and the initial GitHub runner target linux/amd64.
-- Only project configuration, application source, test source, and CI module
-  files are copied in. Host Git metadata, environments, secrets, caches, and
-  raw episode records stay out.
+- The whole repository is copied in, minus the module's ignore list: host Git
+  metadata, environments, `.env` files at every depth, caches, browser and
+  mutation output, the local VM cache, and evaluator-only `results/runs`,
+  `results/anchors`, and `results/summaries`. Copying everything else means a
+  new top-level input, such as `scenarios/`, cannot silently go missing.
+- A fresh Git index of the copied snapshot lets hk select files. It never
+  mounts host Git metadata or credentials.
 - HTTP tests write to temporary workspaces and stop their servers during
   cleanup.
-- Agent, dispatcher, launcher, relay, and verification scripts are included in
-  lint, formatting, and type checks. `.env` files at every depth and the local
-  VM cache are excluded from Dagger inputs.
 - Firecracker execution and local Langfuse delivery are tested separately with
   `mise run vm:test -- --trace`; hosted CI does not assume KVM or run services.
 
@@ -104,7 +146,8 @@ What a cache hit means:
 - The same operation with the same inputs passed before, so tests may not run
   again.
 - Local cache reuse does not carry over to short-lived GitHub-hosted runners.
-  No shared remote cache is configured.
+  No shared remote cache is configured. Browser downloads use a separate
+  engine cache volume.
 - The main benefit is reproducible feedback before pushing, not a promised
   speedup.
 
@@ -112,29 +155,39 @@ What a cache hit means:
 
 The `CI` workflow:
 
+- runs redacted working-tree and full-history secret scans before Dagger (see
+  [secret checks](security-checks.md)),
 - has read-only repository permissions,
 - pins action revisions,
 - times out after 20 minutes,
 - cancels superseded pull request runs,
 - records the source SHA in the job summary,
+- uploads browser traces and screenshots for 7 days,
 - does not publish packages, deploy, or call model APIs.
 
-An administrator can require the `Quality and gentle smoke` check before
-merging, after its first successful run.
+The reviewed policy in `.github/main-ruleset.json` requires the `Quality and
+gentle smoke` check, an up-to-date branch, one approving review of the latest
+push, and resolved threads. It blocks deletion and force pushes to `main`, with
+no bypass actors. An administrator applies it with `mise run
+github:protect-main`. **The policy is not active**: the current user lacks
+repository administration, and GitHub asked for GitHub Pro or a public
+repository when rulesets were read.
 
-Review uses stacked pull requests: the CI pull request targets `main`, and the
-test-improvement pull request targets the CI branch. Review and merge the base
-first, then retarget and update the child. Do not merge the stack without the
-requested review.
+Stacked pull requests need care. Merge child PRs into their base **before** the
+base merges into `main`, or retarget them to `main` first. On 21 November,
+PRs #4, #5, and #6 merged into `ci/dagger` about 30 minutes after `ci/dagger`
+had merged into `main`, so their hooks, secret scans, and tests never reached
+`main`. They were ported on 22 November.
 
 ## Verification status
 
 | Item | Status |
 |---|---|
-| Native `mise run check` | Passed on Python 3.13.18: all 42 tests, lock checks, Ruff, ty, and the separate Dagger module type check |
 | Dagger CLI | Installed with mise; `dagger version` reports 0.21.12 |
-| Local engine run | Passed `mise run ci` on 21 November with the Python 3.13.18 image: quality and 60-seed smoke |
+| Local engine run, 21 November | Passed `mise run ci` with the Python 3.13.18 image: quality and 60-seed smoke |
+| Stranded `ci/dagger` stack, 21 November | Recorded on Python 3.14.10 before the port: local full CI passed in 151.78 seconds and repeated in 6.16 seconds with `TaraCi.all CACHED`; GitHub runs [44767755210](https://github.com/vervial/tara-dungeon/actions/runs/44767755210) and [44768812998](https://github.com/vervial/tara-dungeon/actions/runs/44768812998) passed. These results predate the port and do not cover current `main` |
+| PR #16 first run, 22 November | Failed: tests read `scenarios/` and `experiments/`, which the old Dagger include list did not copy. Local Dagger had been unusable because the long-running default engine had stale DNS after a network change; restarting it reproduced the same failure |
+| PR #4–#6 port, 22 November | Local `mise run ci` passed in 123.5 seconds on the recreated project engine: 279 quality tests, 60 gentle seeds, and both Chromium journeys. Fed commit `42adabd`, the pre-push gate blocked it with the same error as GitHub |
 | Cold/warm cache comparison | Not verified for the Python 3.13.18 image |
-| Container failure injection and input invalidation | Pending engine access |
-| First GitHub Actions run | Exposed an Alpine/glibc Python bootstrap mismatch. The container now uses Debian/glibc; the replacement run is pending |
-| Post-merge run and required branch checks | Pending review and merge |
+| Container failure injection and input invalidation | Not yet recorded |
+| Required branch checks | Not active; see the ruleset note above |

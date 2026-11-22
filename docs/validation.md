@@ -4,6 +4,43 @@ This page records what has been tested in the game, with dates, and lists the
 known issues. Read the current state and known issues first. The dated log
 below keeps the detailed results in order.
 
+## PR 16 CI failure and stranded hook port: 22 November 2026
+
+GitHub run `44966870174` failed at test collection: `tests/analysis/test_solver_evidence.py`
+and `tests/trial/test_runner.py` could not read `/src/scenarios/pilot/pilot-easy-01.json`.
+The Dagger module copied only an include list of folders, without `scenarios/` or
+`experiments/`. Host checks passed because the full checkout has both folders.
+
+Nothing ran Dagger before the push. The pre-push gate from PR #6, with the
+secret scans from PR #5 and the extra test layers from PR #4, had merged into
+`ci/dagger` after `ci/dagger` had already merged into `main`, so it never
+reached `main`. Local Dagger had also stopped working: the long-running default
+engine kept a stale DNS route after a network change. Restarting it reproduced
+the GitHub failure exactly.
+
+Changes:
+
+- Dagger now copies the whole repository minus its ignore list, which also
+  excludes evaluator-only `results/anchors` and `results/summaries`.
+- The PR #4–#6 stack is ported to Python 3.13: the pre-push gate, project
+  engine DNS handling, hk builtins and secret scans, the `main` ruleset script,
+  property, HTTP-boundary, browser, and mutation layers. HTTP and browser tests
+  now authenticate as the evaluator.
+- The working-tree secret scan covers only files Git would include. It found 15
+  redacted matches in Git-ignored local files (`.env`, `infra/langfuse/.env`,
+  the Firecracker cache, a VM boot log); none were tracked. A regression test
+  shows a force-added ignored file is still caught.
+
+Results:
+
+- `mise run check` passed 279 tests (2 browser tests deselected), plus locks,
+  lint, formatting, types, the Dagger module check, and hygiene.
+- `mise run ci` passed in 123.5 seconds on the recreated project engine:
+  quality (279 passed), 60 gentle seeds (33 wins, 21 deaths, 6 active), and
+  both Chromium journeys.
+- The pre-push gate, fed the failing commit `42adabd`, blocked it in 18.1
+  seconds with the same `FileNotFoundError` as GitHub, and removed its
+  temporary worktree.
 ## PR 13 CLI-token repair: 22 November 2026
 
 GitHub run `44894661230` failed one of 118 tests because a generated player token
@@ -21,8 +58,10 @@ resolve Docker Hub through `10.255.255.1:53`. Hosted CI is verified separately.
 
 ## Current state
 
-- `mise run check` passed 236 tests after the main/solver rebase on Python 3.13.18, plus lock freshness,
-  lint, formatting, types, and isolated Dagger SDK checks (22 November).
+- `mise run check` passed 279 tests on Python 3.13.18 after the PR #4–#6 port,
+  plus lock freshness, lint, formatting, types, the Dagger module check, and
+  hygiene (22 November). Local `mise run ci` passed, including both Chromium
+  journeys.
   Coverage includes the in-memory engine, trusted journal, checked replay,
   trial pipeline, isolated solver integration, legacy HTTP, and connectivity paths.
 - The latest recorded gentle smoke runs (20 November) gave 33 wins, 21 deaths,

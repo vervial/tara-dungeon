@@ -57,9 +57,8 @@ Each collaborator runs setup once per checkout. It:
 
 - selects Python 3.13.18,
 - creates `.venv` and installs the locked development tools,
-- installs hk's pre-commit hook for this checkout only (global Git hooks are
-  unchanged).
-
+- installs hk's pre-commit and pre-push hooks for this checkout only (global
+  Git hooks are unchanged).
 The game needs Python 3.13.x and its locked dependencies. Engine contracts use
 Pydantic; tests use pytest and Hypothesis. See the
 [implementation plan](docs/plan.md).
@@ -97,8 +96,7 @@ These current commands run from the repository root:
 python3 -m tara_dungeon.game.server
 python3 -m tara_dungeon.game.client observe --token=PLAYER_TOKEN  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
-mise run test
-```
+mise run test```
 
 The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
 Git ignores.
@@ -112,13 +110,11 @@ Git ignores.
 The [game guide](docs/game.md) covers the rules and the agent interface.
 
 ## Project tasks
-
 Run tasks from the repository root. `mise run` lists them all.
 
 | Command | What it does |
 | --- | --- |
-| `mise run setup` | Sync the locked Python environment and install the pre-commit hook |
-| `mise run run` | Start the game server |
+| `mise run setup` | Sync the locked Python environment and install the pre-commit and pre-push hooks || `mise run run` | Start the game server |
 | `mise run agent -- observe` | Send an agent request to the running server |
 | `mise run test` | Run unit and end-to-end tests |
 | `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
@@ -132,13 +128,22 @@ Run tasks from the repository root. `mise run` lists them all.
 | `mise run format-check` | Check formatting without changing files |
 | `mise run typecheck` | Check Python types with ty |
 | `mise run lock-check` | Check that `uv.lock` matches `pyproject.toml` |
-| `mise run check` | Run lock, lint, format, type, unit, and end-to-end checks |
-| `mise run hooks-install` | Repair or reinstall the pre-commit hook |
+| `mise run check` | Run lock, lint, format, type, hygiene, unit, and end-to-end checks |
+| `mise run hooks-install` | Repair or reinstall the pre-commit and pre-push hooks |
+| `mise run test-browser` | Test the viewer in Chromium; run `mise run browser:install` first |
+| `mise run test:mutation` | Run the manual mutation pilot for outcome classification |
+| `mise run hygiene` | Check secrets, workflow and TOML syntax, and hk source rules |
+| `mise run secrets:history` | Scan available Git history with redacted findings |
+| `mise run ci` | Run quality, gentle smoke, and Chromium checks through Dagger |
+| `mise run ci:engine-reset` | Recreate the project Dagger engine after a network or DNS change |
 
-The pre-commit hook runs `mise run check` and blocks the commit if anything
-fails. Fix the issue and run the check again. To add a Python package, follow
-the [development workflow](docs/development.md#add-dependencies); never use pip.
-
+The pre-commit hook scans staged files for secrets, then runs `mise run check`,
+and blocks the commit if anything fails. The pre-push hook runs `mise run ci`
+in a temporary worktree of each pushed commit, so uncommitted files cannot hide
+a broken commit; Docker must be running. See [CI](docs/ci.md#local-push-gate)
+for DNS recovery. Fix the issue and run the check again. To add a Python
+package, follow the [development workflow](docs/development.md#add-dependencies);
+never use pip.
 ## Documentation
 
 | Document | Read it for |
@@ -151,7 +156,10 @@ the [development workflow](docs/development.md#add-dependencies); never use pip.
 | [Game specification](docs/specification.md) | Full game rules and balancing choices |
 | [Validation notes](docs/validation.md) | What has been tested, and known issues |
 | [Development workflow](docs/development.md) | Setup, commits, dependencies, and upgrades |
-| [CI](docs/ci.md) | The Dagger pipeline and GitHub Actions |
+| [CI](docs/ci.md) | The Dagger pipeline, local push gate, and GitHub Actions |
+| [Test layers](docs/testing.md) | Property, HTTP, browser, and mutation checks |
+| [Validation tools](docs/validation-tools.md) | Every check, its command, and where it runs |
+| [Secret checks](docs/security-checks.md) | Secret scanning, hk builtins, and hk's trust model |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |
 
 ## Repository layout
@@ -181,16 +189,18 @@ docs/           Project guide, tracker, architecture, workflow, and game rules
 Dependencies belong in `pyproject.toml` and `uv.lock`. Ruff and ty are locked
 development tools. pytest runs the suite, and Hypothesis checks generated
 action sequences. Golden fixtures preserve legacy observations and RNG states.
-
+See [test layers](docs/testing.md) for the property, HTTP, browser, mutation,
+and security checks.
 ## Not done yet
 
 - CI: GitHub Actions runs the Dagger pipeline on pull requests and pushes to
-  `main` ([details](docs/ci.md)). Branch protection is not configured.
+  `main` ([details](docs/ci.md)). The reviewed `main` ruleset in
+  `.github/main-ruleset.json` is not active; applying it needs owner access and
+  a supported GitHub plan.
 - Editor: the ty command-line check passes; a live editor session is untested.
 - Research: the guest boundary for the trial path, strict whole-trial budget
   enforcement, the main study, and difficulty calibration remain open. Do not
   call the presets calibrated or treat unknown solver results as impossible.
-
 ## Working together
 
 - Check `git status --short` before syncing or editing, and keep local changes
