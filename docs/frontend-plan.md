@@ -77,3 +77,29 @@ Desktop exploration, mobile exploration, and mobile combat screenshots were
 inspected; review illustrations are in `docs/images/frontend-desktop.png` and
 `docs/images/frontend-mobile.png`. These selected illustrations were committed
 at the user's request for PR media; raw traces and replay logs remain private.
+
+## Game-design correction: map as the playfield
+
+The decorative scene occupied the primary visual area even though it accepted
+no input and did not describe the available routes. That hierarchy was wrong
+for a game whose core loop is moving between connected rooms. The map should
+carry the exploration; the room view should explain the current decision.
+
+The current layout replaces the scene-led composition:
+
+- **Playfield:** the large discovered dungeon map, with the gold YOU marker and
+  lit adjoining rooms as the movement controls. The objective appears above it.
+- **Encounter:** a compact room header and action panel beside the map on desktop.
+  Enemy health and attacks lead; detailed enemy statistics expand on request.
+- **Resources:** health, mana, active buffs, and backpack capacity stay in a compact
+  top HUD. Equipment, spells, and character details open when needed.
+- **Mobile:** exploration starts with the map. Combat brings the current encounter
+  first, with the map still available below it. The illustration is only 80px tall.
+- **Restart:** terminal states include a direct Play again button using the existing
+  evaluator start operation and current settings.
+
+All 10 real Chromium journeys passed after this correction. A layout regression
+asserts the desktop map covers over five times the illustration area and limits
+the illustration to 120px. The full legal solution still passes, including opening
+inventory/spell panels when required. Desktop exploration, mobile exploration,
+and mobile combat screenshots were inspected. No game rules changed.

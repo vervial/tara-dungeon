@@ -192,3 +192,9 @@ Scene variants and feedback use observable state only. Decorative architecture
 is original CSS composition, not a rendering of the hidden dungeon. Animations
 never delay or determine game outcomes. See the [frontend plan](frontend-plan.md)
 for the audit, verification, and remaining limits.
+
+The dungeon map is the primary human playfield. A compact room inspector handles
+encounters and actions beside it on desktop; mobile prioritizes the map during
+exploration and the current encounter during combat. The top HUD keeps resources
+visible. Secondary inventory, spell, and character panels use native disclosures.
+The room illustration supplies context rather than occupying the main play area.

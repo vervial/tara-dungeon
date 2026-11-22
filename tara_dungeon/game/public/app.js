@@ -101,10 +101,15 @@ function render(s) {
     },
   });
   $("terminal").replaceChildren();
-  if (s.status !== "active")
+  if (s.status !== "active") {
     $("terminal").append(
       el("div", `Expedition ${s.status.replaceAll("_", " ")}.`, "terminal"),
     );
+    const restart = el("button", "Play again", "primary restart");
+    restart.disabled = busy || offline;
+    restart.onclick = () => $("start").click();
+    $("terminal").append(restart);
+  }
   $("roomTitle").textContent =
     `Room ${s.position}${s.current_room.boss ? " · The Warden" : ""}`;
   $("room").replaceChildren();
@@ -130,6 +135,9 @@ function render(s) {
         "hint",
       ),
     );
+    const inspect = el("details", undefined, "enemy-stats");
+    inspect.append(el("summary", "Inspect enemy"), card.querySelector("p"));
+    card.append(inspect);
     const enemyMeter = el("meter");
     enemyMeter.min = 0;
     enemyMeter.max = e.max_health;

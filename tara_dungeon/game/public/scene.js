@@ -14,6 +14,7 @@ export function renderScene(state, previous) {
             ? "concealed"
             : "quiet";
   scene.dataset.variant = variant;
+  document.body.dataset.combat = String(state.combat);
   scene.dataset.status = state.status;
   document.getElementById("sceneKind").textContent =
     state.status !== "active"
@@ -96,7 +97,7 @@ export function renderNavigation(state, { busy, onMove, onDoor }) {
         ? "Fight the monster or retreat before moving."
         : state.current_room.hazard && !state.current_room.hazard.resolved
           ? "An obstacle blocks the way. Clear it below, or retreat."
-          : "You’re the gold marker. Click a lit room to move.";
+          : "Find the Warden. Click a lit room to move.";
   grid.replaceChildren();
   const known = new Set(Object.keys(state.map));
   for (const room of Object.values(state.map))

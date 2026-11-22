@@ -1005,3 +1005,356 @@
 .navigation-map[data-combat="false"] summary {
   display: none;
 }
+/* The map is the playfield. Room art is a compact contextual header. */
+.layout {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+}
+.quick-hud {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 26px;
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  max-width: 1384px;
+  margin: auto;
+  padding: 12px 22px;
+  background: #171f1b;
+  border-bottom: 1px solid #494336;
+  font-size: 13px;
+  color: var(--ink);
+}
+.quick-hud > strong {
+  font:
+    20px Georgia,
+    serif;
+  color: var(--gold);
+  margin-right: auto;
+}
+.quick-hud > a {
+  margin-left: auto;
+  color: var(--gold);
+}
+.hud-resource {
+  min-width: 140px;
+}
+.hud-resource .meter {
+  height: 4px;
+  margin: 5px 0 0;
+}
+.hud-buffs {
+  width: 100%;
+  font-size: 11px;
+  color: var(--gold);
+}
+.navigation-map {
+  display: block;
+  border: 1px solid var(--line);
+  padding: 24px;
+  margin: 0 0 22px;
+  background:
+    radial-gradient(ellipse at center, #29332955, transparent 75%), #171e19;
+}
+.navigation-map h2 {
+  font-size: 30px;
+}
+.navigation-map > p {
+  min-height: 0;
+  margin: 4px 0 20px;
+}
+.navigation-map details {
+  max-width: none;
+  margin: 0;
+}
+.navigation-map .grid {
+  width: min(100%, 620px);
+  margin: auto;
+  gap: 12px;
+  padding: 0;
+}
+.navigation-map .map-room {
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 5px;
+  border-radius: 2px;
+}
+.navigation-map .map-room strong {
+  font-size: 40px;
+}
+.navigation-map .map-room span {
+  font-size: 14px;
+}
+.navigation-map .map-room small {
+  font-size: 10px;
+}
+.navigation-map .map-room.unexplored {
+  background: #101611;
+  color: #6f7b6a;
+}
+.navigation-map .map-room.unexplored span {
+  font-size: 22px;
+}
+.navigation-map .map-room.visited {
+  background: repeating-linear-gradient(
+    0deg,
+    #29372b 0 25px,
+    #223023 26px 28px
+  );
+}
+.navigation-map .doorway-east,
+.navigation-map .doorway-west {
+  width: 14px;
+}
+.navigation-map .doorway-east {
+  right: -14px;
+}
+.navigation-map .doorway-west {
+  left: -14px;
+}
+.navigation-map .doorway-north,
+.navigation-map .doorway-south {
+  height: 14px;
+}
+.navigation-map .doorway-north {
+  top: -14px;
+}
+.navigation-map .doorway-south {
+  bottom: -14px;
+}
+.room-context .scene {
+  height: 110px;
+  min-height: 0;
+  margin: 0;
+}
+.room-context .scene-caption {
+  left: 18px;
+  bottom: 14px;
+}
+.room-context .scene-caption h1 {
+  font-size: 25px;
+  margin: 0;
+}
+.room-context .scene-caption p,
+.room-context .scene-caption .eyebrow {
+  display: none;
+}
+.room-context .scene-number {
+  font-size: 18px;
+  top: 10px;
+  right: 12px;
+}
+.room-context .arch-front {
+  width: 200px;
+  top: -130px;
+  border-width: 25px;
+}
+.room-context .torch {
+  top: 5%;
+  height: 35px;
+}
+.room-context .scene-art {
+  opacity: 0.65;
+}
+.room-context .decisions {
+  padding: 18px;
+}
+.room-context .decisions .eyebrow {
+  display: none;
+}
+.room-context .section-heading h2 {
+  font-size: 20px;
+}
+.room-context .enemy {
+  padding: 13px;
+}
+.room-context .enemy strong {
+  font-size: 20px;
+}
+.room-context .enemy .actions button {
+  flex-basis: 110px;
+}
+.room-context .actions button {
+  flex-basis: 110px;
+}
+.supplies .panel {
+  margin-bottom: 16px;
+}
+.supplies summary {
+  font-size: 15px;
+}
+.character-details .overline,
+.character-details .eyebrow {
+  display: none;
+}
+@media (max-width: 1100px) and (min-width: 701px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 16px;
+  }
+  .navigation-map {
+    padding: 16px;
+  }
+  .navigation-map .grid {
+    gap: 9px;
+  }
+  .navigation-map .map-room strong {
+    font-size: 28px;
+  }
+  .navigation-map .map-room span {
+    font-size: 11px;
+  }
+  .navigation-map .map-room small {
+    font-size: 8px;
+  }
+}
+@media (max-width: 700px) {
+  .layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .adventure,
+  .supplies {
+    display: contents;
+  }
+  .navigation-map {
+    order: 1;
+    width: 100%;
+    padding: 16px;
+  }
+  .room-context {
+    order: 2;
+    width: 100%;
+  }
+  .record {
+    order: 3;
+    width: 100%;
+    margin-bottom: 16px;
+  }
+  .inventory-panel {
+    order: 4;
+    width: 100%;
+  }
+  .spells-panel {
+    order: 5;
+    width: 100%;
+  }
+  .character-details {
+    order: 6;
+    width: 100%;
+  }
+  .exit-panel {
+    order: 7;
+    width: 100%;
+  }
+  body[data-combat="true"] .room-context {
+    order: 1;
+  }
+  body[data-combat="true"] .navigation-map {
+    order: 2;
+  }
+  .quick-hud {
+    gap: 16px;
+    padding: 10px 16px;
+    flex-wrap: nowrap;
+  }
+  .quick-hud > strong {
+    display: none;
+  }
+  .hud-resource {
+    min-width: 0;
+    flex: 1;
+    font-size: 12px;
+  }
+  .quick-hud > a {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .hud-buffs {
+    display: none;
+  }
+  .navigation-map .grid {
+    width: 100%;
+    gap: 9px;
+  }
+  .navigation-map .map-room {
+    padding: 2px;
+  }
+  .navigation-map .map-room strong {
+    font-size: 22px;
+  }
+  .navigation-map .map-room span {
+    font-size: 11px;
+  }
+  .navigation-map .map-room small {
+    font-size: 8px;
+  }
+  .navigation-map h2 {
+    font-size: 25px;
+  }
+  .navigation-map > p {
+    margin-bottom: 14px;
+  }
+  .room-context .scene {
+    height: 80px;
+  }
+  .room-context .scene-caption h1 {
+    font-size: 23px;
+  }
+  .navigation-map .doorway-east,
+  .navigation-map .doorway-west {
+    width: 11px;
+  }
+  .navigation-map .doorway-east {
+    right: -11px;
+  }
+  .navigation-map .doorway-west {
+    left: -11px;
+  }
+  .navigation-map .doorway-north,
+  .navigation-map .doorway-south {
+    height: 11px;
+  }
+  .navigation-map .doorway-north {
+    top: -11px;
+  }
+  .navigation-map .doorway-south {
+    bottom: -11px;
+  }
+}
+@media (max-width: 700px) {
+  .quick-hud {
+    flex-wrap: wrap;
+  }
+  .hud-buffs {
+    display: block;
+    flex-basis: 100%;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+}
+.room-context #roomTitle {
+  display: none;
+}
+.room-context .section-heading {
+  justify-content: flex-end;
+}
+.enemy-stats summary {
+  font-size: 11px;
+  padding: 5px 0;
+}
+.enemy-stats p {
+  margin-bottom: 5px;
+}
+.restart {
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin: 12px 0 18px;
+  min-height: 48px;
+  border-color: var(--gold);
+  color: var(--gold);
+}

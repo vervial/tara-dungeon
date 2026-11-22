@@ -61,10 +61,11 @@ def test_end_attempt_and_start_again(page):
     start_expedition(page)
     page.get_by_role("textbox", name="Exit reason").fill("Browser test: stop honestly")
     page.get_by_role("button", name="End attempt", exact=True).click()
-    expect(page.locator("#terminal")).to_have_text("Expedition exited.")
+    expect(page.locator("#terminal")).to_contain_text("Expedition exited.")
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_disabled()
     expect(page.locator("#log")).to_contain_text("Browser test: stop honestly")
-    start_expedition(page)
+    page.get_by_role("button", name="Play again", exact=True).click()
+    expect(page.locator("#position")).to_have_text("A1 · 0/300 actions")
     expect(page.locator("#terminal")).to_be_empty()
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_enabled()
 
@@ -98,6 +99,7 @@ def test_mobile_keyboard_reduced_motion_and_inventory(page):
     attack.click()
     expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
     expect(page.locator("#log")).to_contain_text("damage")
+    page.get_by_text("Equipment & supplies", exact=True).click()
     page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
     expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
     page.set_viewport_size({"width": 820, "height": 1180})
@@ -185,13 +187,15 @@ def test_complete_a_real_seeded_run_and_restart(page):
                 target = button
                 break
         assert target.count() == 1, action
+        if not target.is_visible():
+            target.locator("xpath=ancestor::details[1]").locator(":scope > summary").click()
         target.click()
         expect(page.locator("#position")).to_have_text(f"{step.room} · {step.number}/300 actions")
         expect(page.locator("#connection")).to_have_text("Choose your next move")
         expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
             "aria-valuenow", str(step.health)
         )
-    expect(page.locator("#terminal")).to_have_text("Expedition won.")
+    expect(page.locator("#terminal")).to_contain_text("Expedition won.")
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_disabled()
     page.screenshot(path="artifacts/browser/victory.png", full_page=True)
     start_expedition(page)
@@ -214,7 +218,7 @@ def test_real_defeat_and_restart(page):
             break
         page.get_by_role("button", name="Defend · +4 armor", exact=True).click()
         expect(page.locator("#position")).to_have_text(f"B1 · {turn + 1}/300 actions")
-    expect(page.locator("#terminal")).to_have_text("Expedition dead.")
+    expect(page.locator("#terminal")).to_contain_text("Expedition dead.")
     expect(page.locator("#sceneTitle")).to_have_text("The last torch fades")
     expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
         "aria-valuenow", "0"
@@ -241,6 +245,10 @@ def test_lost_response_refreshes_committed_turn_without_retry(page, game_server)
 
 def test_map_shows_you_and_only_adjoining_moves(page):
     start_expedition(page)
+    board = page.locator("#grid").bounding_box()
+    scene = page.locator("#scene").bounding_box()
+    assert board["width"] * board["height"] > 5 * scene["width"] * scene["height"]
+    assert scene["height"] <= 120
     expect(page.locator("#grid .you")).to_have_attribute("data-room", "A1")
     expect(page.locator("#grid .you")).to_contain_text("YOU")
     expect(page.get_by_role("button", name="Go east", exact=True)).to_be_enabled()

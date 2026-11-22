@@ -1,4 +1,5 @@
 <!doctype html>
+
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -59,10 +60,38 @@
         </div>
       </details>
     </header>
+    <div
+      id="quickHud"
+      class="quick-hud"
+      aria-label="Expedition resources"
+    ></div>
     <div id="message" role="alert"></div>
     <main class="layout">
       <section class="adventure">
-        <div class="journey">
+        <section
+          class="panel map-panel navigation-map"
+          aria-label="Dungeon navigation"
+        >
+          <h2>The dungeon</h2>
+          <p id="mapHelp">You’re the gold marker. Click a lit room to move.</p>
+          <details id="mapDisclosure" open>
+            <summary>Dungeon map</summary>
+            <div
+              id="grid"
+              class="grid"
+              aria-label="Discovered dungeon rooms"
+            ></div>
+          </details>
+        </section>
+
+        <section class="panel record">
+          <span class="eyebrow">THE STORY SO FAR</span>
+          <h2>Expedition record</h2>
+          <div id="log" class="log" aria-live="polite"></div>
+        </section>
+      </section>
+      <aside class="supplies">
+        <section class="room-context" aria-label="Current room">
           <div class="scene" id="scene" data-variant="quiet">
             <div class="scene-art" aria-hidden="true">
               <div class="moon"></div>
@@ -83,75 +112,50 @@
             </div>
             <span class="scene-number" id="sceneNumber">I</span>
           </div>
-          <div
-            id="quickHud"
-            class="quick-hud"
-            aria-label="Expedition resources"
-          ></div>
-          <section
-            class="panel map-panel navigation-map"
-            aria-label="Dungeon navigation"
-          >
-            <h2>Where to?</h2>
-            <p id="mapHelp">
-              You’re the gold marker. Click a lit room to move.
-            </p>
-            <details id="mapDisclosure" open>
-              <summary>Dungeon map</summary>
-              <div
-                id="grid"
-                class="grid"
-                aria-label="Discovered dungeon rooms"
-              ></div>
+          <section class="decisions panel">
+            <div class="section-heading">
+              <div>
+                <span class="eyebrow">YOUR NEXT MOVE</span>
+                <h2 id="roomTitle">Room</h2>
+              </div>
+              <span id="position" class="badge"></span>
+            </div>
+            <p id="connection" role="status">Connecting to expedition…</p>
+            <div id="terminal" role="status"></div>
+            <div id="feedback" aria-live="polite"></div>
+            <div id="room"></div>
+            <div id="actions" class="actions" tabindex="-1"></div>
+            <div id="exits" class="actions exits"></div>
+            <details open>
+              <summary>Objects in this room</summary>
+              <div id="loot"></div>
             </details>
           </section>
-        </div>
-        <section class="decisions panel">
-          <div class="section-heading">
-            <div>
-              <span class="eyebrow">YOUR NEXT MOVE</span>
-              <h2 id="roomTitle">Room</h2>
-            </div>
-            <span id="position" class="badge"></span>
-          </div>
-          <p id="connection" role="status">Connecting to expedition…</p>
-          <div id="terminal" role="status"></div>
-          <div id="feedback" aria-live="polite"></div>
-          <div id="room"></div>
-          <div id="actions" class="actions" tabindex="-1"></div>
-          <div id="exits" class="actions exits"></div>
-          <details open>
-            <summary>Objects in this room</summary>
-            <div id="loot"></div>
-          </details>
         </section>
-        <section class="panel record">
-          <span class="eyebrow">THE STORY SO FAR</span>
-          <h2>Expedition record</h2>
-          <div id="log" class="log" aria-live="polite"></div>
-        </section>
-      </section>
-      <aside class="supplies">
-        <section class="panel">
-          <span class="eyebrow">THE WAYFARER</span>
-          <h2 id="characterTitle">Character</h2>
-          <div id="character"></div>
-        </section>
-        <section class="panel">
-          <details open>
-            <summary>Equipment & supplies</summary>
+
+        <section class="panel inventory-panel">
+          <details>
+            <summary>Equipment &amp; supplies</summary>
             <div id="equipment"></div>
             <h3 id="bagTitle">Backpack</h3>
             <div id="bag"></div>
           </details>
         </section>
-        <section class="panel">
-          <details open>
+        <section class="panel spells-panel">
+          <details>
             <summary>Spellbook</summary>
             <div id="spells"></div>
           </details>
         </section>
-        <section class="panel">
+        <section class="panel character-details">
+          <details>
+            <summary>Character details</summary>
+            <span class="eyebrow">THE WAYFARER</span>
+            <h2 id="characterTitle">Character</h2>
+            <div id="character"></div>
+          </details>
+        </section>
+        <section class="panel exit-panel">
           <h2>End the attempt</h2>
           <p class="hint" id="exitText"></p>
           <input
@@ -160,7 +164,7 @@
             aria-label="Exit reason"
           /><button id="end" class="danger">End attempt</button>
           <details>
-            <summary>How to play & complete rules</summary>
+            <summary>How to play &amp; complete rules</summary>
             <p>
               You are the gold marker on the dungeon map. Click a lit room next
               to you to move. During combat, choose a target and attack, cast a
