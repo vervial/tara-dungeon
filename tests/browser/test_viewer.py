@@ -287,3 +287,13 @@ def test_pixel_art_feedback_and_short_phone_layout(page):
     expect(page.locator("#log")).to_be_visible()
     page.set_viewport_size({"width": 430, "height": 932})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_inventory_only_action_refreshes_feedback(page):
+    start_expedition(page)
+    expect(page.locator("#latestOutcome")).to_have_text("A new expedition begins.")
+    page.get_by_text("Equipment & supplies", exact=True).click()
+    page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
+    expect(page.locator("#latestOutcome")).to_have_text("You chose drop")

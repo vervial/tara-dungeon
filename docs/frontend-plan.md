@@ -137,3 +137,10 @@ legal solution and the new short/tall phone checks. Desktop, mobile exploration,
 mobile combat, and the expanded inventory were inspected against the real server.
 Checksums for `rules.py`, `engine.py`, `models.py`, and `server.py` match the start
 of the pass. The new files are artwork/provenance records, not engine content.
+
+A follow-up display regression covers actions that emit only an action record
+and a transition, such as dropping an item outside combat. The latest feedback
+now advances to that action instead of retaining an older message. Real combat
+damage events still take priority through their normal event order. The targeted
+safe-room regression passed; the complete suite includes it alongside the phone
+and full-run checks.

@@ -326,7 +326,7 @@ function showEvents(events) {
     )
       continue;
     history.push(event);
-    if (event.type !== "action") fresh.push(event);
+    fresh.push(event);
   }
   if (fresh.length) $("latestOutcome").textContent = eventTitle(fresh.at(-1));
   history = history.slice(-250);
