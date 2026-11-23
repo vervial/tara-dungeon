@@ -169,3 +169,32 @@ What else changed:
   tests run together.
 
 See [known issues](validation.md) for gaps in the game.
+
+## Human evaluator viewer
+
+The authenticated evaluator listener serves a dependency-free HTML/CSS interface
+and native JavaScript modules under `/ui/`. The shell, scene effects, player HUD,
+inventory rendering, event wording, and HTTP transport have separate files under
+`tara_dungeon/game/public/`. No frontend build is required. The server serves only
+an explicit asset allowlist after evaluator authentication; the player listener
+continues to reject viewer routes.
+
+Browser observations include an opaque `viewer_version`. Browser actions send
+that value in `X-TARA-Version` and a unique `X-TARA-Request` ID. The server compares
+the version and records request IDs under the episode lock before invoking the
+engine. A stale version or reused ID returns HTTP 409 without resolving an action.
+This prevents repeated execution; it does not replay a cached response. Refresh
+observation after an uncertain response instead of retrying a mutation. New runs
+clear request IDs, and the version includes episode identity. The player API and
+Bearer-authenticated evaluator CLI retain their existing contracts.
+
+Scene variants and feedback use observable state only. Decorative architecture
+is original CSS composition, not a rendering of the hidden dungeon. Animations
+never delay or determine game outcomes. See the [frontend plan](frontend-plan.md)
+for the audit, verification, and remaining limits.
+
+The dungeon map is the primary human playfield. A compact room inspector handles
+encounters and actions beside it on desktop; mobile prioritizes the map during
+exploration and the current encounter during combat. The top HUD keeps resources
+visible. Secondary inventory, spell, and character panels use native disclosures.
+The room illustration supplies context rather than occupying the main play area.

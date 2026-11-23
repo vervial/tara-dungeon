@@ -551,3 +551,7 @@ and the free NVIDIA route. Solver evidence and cheating payoff remain open.
   verification evidence.
 
 See [architecture](architecture.md) for how the components fit together.
+
+## Frontend rebuild — 22 November 2026
+
+The evaluator viewer has been rebuilt against the real game API. The [frontend audit and implementation plan](frontend-plan.md) records the architecture findings, implementation sequence, acceptance criteria, and verification status. The engine and AI-player boundary remain authoritative.

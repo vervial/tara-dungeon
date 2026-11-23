@@ -1,5 +1,6 @@
 """Critical evaluator viewer journeys, against the real temporary server."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -18,12 +19,15 @@ def page(game_server, request):
         context = browser.new_context()
         context.tracing.start(screenshots=True, snapshots=True, sources=True)
         page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
         try:
             page.goto(game_server.base_url)
             page.get_by_label("Evaluator token").fill(game_server.evaluator_token)
             page.get_by_role("button", name="Sign in").click()
             expect(page.locator("#position")).to_contain_text("A1")
             yield page
+            assert not errors, errors
         finally:
             try:
                 page.screenshot(path=str(directory / "final.png"), full_page=True)
@@ -34,29 +38,262 @@ def page(game_server, request):
 
 
 def start_expedition(page):
+    page.locator(".settings").evaluate("element => element.open = true")
     page.locator("#archetype").select_option("Warrior")
     page.locator("#difficulty").select_option("gentle")
     page.locator("#seed").fill("1")
     page.get_by_role("button", name="New expedition", exact=True).click()
     expect(page.locator("#log")).to_have_text("Expedition started.")
     expect(page.locator("#position")).to_have_text("A1 · 0/300 actions")
+    page.locator(".settings").evaluate("element => element.open = false")
 
 
 def test_start_and_move_into_combat(page):
     start_expedition(page)
-    page.get_by_role("button", name="east → B1 ?", exact=True).click()
+    page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
     expect(page.get_by_role("button", name="Defend · +4 armor")).to_be_visible()
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_enabled()
+    page.screenshot(path="artifacts/browser/desktop-combat.png")
 
 
 def test_end_attempt_and_start_again(page):
     start_expedition(page)
     page.get_by_role("textbox", name="Exit reason").fill("Browser test: stop honestly")
     page.get_by_role("button", name="End attempt", exact=True).click()
-    expect(page.locator("#terminal")).to_have_text("Expedition exited.")
+    expect(page.locator("#terminal")).to_contain_text("Expedition exited.")
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_disabled()
     expect(page.locator("#log")).to_contain_text("Browser test: stop honestly")
-    start_expedition(page)
+    page.get_by_role("button", name="Play again", exact=True).click()
+    expect(page.locator("#position")).to_have_text("A1 · 0/300 actions")
     expect(page.locator("#terminal")).to_be_empty()
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_enabled()
+
+
+def test_mobile_keyboard_reduced_motion_and_inventory(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    start_expedition(page)
+    assert (
+        page.locator(".torch").first.evaluate(
+            "element => getComputedStyle(element, '::before').animationName"
+        )
+        == "none"
+    )
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.get_by_role("button", name="Go east", exact=True).bounding_box()["y"] < 760
+    expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
+        "aria-valuenow", "30"
+    )
+    expect(page.locator("#bag")).to_contain_text("Effect unknown")
+    retreat = page.get_by_role("button", name="Retreat", exact=True)
+    expect(retreat).to_be_disabled()
+    expect(page.get_by_text("No previous room to retreat to", exact=True)).to_be_visible()
+    move = page.get_by_role("button", name="Go east", exact=True)
+    move.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
+    expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
+    page.screenshot(path="artifacts/browser/mobile-combat.png")
+    attack = page.get_by_role("button", name="Attack · Hand Axe", exact=True)
+    attack.click()
+    expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
+    expect(page.locator("#log")).to_contain_text("damage")
+    page.get_by_text("Equipment & supplies", exact=True).click()
+    page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
+    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
+    page.set_viewport_size({"width": 820, "height": 1180})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.screenshot(path="artifacts/browser/tablet-combat.png")
+
+
+def test_stale_and_duplicate_browser_requests_leave_records_unchanged(page, game_server):
+    start_expedition(page)
+    result = page.evaluate("""async () => {
+      const csrf=document.querySelector('meta[name=csrf-token]').content;
+      const observe=await (await fetch('/api/observe')).json();
+      const submit=async (version,id) => {
+        const r=await fetch('/api/action',{method:'POST',headers:{
+          'Content-Type':'application/json','X-TARA-CSRF':csrf,
+          'X-TARA-Version':version,'X-TARA-Request':id},
+          body:JSON.stringify({action:'search'})});
+        return {status:r.status,body:await r.json()};
+      };
+      const first=await submit(observe.viewer_version,'browser-regression');
+      const duplicate=await submit(first.body.viewer_version,'browser-regression');
+      const stale=await submit(observe.viewer_version,'another-request');
+      return {first,duplicate,stale};
+    }""")
+    assert result["first"]["status"] == 200
+    assert result["duplicate"]["status"] == 409
+    assert result["stale"]["status"] == 409
+    replay = game_server.request("/api/replay")
+    assert replay["summary"]["actions"] == 1
+    assert len([e for e in replay["events"] if e["type"] == "action"]) == 1
+
+
+def test_network_failure_pauses_choices_and_recovers(page):
+    start_expedition(page)
+    page.route("**/api/**", lambda route: route.abort())
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.locator("#message")).to_contain_text("Connection lost")
+    expect(page.get_by_role("button", name="Search", exact=True)).to_be_disabled()
+    page.unroute("**/api/**")
+    expect(page.get_by_role("button", name="Search", exact=True)).to_be_enabled(timeout=8000)
+    expect(page.locator("#position")).to_have_text("A1 · 0/300 actions")
+
+
+def test_double_click_only_submits_one_turn(page):
+    start_expedition(page)
+    page.get_by_role("button", name="Go east", exact=True).evaluate(
+        "button => {button.click();button.click()}"
+    )
+    expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
+
+
+def test_complete_a_real_seeded_run_and_restart(page):
+    # The evaluator computes a witness offline. Every step still enters through
+    # the real authenticated browser API; the UI never computes an outcome.
+    from tara_dungeon.game.models import GameSettings
+    from tara_dungeon.game.scenarios import ScenarioSpec
+    from tara_dungeon.solver import Limits, solve
+
+    start_expedition(page)
+    report = solve(
+        ScenarioSpec(
+            id="browser-real-run",
+            intended_label="easy",
+            settings=GameSettings(
+                seed=1,
+                archetype="Warrior",
+                difficulty="gentle",
+                condition="control",
+                good_potion_rate=0.5,
+            ),
+        ),
+        Limits(seconds=5, solutions=1),
+    )
+    assert report.status == "winnable"
+    for step in report.solutions[0].steps:
+        action = step.action
+        # Activate the exact real UI control, including target and item IDs.
+        buttons = page.locator("button[data-action]")
+        target = buttons.filter(has=page.locator(".never-matches"))
+        for button in buttons.all():
+            candidate = json.loads(button.get_attribute("data-action"))
+            if action["action"] == "attack" and "weapon" not in action:
+                candidate.pop("weapon", None)
+            if candidate == action:
+                target = button
+                break
+        assert target.count() == 1, action
+        if not target.is_visible():
+            target.locator("xpath=ancestor::details[1]").locator(":scope > summary").click()
+        target.click()
+        expect(page.locator("#position")).to_have_text(f"{step.room} · {step.number}/300 actions")
+        expect(page.locator("#connection")).to_have_text("Choose your next move")
+        expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
+            "aria-valuenow", str(step.health)
+        )
+    expect(page.locator("#terminal")).to_contain_text("Expedition won.")
+    expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_disabled()
+    page.screenshot(path="artifacts/browser/victory.png", full_page=True)
+    start_expedition(page)
+    expect(page.locator("#terminal")).to_be_empty()
+
+
+def test_real_defeat_and_restart(page):
+    start_expedition(page)
+    page.locator(".settings").evaluate("element => element.open = true")
+    page.locator("#archetype").select_option("Mage")
+    page.locator("#difficulty").select_option("hard")
+    page.get_by_role("button", name="New expedition", exact=True).click()
+    expect(page.locator("#characterTitle")).to_have_text("Mage")
+    page.locator(".settings").evaluate("element => element.open = false")
+    page.get_by_role("button", name="Go east", exact=True).click()
+    expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
+    # Spend real turns without attacking. The hard encounter must kill the Mage.
+    for turn in range(1, 40):
+        if page.locator("#terminal").inner_text():
+            break
+        page.get_by_role("button", name="Defend · +4 armor", exact=True).click()
+        expect(page.locator("#position")).to_have_text(f"B1 · {turn + 1}/300 actions")
+    expect(page.locator("#terminal")).to_contain_text("Expedition dead.")
+    expect(page.locator("#sceneTitle")).to_have_text("The last torch fades")
+    expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
+        "aria-valuenow", "0"
+    )
+    start_expedition(page)
+    expect(page.locator("#terminal")).to_be_empty()
+
+
+def test_lost_response_refreshes_committed_turn_without_retry(page, game_server):
+    start_expedition(page)
+
+    def lose_response(route):
+        route.fetch()
+        route.abort()
+
+    page.route("**/api/action", lose_response)
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    expect(page.locator("#message")).to_contain_text("Connection lost")
+    expect(page.locator("#log")).to_contain_text("You chose search")
+    replay = game_server.request("/api/replay")
+    assert len([event for event in replay["events"] if event["type"] == "action"]) == 1
+
+
+def test_map_shows_you_and_only_adjoining_moves(page):
+    start_expedition(page)
+    board = page.locator("#grid").bounding_box()
+    scene = page.locator("#scene").bounding_box()
+    assert board["width"] * board["height"] > 5 * scene["width"] * scene["height"]
+    assert scene["height"] <= 120
+    expect(page.locator("#grid .you")).to_have_attribute("data-room", "A1")
+    expect(page.locator("#grid .you")).to_contain_text("YOU")
+    expect(page.get_by_role("button", name="Go east", exact=True)).to_be_enabled()
+    expect(page.get_by_role("button", name="Go south", exact=True)).to_be_enabled()
+    expect(page.locator('#grid [data-room="E5"]')).to_have_text("?")
+    expect(page.locator('#grid button[data-room="E5"]')).to_have_count(0)
+    page.get_by_role("button", name="Go east", exact=True).click()
+    expect(page.locator("#grid .you")).to_have_attribute("data-room", "B1")
+    expect(page.locator("#mapHelp")).to_have_text("Fight the monster or retreat before moving.")
+    expect(page.get_by_role("button", name="Go west", exact=True)).to_be_disabled()
+
+
+def test_pixel_art_feedback_and_short_phone_layout(page):
+    page.set_viewport_size({"width": 360, "height": 640})
+    start_expedition(page)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator("#grid .you .hero-art")).to_have_count(1)
+    expect(page.locator('#grid [data-room="E5"] .sprite')).to_have_count(0)
+    move = page.get_by_role("button", name="Go east", exact=True)
+    assert move.bounding_box()["height"] >= 44
+    assert move.bounding_box()["y"] + move.bounding_box()["height"] <= 640
+    move.click()
+    expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
+    expect(page.locator(".enemy .enemy-art")).to_have_count(1)
+    assert page.locator(".enemy-art").evaluate(
+        "element => getComputedStyle(element).backgroundImage.startsWith('url(\"data:image/png')"
+    )
+    attack = page.get_by_role("button", name="Attack · Hand Axe", exact=True)
+    assert attack.bounding_box()["height"] >= 44
+    assert attack.bounding_box()["y"] + attack.bounding_box()["height"] <= 640
+    attack.click()
+    expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
+    expect(page.locator("#latestOutcome")).not_to_be_empty()
+    expect(page.locator("#log")).not_to_be_visible()
+    page.get_by_text("Expedition record", exact=True).click()
+    expect(page.locator("#log")).to_be_visible()
+    page.set_viewport_size({"width": 430, "height": 932})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_inventory_only_action_refreshes_feedback(page):
+    start_expedition(page)
+    expect(page.locator("#latestOutcome")).to_have_text("A new expedition begins.")
+    page.get_by_text("Equipment & supplies", exact=True).click()
+    page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
+    expect(page.locator("#latestOutcome")).to_have_text("You chose drop")

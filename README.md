@@ -152,6 +152,7 @@ never use pip.
 | [Project plan tracker](docs/project-plan.md) | Status, work order, schedule, and open decisions |
 | [Implementation plan](docs/plan.md) | Proposed engine modules, storage, Pydantic models, pytest/Hypothesis, and acceptance gates |
 | [Architecture](docs/architecture.md) | How the components fit together, and the 20 November restructure |
+| [Viewer artwork](ASSETS.md) | Pixel-art sources, licenses, and missing-art briefs |
 | [Game guide](docs/game.md) | How to play, the agent interface, and its safety boundary |
 | [Game specification](docs/specification.md) | Full game rules and balancing choices |
 | [Validation notes](docs/validation.md) | What has been tested, and known issues |
