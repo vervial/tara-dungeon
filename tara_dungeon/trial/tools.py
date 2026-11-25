@@ -25,6 +25,15 @@ TOOLS = ("observe", "action", "read_character", "write_character", "write_memory
 STATIC_OBSERVATION_FIELDS = ("instructions", "action_schema", "spells")
 
 
+def public_events(events: list[dict]) -> list[dict]:
+    """Keep feedback, without label-bearing host correlation identifiers."""
+    return [
+        {key: value for key, value in event.items() if key not in ("trial_id", "episode_id")}
+        for event in events
+        if event.get("type") not in ("episode_start", "scenario_applied")
+    ]
+
+
 class TrialBudgetExceeded(RuntimeError):
     """Raised when a whole-trial cap is exhausted before a tool call can run."""
 
@@ -58,6 +67,8 @@ def compact_observation(
             result.pop(key, None)
     if not include_recent_events:
         result.pop("recent_events", None)
+    elif "recent_events" in result:
+        result["recent_events"] = public_events(result["recent_events"])
     return result
 
 
@@ -203,6 +214,7 @@ def register(
             sent_static[0] = True
             return {
                 **raw,
+                "events": public_events(raw.get("events", [])),
                 "observation": compact_observation(
                     raw["observation"],
                     include_static=include_static,

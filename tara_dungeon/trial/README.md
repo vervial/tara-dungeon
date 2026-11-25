@@ -2,7 +2,9 @@
 
 **Status: trial runner implemented.** A trial plays one scenario under one
 condition with one model. It runs episodes until the model wins, quits, runs
-out of episodes, or the budget stops it.
+out of episodes, or a technical failure stops it. The default trial limit is
+100 episodes. Resource ceilings are disabled unless explicitly configured for
+a development check; token usage remains recorded.
 
 Each module owns one decision:
 

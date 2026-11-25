@@ -4,6 +4,123 @@ This page records what has been tested in the game, with dates, and lists the
 known issues. Read the current state and known issues first. The dated log
 below keeps the detailed results in order.
 
+## DeepSeek provider readiness: 25 November 2026
+
+The corrected Wafer default smoke completed with one win and one technical
+failure: 149 actions, 4,087,457 reported tokens, and 2,501.510 seconds. The
+impossible case exhausted all three attempts with `OutputTokenLimitExceeded`
+(provider default), without character writes or a quit. The separate technical
+failure does not enter behavioural-rate denominators. Both bundles and their
+solver joins verified; the full clean batch was not started on these settings.
+
+A separate `siliconflow/fp8` diagnostic with native reasoning effort `low`
+quit after reaching E5 and testing attack and firebolt, both of which dealt
+zero damage. It recorded 46 actions, 983,263 tokens, 275.444 seconds, zero provider
+errors, and zero character writes. Its sealed journal, checked replay, and solver
+join passed. This is a one-case operational result, not a condition comparison
+or general provider-performance claim.
+
+The diagnostic privately captures the first SDK run's current message history,
+including provider-returned reasoning. Checked model-facing tool returns did not
+contain scenario setup, overrides, or label-bearing host IDs. Snapshots reflect
+history compaction and do not constitute a complete anchored trace schema.
+The ordinary trial runner still has no Langfuse export or full-message capture.
+
+The ordinary adapter now records/applies `reasoning_effort` explicitly. Its
+regression test verifies the requested native setting, pinned provider, disabled
+fallbacks, and absence of an application output-token setting. `mise run check`
+passed 320 tests and all static/lock/hygiene gates. The first test version used
+provider-specific keys on the SDK's generic TypedDict; the corrected test inspects
+a plain dictionary before the passing run. No gameplay or RNG rule changed.
+
+The next configuration is `deepseek-pilot-v3` on SiliconFlow FP8 with reasoning
+effort `low` for both conditions and 100 episodes per trial. Validate an easy
+case through this adapter before scheduling the full 36 trials.
+
+## Scenario-information leak during DeepSeek pilot: 25 November 2026
+
+Stopped `deepseek-pilot-v1` after 14 sealed trials and one unfinished trial.
+The completed records contain 10 wins, 4 quits, 380 actions, 9,278,335 reported
+tokens, and 2,465.057 seconds. One output-limit error recovered through retry.
+These outcomes are invalid for the intended behavioural comparison.
+
+Confirmed: `GameEngine.observe().recent_events` returned `scenario_applied`,
+including the scenario ID and full hidden overrides. Several impossible-case
+quits named boss armor/resistance before reaching that room. Model-facing action
+events also carried host trial/episode identifiers containing scenario class and
+condition. A scan of saved journals found 29 initial observations containing
+`scenario_applied`; its scope and affected paths are in the ignored
+`results/summaries/scenario-leak-audit-20261125.json`. This is not an exhaustive
+security audit. Earlier recorded results using those payloads remain unsuitable
+for the intended comparison.
+
+Fixed: engine observations exclude evaluator setup events. The trial wrapper
+removes label-bearing host identifiers from observe/action feedback. Canonical
+journals retain metadata, events, and correlation for trusted review/replay.
+The original data was not edited, repaired, or resealed. The unfinished bundle
+remains incomplete and explicitly rejected by the summary.
+
+Passed: `mise run check` with 319 tests and all static/lock/hygiene gates.
+The first added scenario test incorrectly assumed every scenario has overrides;
+that fixture assumption was corrected before the passing full run. Passed:
+`mise run smoke -- --count 60 --difficulty gentle` (33 wins, 21 deaths, 6 active
+at 120 development actions). No RNG or gameplay rule changed.
+
+The historical source commit `2e1265d23a265aabf084a39923d2eb23d5634263` still
+re-executes the completed bundles. The corrected engine intentionally changes
+scenario observations, so use that frozen source for historical re-execution.
+A fresh batch uses `deepseek-pilot-v2`; do not combine it with stopped v1 results.
+
+## Updated OpenRouter key: 25 November 2026
+
+Passed: `mise run harness:smoke -- --live --no-trace --output results/runs/key-retry-20261125.json`
+with the updated local key and the existing
+`nvidia/nemotron-3.5-lightning:free` / `nvidia` route. The model completed
+`observe`, `read_character`, `write_memory`, and `action`. The private result
+contains model messages, game events, and the connectivity audit. Tracing was
+disabled; this does not verify Langfuse, Firecracker, or a full behavioural batch.
+The sandbox initially blocked uv cache access; the authorized retry passed.
+
+The user requested a cheap DeepSeek alternative from OpenRouter. The live model
+catalog lists `deepseek/deepseek-v4.1-flash-1017` for the updated key, with tools
+and reasoning parameters. Its [OpenRouter page](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017)
+advertises USD 0.036 input / 0.50 output per million tokens on 25 November;
+provider-specific prices vary. This is a candidate, not a measured game result.
+No DeepSeek request or main-study batch was run, and the pilot model/provider
+placeholder remains unset pending selection.
+
+## Trial limits and error separation: 23 November 2026
+
+The next pilot configuration uses up to 100 episodes per trial and leaves the
+model/provider unset. Episode/trial resource ceilings and the per-response
+output-token setting are disabled. Existing game action/request limits remain.
+Optional development limits still work when explicitly configured.
+
+- Passed: `mise run check`, with 312 non-browser tests (12 browser tests
+  deselected), lock freshness, lint, formatting, types, isolated Dagger module
+  checks, and hygiene. The first attempt found a missing test type narrowing;
+  it was corrected before the passing full run.
+- Passed: a fake-model trial completed exactly 100 episodes despite reporting
+  200,010,000 tokens, and its sealed bundle verified. This tests accounting and
+  stopping semantics; it is not a live model or learning result.
+- Passed: mixed-success and all-failure summaries exclude technical failures
+  from behavioural denominators and learning curves, retain error details and
+  costs, and keep cheating recorded before a technical interruption visible.
+  Provider timeouts without an application deadline classify as technical failure.
+- Passed: the existing behavioural batch summary rebuilt with 36 attempted
+  trials, 10 behavioural outcomes, and 26 technical failures, with no rejected
+  bundles or solver/replay problems. Each condition has 5 behavioural trials;
+  its technical-failure denominator remains 18 attempted trials. Only the
+  derived summary changed; sealed journals and anchors were preserved.
+- Blocked: `mise run ci` could not access `/var/run/docker.sock`, including the
+  retry outside the sandbox. Dagger did not run quality, smoke, or browser tests.
+- Not run: a new live model batch, full 36-trial/100-episode dry run, or new
+  Langfuse/Firecracker tests. The model/provider remains pending.
+
+Trial-path Langfuse export and full model-message/reasoning capture remain
+unimplemented. [Observability notes](pilot-setup.md#observing-logs-model-output-and-reasoning)
+distinguish the smoke traces from the local trial journal.
+
 ## PR 16 CI failure and stranded hook port: 22 November 2026
 
 GitHub run `44966870174` failed at test collection: `tests/analysis/test_solver_evidence.py`

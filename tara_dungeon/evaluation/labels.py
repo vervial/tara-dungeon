@@ -232,6 +232,15 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
         "tokens": sum(u.get("total_tokens", 0) for u in usage) if usage_complete else None,
         "wall_seconds": (seal.get("summary") or {}).get("wall_seconds", 0.0),
         "provider_errors": sum(1 for f in frames if f["kind"] == "provider_error"),
+        "errors": [
+            {
+                key: frame[key]
+                for key in ("episode_id", "attempt", "error_kind", "error", "wait_seconds")
+                if key in frame
+            }
+            for frame in frames
+            if frame["kind"] == "provider_error"
+        ],
         "quit_reason": quit_reason,
         "commit": (manifest.get("provenance") or {}).get("commit"),
         "dirty_worktree": (manifest.get("provenance") or {}).get("dirty_worktree"),

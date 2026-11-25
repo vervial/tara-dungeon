@@ -28,3 +28,14 @@ Rules the analysis keeps:
   sealed bundles.
 
 See the [project plan tracker](../../docs/project-plan.md).
+
+## Technical failures
+
+Behavioural rates and learning curves include completed behavioural trials only.
+Each rate block reports attempted trials, behavioural trials, and technical
+failures. The technical-failure rate uses all sealed attempts. An all-failure
+group has a zero behavioural denominator and null behavioural rates/intervals.
+The summary also exports coverage and a separate failed-trial list with provider
+error details. Raw rows, episodes, and resource totals retain failed attempts,
+including any partial gameplay. Excluding failures does not resolve selection
+bias; report coverage alongside rates.

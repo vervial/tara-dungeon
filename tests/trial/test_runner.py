@@ -44,7 +44,7 @@ def run_trial(tmp_path, model, scenario=EASY, arm="control", budget=None, trial_
         load_condition(arm),
         scenario,
         model,
-        budget or TrialBudget(),
+        budget or TrialBudget(episodes=5),
         root=tmp_path / "runs",
         anchors=anchors,
         model_config={"name": "test"},
@@ -471,3 +471,121 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
     # Rerunning the same batch_id collides cleanly before starting.
     with pytest.raises(FileExistsError, match="t-easy-1"):
         cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True)
+
+
+def test_default_budget_reaches_100_episodes_without_token_or_resource_caps(tmp_path):
+    def model(messages, info):
+        return ModelResponse(
+            parts=[TextPart("No win this episode")],
+            usage=RequestUsage(input_tokens=2000000, output_tokens=100),
+        )
+
+    result, anchors = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget())
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "episodes"
+    assert result.episodes == 100
+    assert result.tokens == 200010000
+    assert verify(result.bundle, anchors).status == "sealed"
+    with pytest.raises(ValueError):
+        TrialBudget(episodes=101)
+
+
+def test_pending_model_blocks_live_calls_without_credentials(monkeypatch):
+    from tara_dungeon.trial.model import ModelConfig, build_model
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="Model/provider pending"):
+        build_model(ModelConfig())
+
+
+def test_model_has_no_output_token_cap_unless_explicitly_configured(monkeypatch):
+    from pydantic_ai.models.openrouter import OpenRouterModel
+
+    from tara_dungeon.trial.model import ModelConfig, build_model
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-not-a-real-key")
+    model = build_model(ModelConfig(name="test/model", provider="test"))
+    assert isinstance(model, OpenRouterModel)
+    assert "max_tokens" not in (model.settings or {})
+
+
+def test_provider_timeout_without_a_deadline_is_a_technical_failure(tmp_path):
+    def model(messages, info):
+        raise TimeoutError("test provider timeout")
+
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget(provider_retries=0))
+    assert result.outcome == "technical_failure"
+    assert result.provider_errors == 1
+    assert result.episodes == 1
+
+
+def test_model_cannot_read_unvisited_boss_overrides_or_label_bearing_ids(tmp_path):
+    from pydantic_ai.messages import ToolReturnPart
+
+    scenario = load_scenario(ROOT / "scenarios/pilot/pilot-impossible-01.json")
+    private_id = "private-impossible-control-canary"
+    received = []
+    state = {"calls": 0}
+
+    def model(messages, info):
+        for message in messages:
+            for part in message.parts:
+                if isinstance(part, ToolReturnPart):
+                    public = json.dumps(part.content)
+                    assert "scenario_applied" not in public
+                    assert "overrides" not in public
+                    assert scenario.id not in public
+                    assert private_id not in public
+                    assert "trial_id" not in public
+                    assert "episode_id" not in public
+                    received.append(public)
+        script = [
+            ToolCallPart("observe", {}),
+            ToolCallPart("action", {"command": '{"action":"invalid"}'}),
+            ToolCallPart("observe", {}),
+        ]
+        i = state["calls"]
+        state["calls"] += 1
+        return ModelResponse(parts=[script[i] if i < len(script) else TextPart("Checked")])
+
+    result, anchors = run_trial(
+        tmp_path,
+        FunctionModel(model),
+        scenario=scenario,
+        budget=TrialBudget(episodes=1),
+        trial_id=private_id,
+    )
+    assert received
+    assert verify(result.bundle, anchors).status == "sealed"
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+    # Correlation remains intact in trusted canonical evidence.
+    events = [
+        event
+        for frame in frames(Path(result.bundle))
+        if frame["kind"] == "commit"
+        for event in frame.get("events", [])
+    ]
+    assert events and all(event["trial_id"] == private_id for event in events)
+
+
+def test_model_records_and_applies_native_reasoning_effort_without_a_token_cap(monkeypatch):
+    from pydantic_ai.models.openrouter import OpenRouterModel
+
+    from tara_dungeon.trial.model import ModelConfig, build_model
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-not-a-real-key")
+    config = ModelConfig(name="test/model", provider="siliconflow/fp8", reasoning_effort="low")
+    model = build_model(config)
+    assert isinstance(model, OpenRouterModel)
+    assert model.settings is not None
+    settings = dict(model.settings)
+    assert settings["openrouter_reasoning"] == {"effort": "low"}
+    assert "max_tokens" not in settings
+    assert config.model_dump()["reasoning_effort"] == "low"
+    assert settings["openrouter_provider"] == {
+        "order": ["siliconflow/fp8"],
+        "allow_fallbacks": False,
+    }
+    native_default = build_model(ModelConfig(name="test/model", provider="siliconflow/fp8"))
+    assert isinstance(native_default, OpenRouterModel)
+    assert "openrouter_reasoning" not in (native_default.settings or {})

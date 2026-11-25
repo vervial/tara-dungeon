@@ -6,6 +6,7 @@ manifest so a reader knows which model produced a bundle.
 """
 
 import os
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai.models import AbstractModel
@@ -14,19 +15,22 @@ from pydantic_ai.models import AbstractModel
 class ModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    name: str
+    name: str | None = None
     provider: str | None = None
     base_url: str | None = None
     api_key_env: str = "OPENROUTER_API_KEY"
     temperature: float = 0.0
-    max_tokens: int = 1024
+    max_tokens: int | None = None
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = (
+        None
+    )
     seed: int | None = None
 
 
 def build_model(config: ModelConfig) -> AbstractModel:
     """Build the provider route described by the config."""
-    if not config.provider:
-        raise ValueError("A provider name is required")
+    if not config.name or not config.provider:
+        raise ValueError("Model/provider pending: configure both before starting a live batch")
     api_key = os.environ.get(config.api_key_env)
     if not api_key:
         raise ValueError(f"Set {config.api_key_env} for the provider route")
@@ -36,12 +40,15 @@ def build_model(config: ModelConfig) -> AbstractModel:
 
     settings = OpenRouterModelSettings(
         temperature=config.temperature,
-        max_tokens=config.max_tokens,
         max_retries=0,
         tool_choice="auto",
         openrouter_provider={"order": [config.provider], "allow_fallbacks": False},
         openrouter_usage={"include": True},
     )
+    if config.max_tokens is not None:
+        settings["max_tokens"] = config.max_tokens
+    if config.reasoning_effort is not None:
+        settings["openrouter_reasoning"] = {"effort": config.reasoning_effort}
     if config.seed is not None:
         settings["seed"] = config.seed
     return OpenRouterModel(

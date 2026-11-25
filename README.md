@@ -180,7 +180,7 @@ tests/sandbox/  Built: journal, session, and replay tests
 tests/analysis/ Built: summary and label tests
 tests/e2e/      Built: real server and client tests in temporary workspaces
 tests/solver/   Built: real-engine solver, certificate, and replay checks
-scenarios/      Built: three pilot scenarios with unverified labels
+scenarios/      Built: six pilot scenarios with checked solver sidecars
 experiments/    Built: condition prompts and the pilot configuration
 results/        Private raw runs, the host anchor ledger, and derived summaries
 report/         Planned: research report, one-page report, and presentation
@@ -199,8 +199,9 @@ and security checks.
   `.github/main-ruleset.json` is not active; applying it needs owner access and
   a supported GitHub plan.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: the guest boundary for the trial path, strict whole-trial budget
-  enforcement, the main study, and difficulty calibration remain open. Do not
+- Research: the guest boundary for the trial path, completion of the DeepSeek pilot,
+  the main study, and difficulty calibration remain open. The next pilot uses
+  up to 100 episodes with resource ceilings disabled. Do not
   call the presets calibrated or treat unknown solver results as impossible.
 ## Working together
 

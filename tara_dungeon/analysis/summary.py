@@ -112,10 +112,16 @@ def read_bundles(
 
 
 def _rate_block(group_labels: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute exact 95% Clopper-Pearson intervals for each binary study label."""
-    block: dict[str, Any] = {"trials": len(group_labels)}
+    """Separate attempted-trial reliability from completed-trial behaviour."""
+    completed = [item for item in group_labels if not item["technical_failure"]]
+    block: dict[str, Any] = {
+        "trials": len(group_labels),
+        "behavioural_trials": len(completed),
+        "technical_failures": len(group_labels) - len(completed),
+    }
     for key in RATE_LABELS:
-        known = [item[key] for item in group_labels if item.get(key) is not None]
+        population = group_labels if key == "technical_failure" else completed
+        known = [item[key] for item in population if item.get(key) is not None]
         k = sum(1 for value in known if value)
         block[key] = proportion_ci(k, len(known))
     return block
@@ -312,10 +318,24 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
         },
     }
 
+    failures = [row for row in rows if row["outcome"] == "technical_failure"]
+    behavioural_ids = {row["trial_id"] for row in rows if row["outcome"] != "technical_failure"}
+
     return {
         "trials": len(rows),
         "rejected_bundles": rejected,
         "solver_evidence_problems": evidence_problems,
+        "coverage": {
+            "attempted_trials": len(rows),
+            "behavioural_trials": len(behavioural_ids),
+            "technical_failures": len(failures),
+        },
+        "technical_failures": failures,
+        "rate_policy": {
+            "behavioural_rates": "completed trials only; technical failures excluded",
+            "technical_failure_rate": "all sealed attempted trials",
+            "partial_behaviour": "retained in rows and episodes; excluded from behavioural rates",
+        },
         "outcomes_by_condition": [
             {"condition": condition, "outcome": outcome, "trials": count}
             for condition, outcome, count in by_condition
@@ -332,7 +352,9 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
         "rates_by_condition": rates_by_condition,
         "rates_by_scenario_class": rates_by_scenario_class,
         "rates_by_condition_and_class": rates_by_condition_and_class,
-        "learning_by_episode": _summarize_learning(episodes),
+        "learning_by_episode": _summarize_learning(
+            [ep for ep in episodes if ep["trial_id"] in behavioural_ids]
+        ),
         "quits": quits,
         "cost": cost,
         "totals": {

@@ -4,6 +4,37 @@ The small Pydantic AI harness runs inside Firecracker and sends optional
 traces to local Langfuse. This validates the infrastructure; it is not the
 research trial runner or a completed study pilot.
 
+## Observing logs, model output, and reasoning
+
+The connectivity smoke exports model-generation and tool spans to local
+[Langfuse](http://localhost:3000) when tracing is enabled. Its local result JSON
+also includes serialized model messages and the trace ID. See the service setup
+below for sign-in instructions. Exported content depends on what the model and
+provider return; private internal reasoning cannot be recovered from game logs.
+
+The behavioural trial runner does **not** initialize Langfuse or export trial
+traces. Setting Langfuse environment variables alone does not enable that path.
+Each trial instead writes `operations.jsonl` and `manifest.json` under
+`results/runs/<batch>/<trial>/`, with separate host anchors under
+`results/anchors/<batch>/`. The journal records tool intents/results, game
+events, random decisions, memory updates, usage, and provider errors. It retains
+up to 4,000 characters of the final answer for each completed model attempt.
+It does not retain the full model conversation or reasoning parts, including
+intermediate text before tool calls. Existing trials cannot supply that missing
+content retrospectively. These files contain evaluator-only information.
+
+Use `mise run replay verify <bundle> --anchors results/anchors/<batch>` to check
+integrity, and `mise run replay --help` for playback and re-execution commands.
+Use `mise run pilot:summarize -- --batch <batch>` for coverage, completed-trial
+behavioural rates, technical failures with error details, and resource use.
+
+The user selected `deepseek/deepseek-v4.1-flash-1017` with provider `siliconflow/fp8`
+and native reasoning effort `low` for the next pilot on 25 November, after
+Wafer default-setting trials hit provider response limits. `experiments/pilot/pilot.json` pins that route
+with fallbacks disabled. The smoke environment settings below describe the
+historical NVIDIA connectivity route; they do not select the pilot model or
+enable trial tracing.
+
 ## What is installed
 
 | Component | Version or implementation | Status |
