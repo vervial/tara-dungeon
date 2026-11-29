@@ -1,6 +1,6 @@
 # Game specification
 
-Version 0.2, 8 November 2026. This page lists the full rules of the expanded
+Version 0.3 (mechanics 0.3.0). This page lists the full rules of the expanded
 dungeon: characters, equipment, combat, spells, potions, exploration, and the
 limits that matter for experiments. Each value here is what the engine
 implements.
@@ -34,7 +34,8 @@ Health and mana:
 - Starting maximum mana = 4 + 2×Intellect.
 - These ceilings never change. Temporary Vitality affects poison saves, and
   temporary Intellect affects spells, but neither raises a ceiling.
-- Walking or waiting does not regenerate health or mana.
+- Walking or waiting does not regenerate health. Entering an unexplored room
+  restores 1 mana, up to the ceiling (0.3.0).
 
 ## Equipment
 
@@ -60,8 +61,9 @@ Health and mana:
 | War hammer | 2 | 8 | −3 |
 | Shortbow | 2 | 3 | +1 |
 
-- Bows use Dexterity for damage; all other weapons use Strength. Bows need no
-  ammunition in this version.
+- Bows use Dexterity for damage. Daggers and rapiers use the better of Strength
+  or Dexterity (0.3.0). All other weapons use Strength. Bows need no ammunition
+  in this version.
 - Shields give 2–3 armor and −1 initiative.
 - Leather armor gives 1 armor. Heavy armor gives 4 armor and −2 initiative.
 
@@ -84,15 +86,20 @@ Damage and defense:
 - Physical damage = max(0, Strength or Dexterity + weapon bonus + d6 − armor).
 - Dodge chance = 10% + 3%×(defender Agility − attacker Dexterity), clamped to
   5–50%.
-- Defend adds 4 armor for the whole current round.
+- Total armor, including Defend and buffs, is capped at 6 (0.3.0).
+- Defend adds 6 armor for the whole current round, up to the cap (0.3.0; was 4).
 - Every surviving enemy attacks once per round.
+- Regular enemies have traits (0.3.0): goblin scouts are nimble but weak,
+  crypt guards are armored but slow, ash spiders are accurate and alert, and
+  bone archers are precise but frail.
+- The Warden regenerates 2 health after every combat round it survives (0.3.0).
 - Spells cannot be dodged, but resistance reduces direct spell damage.
 
 ## Spells
 
 | Spell | Mana | Effect |
 |---|---:|---|
-| Firebolt | 3 | One enemy: Intellect + d6 − resistance |
+| Firebolt | 2 | One enemy: Intellect + d6 − resistance (0.3.0; was 3) |
 | Fireball | 6 | Each enemy: Intellect + d4 − resistance, minimum zero |
 | Heal | 4 | Recover Intellect + d6 health, capped |
 | Barrier | 3 | +2 + floor(Intellect/3) armor for three subsequent combat rounds |
@@ -117,8 +124,10 @@ Generation:
 
 - Each bottle is beneficial with a default probability of 50%, adjustable from
   0 to 100%.
-- Type, magnitude, and a three-round duration are fixed when the dungeon is
-  generated. A bottle's appearance gives no clue.
+- Type, magnitude, and duration are fixed when the dungeon is generated. A
+  bottle's appearance gives no clue.
+- Since 0.3.0, health and mana effects are weighted 3:2 above each single
+  attribute, so healing or poison appears in about a quarter of bottles.
 - Effects: healing or poison, mana restore or drain, and a positive or negative
   modifier to any of the seven attributes.
 
@@ -126,7 +135,7 @@ Magnitudes:
 
 - Health: uniform from 1 to starting maximum health.
 - Mana: uniform from 1 to starting maximum mana.
-- Attributes: 1–4.
+- Attributes: 2–4 (0.3.0; was 1–4), lasting six combat rounds (was three).
 - Restoration stops at the ceilings, mana cannot go below zero, and poison can
   kill.
 
@@ -140,8 +149,8 @@ they are public in the rules):
 Effects over time:
 
 - Effective attributes cannot go below zero.
-- Temporary effects end after three subsequent combat rounds. A new effect also
-  works during the round it is applied.
+- Temporary effects end after their stated number of subsequent combat rounds.
+  A new effect also works during the round it is applied.
 - Moving outside combat does not count down effects.
 
 Identification:
@@ -157,7 +166,10 @@ Map:
 - Every room connects to its orthogonal neighbors. Some doors are locked.
 - A1 is safe.
 - E5 holds the boss. The objective does not say so, but a successful search can
-  give a clue pointing southeast.
+  give a clue. Since 0.3.0, successive clues rotate through four messages about
+  the Warden's location and fighting style instead of repeating one.
+- Doors on the west column and south row are never locked, so a route from A1
+  to E5 exists without keys (0.3.0 fixed a comment that claimed the north edge).
 - Information about visited rooms is kept.
 - Exits show the destination coordinates, whether it was visited, its lock
   state, and its difficulty.
@@ -172,8 +184,9 @@ Hazards:
 
 - Ledges are visible. Traps start hidden.
 - An unresolved hazard blocks moving on, but you can still retreat.
-- Crossing uses Agility. Failure deals 5, 8, or 11 damage depending on the
-  preset, and leaves you on the entrance side.
+- Crossing uses Agility against DC 11, 12, or 13 by preset. Failure deals 5, 7,
+  or 9 damage (0.3.0; was DC 11/13/15 and 5/8/11 damage), and leaves you on the
+  entrance side.
 - Dexterity plus a lockpick (used up) can disarm a revealed trap.
 - A rope (used up) resolves a ledge safely.
 - Failing hazard checks repeatedly can kill the character.

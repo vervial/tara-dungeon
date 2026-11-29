@@ -291,7 +291,7 @@ def _event_text(
         cost_text = f" ({cost} MP)" if cost is not None else ""
         return f"Cast {spell}{cost_text}."
     if kind == "defend":
-        return "Took a defensive stance (+4 armor for this round)."
+        return "Took a defensive stance (+6 armor for this round, up to the cap)."
     if kind == "dodged":
         defender = event.get("defender")
         if defender == "player":

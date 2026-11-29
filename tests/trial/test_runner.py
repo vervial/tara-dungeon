@@ -194,7 +194,7 @@ def test_the_trial_manifest_records_provenance_and_the_scenario(tmp_path):
     assert manifest["scenario_id"] == EASY.id
     assert manifest["scenario_verification"] == "unverified"
     assert manifest["provenance"]["rng_contract"] == "python-random-v1"
-    assert manifest["provenance"]["mechanics_version"] == "0.2.0"
+    assert manifest["provenance"]["mechanics_version"] == "0.3.0"
     assert manifest["provenance"]["lock_sha256"]
 
 

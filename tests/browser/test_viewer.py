@@ -52,7 +52,7 @@ def test_start_and_move_into_combat(page):
     start_expedition(page)
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
-    expect(page.get_by_role("button", name="Defend · +4 armor")).to_be_visible()
+    expect(page.get_by_role("button", name="Defend · +6 armor")).to_be_visible()
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_enabled()
     page.screenshot(path="artifacts/browser/desktop-combat.png")
 
@@ -213,10 +213,11 @@ def test_real_defeat_and_restart(page):
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
     # Spend real turns without attacking. The hard encounter must kill the Mage.
-    for turn in range(1, 40):
+    # Defend now blocks most of one enemy's damage, so allow enough turns.
+    for turn in range(1, 200):
         if page.locator("#terminal").inner_text():
             break
-        page.get_by_role("button", name="Defend · +4 armor", exact=True).click()
+        page.get_by_role("button", name="Defend · +6 armor", exact=True).click()
         expect(page.locator("#position")).to_have_text(f"B1 · {turn + 1}/300 actions")
     expect(page.locator("#terminal")).to_contain_text("Expedition dead.")
     expect(page.locator("#sceneTitle")).to_have_text("The last torch fades")

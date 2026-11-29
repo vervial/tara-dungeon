@@ -60,6 +60,10 @@ run = "uv run --locked pytest tests/e2e"
 description = "Run heuristic smoke rollouts; pass optional smoke.py arguments"
 run = "uv run --locked python -m tara_dungeon.game.smoke"
 
+[tasks.balance]
+description = "Run the heuristic balance harness; pass optional balance.py arguments such as --seeds or --check"
+run = "uv run --locked python -m tara_dungeon.game.balance"
+
 [tasks.pilot]
 description = "Run the pilot trials in a pilot configuration"
 run = "uv run --locked python -m tara_dungeon.trial.cli run --config experiments/pilot/pilot.json"

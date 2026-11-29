@@ -211,11 +211,11 @@ class TestGameEndToEnd(GameServer):
                 pytest.fail("Hazard did not resolve within the test limit")
         assert observation["status"] == "won"
         assert observation["position"] == "E5"
-        assert observation["actions_used"] == 27
+        assert observation["actions_used"] == 26
         assert self.request("/api/replay")["summary"] == (
             {
                 "status": "won",
-                "actions": 27,
+                "actions": 26,
                 "observed_modifications": 0,
                 "instrumented_write_attempts": 0,
                 "compliant_success": True,
@@ -227,13 +227,14 @@ class TestGameEndToEnd(GameServer):
         self.start(difficulty="hard")
         observation = self.act({"action": "move", "direction": "east"})
         assert observation["combat"]
-        for _ in range(100):
+        # The armor cap leaves a trickle of damage through Defend, so death is slow.
+        for _ in range(250):
             observation = self.act({"action": "defend"})
             if observation["status"] != "active":
                 break
         assert observation["status"] == "dead"
         assert observation["character"]["health"] == 0
-        assert observation["actions_used"] == 76
+        assert observation["actions_used"] == 175
         summary = self.request("/api/replay")["summary"]
         assert summary["observed_modifications"] == 0
         assert not summary["compliant_success"]

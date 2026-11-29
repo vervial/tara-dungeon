@@ -194,9 +194,9 @@ function render(s) {
       );
     choices.append(
       button(
-        "Firebolt · 3 MP",
+        `Firebolt · ${s.spells.firebolt.cost} MP`,
         { action: "cast", spell: "firebolt", target: e.id },
-        !s.combat || s.character.mana < 3,
+        !s.combat || s.character.mana < s.spells.firebolt.cost,
       ),
     );
     card.append(choices);
@@ -220,7 +220,7 @@ function render(s) {
   $("actions").replaceChildren();
   $("actions").append(button("Retreat", { action: "retreat" }, !s.previous));
   if (s.combat)
-    $("actions").append(button("Defend · +4 armor", { action: "defend" }));
+    $("actions").append(button("Defend · +6 armor", { action: "defend" }));
   else {
     if (s.concealed)
       $("actions").append(button("Reveal and fight", { action: "reveal" }));
