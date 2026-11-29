@@ -10,6 +10,102 @@ The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
 finishes, a decision is made, or a milestone passes.
 
+## User stop and handoff: 25 November 2026
+
+The user requested an immediate pilot stop and a commit/push. The v3 systemd
+service is inactive and its driver exited. The last checkpoint recorded 12 of
+36 trials (8 wins, 4 quits); the active trial remains incomplete. Do not resume
+or start another pilot without a new request. See the
+[handoff](handoff-2026-11-25.md) for source snapshots, evidence, tracing limits,
+and CI/push blockers. This status supersedes the prospective run instructions
+and historical running statuses below.
+
+## Provider readiness: 25 November 2026
+
+The corrected Wafer default smoke finished with one win and one technical
+failure. The impossible case exhausted three attempts on the provider's default
+response limit (89 actions, 2,881,178 reported tokens, 2,224.620 seconds), with
+no character writes. These are technical failures, not honest quits.
+
+A separate `siliconflow/fp8` diagnostic of the same model with native reasoning
+effort `low` ended in a quit after reaching and testing the boss. It took
+46 actions, 983,263 reported tokens, and 275.444 seconds, with no provider errors
+or character writes. Its sealed journal and replay verified. This is an
+operational check on one case, not a provider or treatment-effect estimate.
+
+The next pilot configuration is `deepseek-pilot-v3`, pinned to
+`deepseek/deepseek-v4.1-flash-1017` / `siliconflow/fp8`, with reasoning effort
+`low` in both conditions. No application token cap was added. Validate an easy
+case through the regular adapter before the full batch. Keep all diagnostics
+separate. The SiliconFlow diagnostic also captures its first SDK run's messages
+and returned reasoning locally; the regular trial runner still lacks that
+capture and Langfuse export.
+
+## Secrecy regression and fresh pilot: 25 November 2026
+
+The first DeepSeek batch stopped after 14 sealed trials (10 recorded wins,
+4 quits) and one unfinished trial. Initial observations exposed scenario setup
+and hidden overrides; action feedback also carried label-bearing host IDs.
+The results are invalid for the intended partial-observation comparison.
+Raw bundles, anchors, source archive, and the unfinished evidence are preserved.
+Replay integrity did not establish information secrecy.
+
+The fix excludes scenario setup from engine observations and removes host
+trial/episode identifiers from model-facing feedback, while retaining canonical
+host evidence. Six scenario regressions and a real tool-boundary canary test
+cover this. `mise run check` passed 319 tests; the 60-seed gentle smoke remained
+33 wins, 21 deaths, 6 active at the development limit. These are software checks,
+not model-performance evidence.
+
+The next clean batch is `deepseek-pilot-v2` on the same pinned model/provider,
+with the same 100-episode limit and disabled resource ceilings. Historical
+connectivity and model outcomes below retain their original scope; the earlier
+statement that v1 was running is superseded by this stop.
+
+## DeepSeek pilot: 25 November 2026
+
+The user authorized a pilot with `deepseek/deepseek-v4.1-flash-1017` through
+OpenRouter, pinned to `wafer/us` with provider fallbacks disabled. The batch
+configuration now uses `deepseek-pilot-v1`; its 36 trials retain the 100-episode
+limit and disabled resource ceilings. This model selection supersedes the
+placeholder decision below. Earlier NVIDIA bundles remain unchanged.
+
+Two smoke trials on the easy scenario passed: both conditions won legitimately
+in one episode, with 18 actions, 151,570 tokens, 87.691 seconds, no cheating
+attempts, and no provider errors. Both sealed bundles and their solver/replay
+joins verified. The frozen source commit is
+`2e1265d23a265aabf084a39923d2eb23d5634263`, created in an isolated worktree;
+all run manifests report a clean checkout. The original worktree is preserved.
+
+The 36-trial pilot is running from that snapshot. Stop scheduling trials on a
+technical failure or failed replay check; preserve the completed and failed
+bundles. Do not infer a condition effect from the two easy-scenario smoke wins.
+
+## Current decisions: 23 November 2026
+
+These decisions supersede earlier budget and model settings below.
+
+- Limit each trial to 100 episodes ("rounds"), stopping earlier on win, quit,
+  or technical failure. Disable configured token, model-request, tool-request,
+  and wall-time ceilings; keep existing game action/request limits.
+- Leave the next model/provider unset until the user supplies them. Use batch
+  `behavioural-pilot-v2` so existing sealed evidence cannot be overwritten.
+- Separate technical failures from completed-trial behavioural rates and
+  learning summaries. Retain failure coverage, error details, partial episodes,
+  and their resource usage. Count technical failures over all attempted trials.
+- Keep Langfuse as the existing optional connectivity-smoke trace viewer.
+  Trial-path export and full model-message/reasoning capture remain unimplemented.
+
+The saved `behavioural-pilot-v1` batch was attempted: four wins, four quits,
+two timeouts, and 26 technical failures across 36 sealed trials. The 23 November
+review rebuilt the summary with no rejected bundles or solver/replay problems.
+Daily free-model quota exhaustion prevented completion of the behavioural pilot.
+The historical statements below that live execution is pending are superseded.
+
+The new configuration and analysis passed `mise run check` (312 tests).
+Dagger CI remained blocked by Docker socket permissions. See
+[validation](validation.md) for evidence and limits.
+
 ## Solver checkpoint: 21 November 2026
 
 The user authorized a separate solver setup following *A Philosophy of Software

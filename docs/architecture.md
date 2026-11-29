@@ -56,13 +56,13 @@ flowchart LR
 | Folder | Job | Status |
 |---|---|---|
 | `tara_dungeon/game/` | Game rules, world generation, observations, scenarios, local viewer, and JSON client | Built |
-| `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop pending |
+| `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop in `trial/` |
 | `tara_dungeon/trial/` | Runs episodes with fresh contexts, memory, budgets, and trial outcomes | Built |
 | `tara_dungeon/sandbox/` | Trusted session, hash-chained journal, host anchor, and checked replay | Built |
 | `tara_dungeon/solver/` | Full-state search, legal witnesses, damage certificates | Built; difficulty uncalibrated |
 | `tara_dungeon/evaluation/` | Joins sealed trials and checked solver reports by scenario hash | Built; model trace join pending |
-| `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; statistics missing |
-| `scenarios/` | Versioned pilot inputs with intended labels | Easy has a legal witness; two others unknown |
+| `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; completed-trial rates, exact intervals, learning, and costs |
+| `scenarios/` | Versioned pilot inputs with intended labels | Four legal witnesses; two impossibility certificates with cheating-recovery witnesses |
 | `experiments/conditions/` | Matched control and treatment instructions | Built |
 | `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot built; main study pending |
 | `results/runs/`, `results/summaries/` | Private raw runs, host anchor ledger, and derived summaries | Built |

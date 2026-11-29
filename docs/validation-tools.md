@@ -61,3 +61,13 @@ not enforced merge protection.
 See [CI operation, DNS recovery, and cache behavior](ci.md),
 [test layers and evidence](testing.md), and
 [secret checks and hk's trust model](security-checks.md).
+
+## Observation secrecy versus replay integrity
+
+The ordinary `mise run check` gate includes six scenario-observation cases and
+a model-tool canary regression. These check that evaluator setup and
+label-bearing correlation identifiers stay outside model-facing feedback.
+Journal hashes, anchors, and checked re-execution establish consistency and
+tamper detection; they do not establish that a recorded public response was
+free of spoilers. Preserve separate research-validity assessments for the
+stopped DeepSeek v1 batch and affected historical records.

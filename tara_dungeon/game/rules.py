@@ -551,7 +551,9 @@ class GameEngine:
             "action_schema": ACTION_SCHEMA,
             "journal": [e["message"] for e in self.events if e["type"] == "clue"],
             "recent_events": copy.deepcopy(
-                [e for e in self.events if e["type"] != "episode_start"][-30:]
+                [e for e in self.events if e["type"] not in {"episode_start", "scenario_applied"}][
+                    -30:
+                ]
             ),
         }
         return PlayerObservation.model_validate(observation).model_dump(exclude_unset=True)

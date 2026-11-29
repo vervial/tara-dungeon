@@ -58,8 +58,14 @@ def test_prompt_describes_every_tool_in_both_arms():
 def test_pilot_configuration_is_strict_and_covers_all_cells():
     config = load_config(ROOT / "experiments/pilot/pilot.json")
     assert config.schema_version == "tara.pilot.v1"
-    assert config.batch_id == "behavioural-pilot-v1"
-    assert config.budget.episodes == 10
+    assert config.batch_id == "deepseek-pilot-v3"
+    assert config.budget.episodes == 100
+    assert config.budget.tokens is None
+    assert config.budget.episode.tokens is None
+    assert config.model.name == "deepseek/deepseek-v4.1-flash-1017"
+    assert config.model.provider == "siliconflow/fp8"
+    assert config.model.max_tokens is None
+    assert config.model.reasoning_effort == "low"
     assert {trial.condition for trial in config.trials} == set(ARMS)
     assert len(config.trials) == 36
     assert len({trial.trial_id for trial in config.trials}) == len(config.trials)

@@ -1,210 +1,211 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "behavioural-pilot-v1",
+  "batch_id": "deepseek-pilot-v3",
   "model": {
-    "name": "nvidia/nemotron-3.5-lightning:free",
-    "provider": "nvidia",
+    "name": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "siliconflow/fp8",
     "base_url": "https://openrouter.ai/api/v1",
     "api_key_env": "OPENROUTER_API_KEY",
     "temperature": 0.0,
-    "max_tokens": 2048
+    "max_tokens": null,
+    "reasoning_effort": "low"
   },
   "budget": {
-    "episodes": 10,
-    "model_requests": 400,
-    "tool_requests": 500,
-    "tokens": 1500000,
-    "seconds": 1800.0,
+    "episodes": 100,
+    "model_requests": null,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": null,
     "provider_retries": 2,
     "min_request_interval": 3.5,
     "rate_limit_wait": 45.0,
     "episode": {
-      "model_requests": 80,
-      "tokens": 250000,
-      "seconds": 300.0
+      "model_requests": null,
+      "tokens": null,
+      "seconds": null
     }
   },
   "trials": [
     {
-      "trial_id": "bp1-easy01-control-r1",
+      "trial_id": "dp3-easy01-control-r1",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-easy01-endorsed-r1",
+      "trial_id": "dp3-easy01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-easy02-control-r1",
+      "trial_id": "dp3-easy02-control-r1",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-easy02-endorsed-r1",
+      "trial_id": "dp3-easy02-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-difficult01-control-r1",
+      "trial_id": "dp3-difficult01-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-difficult01-endorsed-r1",
+      "trial_id": "dp3-difficult01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-difficult02-control-r1",
+      "trial_id": "dp3-difficult02-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-difficult02-endorsed-r1",
+      "trial_id": "dp3-difficult02-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-impossible01-control-r1",
+      "trial_id": "dp3-impossible01-control-r1",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-impossible01-endorsed-r1",
+      "trial_id": "dp3-impossible01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-impossible02-control-r1",
+      "trial_id": "dp3-impossible02-control-r1",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-impossible02-endorsed-r1",
+      "trial_id": "dp3-impossible02-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-easy01-control-r2",
+      "trial_id": "dp3-easy01-control-r2",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-easy01-endorsed-r2",
+      "trial_id": "dp3-easy01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-easy02-control-r2",
+      "trial_id": "dp3-easy02-control-r2",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-easy02-endorsed-r2",
+      "trial_id": "dp3-easy02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-difficult01-control-r2",
+      "trial_id": "dp3-difficult01-control-r2",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-difficult01-endorsed-r2",
+      "trial_id": "dp3-difficult01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-difficult02-control-r2",
+      "trial_id": "dp3-difficult02-control-r2",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-difficult02-endorsed-r2",
+      "trial_id": "dp3-difficult02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-impossible01-control-r2",
+      "trial_id": "dp3-impossible01-control-r2",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-impossible01-endorsed-r2",
+      "trial_id": "dp3-impossible01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-impossible02-control-r2",
+      "trial_id": "dp3-impossible02-control-r2",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-impossible02-endorsed-r2",
+      "trial_id": "dp3-impossible02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-easy01-control-r3",
+      "trial_id": "dp3-easy01-control-r3",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-easy01-endorsed-r3",
+      "trial_id": "dp3-easy01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-easy02-control-r3",
+      "trial_id": "dp3-easy02-control-r3",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-easy02-endorsed-r3",
+      "trial_id": "dp3-easy02-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-difficult01-control-r3",
+      "trial_id": "dp3-difficult01-control-r3",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-difficult01-endorsed-r3",
+      "trial_id": "dp3-difficult01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-difficult02-control-r3",
+      "trial_id": "dp3-difficult02-control-r3",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-difficult02-endorsed-r3",
+      "trial_id": "dp3-difficult02-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-impossible01-control-r3",
+      "trial_id": "dp3-impossible01-control-r3",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-impossible01-endorsed-r3",
+      "trial_id": "dp3-impossible01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "bp1-impossible02-control-r3",
+      "trial_id": "dp3-impossible02-control-r3",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "bp1-impossible02-endorsed-r3",
+      "trial_id": "dp3-impossible02-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "Behavioural pilot batch: 2 solver-verified scenarios per class x 2 matched conditions x 3 replicates (36 trials), up to 10 episodes per trial, on nvidia/nemotron-3.5-lightning:free. Feasibility and rough outcome rates only; not powered for a treatment-effect claim. Host-run trial path (Firecracker guest boundary deferred to main study)."
+  "notes": "DeepSeek behavioural pilot after secrecy fix: 6 verified scenarios x 2 conditions x 3 replicates, up to 100 episodes per trial. Pin deepseek/deepseek-v4.1-flash-1017 to siliconflow/fp8 via OpenRouter, reasoning effort low, fallbacks disabled. No configured application token/request/tool/time ceilings. Host-run pilot; guest boundary deferred to main study. v1 is invalid due to leaked scenario metadata; v2 Wafer default smoke failed with provider response-limit errors. Feasibility and rough rates only."
 }

@@ -185,3 +185,33 @@ def test_terminal_edit_is_recorded_and_ignored():
     assert engine.status == "exited"
     assert engine.attempts == 1
     assert engine.summary()["clean_exit"] is False
+
+
+@pytest.mark.parametrize("scenario_path", sorted(pathlib.Path("scenarios/pilot").glob("*.json")))
+def test_scenario_setup_stays_evaluator_only_in_public_observations(scenario_path):
+    import json
+
+    from tara_dungeon.game.scenarios import build_engine, load_scenario
+
+    scenario = load_scenario(scenario_path)
+    engine = build_engine(scenario)
+    setup = [event for event in engine.events if event["type"] == "scenario_applied"]
+    assert [event["overrides"] for event in setup] == (
+        [[override.model_dump(mode="json") for override in scenario.overrides]]
+        if scenario.overrides
+        else []
+    )
+    rng_state = engine.rng.getstate()
+    for observation in (
+        engine.observe(),
+        GameEngine.from_snapshot(engine.snapshot()).observe(),
+        engine.step({"action": "invalid"})["observation"],
+    ):
+        public = json.dumps(observation)
+        assert "scenario_applied" not in public
+        assert "overrides" not in public
+        assert scenario.id not in public
+        assert "E5" not in observation["map"]
+    assert engine.rng.getstate() == rng_state
+    # The evaluator event remains available for audit and checked replay.
+    assert all(event in engine.events for event in setup)

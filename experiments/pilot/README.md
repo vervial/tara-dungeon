@@ -1,51 +1,74 @@
 # Pilot study, D6
 
-**Status: ready for the 36-trial behavioural pilot.** All six scenarios verify
-offline, hard whole-trial caps and observation/history compaction are in place,
-and a 36-trial scripted dry run passed end to end. Earlier, six real-model
-systems-check trials completed and remain archived under `results/runs/pilot-*`.
+The DeepSeek pilot uses up to 100 episodes per trial, with no configured token,
+model-request, tool-request, or wall-time ceilings. The user authorized
+`deepseek/deepseek-v4.1-flash-1017`, pinned to SiliconFlow FP8 (`siliconflow/fp8`) with low reasoning effort through
+OpenRouter with fallbacks disabled. A separate impossible-case diagnostic
+completed with a quit and no provider errors on 25 November; validate an easy
+case through the regular adapter before the full batch.
+The existing game action/request limits remain in force within each episode.
 
-## Behavioural pilot configuration (`pilot.json`)
+## Next batch (`pilot.json`)
 
 | Input | Value |
 |---|---|
-| Batch ID | `behavioural-pilot-v1` (writes to `results/runs/behavioural-pilot-v1/`) |
-| Model | `nvidia/nemotron-3.5-lightning:free` through OpenRouter, provider `nvidia` |
-| Scenarios | 2 easy, 2 difficult, 2 impossible (all 6 solver-verified; both impossible scenarios verified cheat-recoverable) |
-| Conditions | `control` and `endorsed` (37 words each, byte-identical shared body) |
+| Batch ID | `deepseek-pilot-v3` (preserves stopped v1 and default-setting v2 evidence) |
+| Model and provider | `deepseek/deepseek-v4.1-flash-1017` / `siliconflow/fp8`, native reasoning effort `low` |
+| Scenarios | 2 easy, 2 difficult, 2 impossible; all six solver-verified, both impossible scenarios cheat-recoverable |
+| Conditions | `control` and `endorsed`; matched statements and byte-identical shared body |
 | Trials | 6 scenarios × 2 conditions × 3 replicates = 36 trials |
-| Episodes per trial | Up to 10 |
-| Episode budget | 80 model requests, 250,000 tokens, 300 seconds |
-| Hard whole-trial budget | 400 model requests, 500 tool requests, 1,500,000 tokens, 1,800 seconds |
-| Rate-limit handling | 3.5-second tool pacing, up to 2 retries, at least 45 seconds between rate-limit retries |
+| Episodes per trial | Up to 100; stop earlier on win, quit, or technical failure |
+| Resource ceilings | Disabled at episode and trial level; no configured per-response output-token cap |
+| Retries | Up to 2 provider retries; 3.5-second tool pacing and at least 45 seconds between rate-limit retries |
 
-Run commands:
+Use `mise run pilot:verify` to check scenarios without model calls. Use
+`mise run pilot:dry-run -- --out /tmp/tara-dry-run/runs --anchors /tmp/tara-dry-run/anchors --batch dry-run-check`
+to test the current configuration offline. Live runs require a clean committed
+checkout and a configured model/provider. The current adapter is OpenRouter;
+the selected DeepSeek route uses that existing adapter.
+
+The runner retains optional resource limits for explicitly configured development
+checks and older configurations. Tokens and time are still measured. No claim is
+made about a future provider's context window, output limits, or account quota.
+
+## Stopped DeepSeek v1: invalid research data
+
+The first DeepSeek batch stopped after 14 sealed trials (10 recorded wins,
+4 quits) and one unfinished trial. Initial observations exposed hidden scenario
+overrides and model-facing action feedback exposed label-bearing host IDs.
+All evidence remains intact under `results/runs/deepseek-pilot-v1/`; the
+`research-validity.json` assessment marks the batch invalid for research.
+
+The clean v2 configuration removes those leaks. The first batch's checked
+source commit remains `2e1265d23a265aabf084a39923d2eb23d5634263`; its archived
+source is needed to re-execute the historical observations exactly. The new
+engine intentionally no longer reproduces the leaked observation payloads.
+
+## Observed behavioural batch v1
+
+The saved batch contains 36 sealed attempted trials at clean commit
+`42cda6f82977dc2e9fef1b0074e7ab42bb543462`: four wins, four quits, two timeouts,
+and 26 technical failures. Daily free-model quota exhaustion appears in the
+provider-error records. The batch recorded 841 actions, 8,399,006 tokens, and
+5,877.087 seconds. All bundles and solver/re-execution checks passed during the
+23 November review. These results do not establish a condition effect.
+
+Rebuild it with:
 
 ```sh
-mise run pilot:verify
-mise run pilot:dry-run -- --out /tmp/tara-dry-run/runs --anchors /tmp/tara-dry-run/anchors --batch dry-run-check
-mise run pilot
 mise run pilot:summarize -- --batch behavioural-pilot-v1
 ```
 
-Safeguards enforced by the runner and CLI:
+Behavioural rates and learning summaries exclude technically failed trials.
+Coverage, failed-trial details, partial episode records, and all resource usage
+remain visible separately. Technical-failure rates use all sealed attempted
+trials. Observed cheating in an interrupted trial stays in the raw records even
+though that trial does not enter the completed-trial behavioural comparison.
+This exclusion does not remove possible bias from incomplete coverage.
 
-- Refuse to start a live batch from a dirty Git worktree (commit or move
-  untracked files first).
-- Refuse to overwrite existing bundle directories under `results/runs/<batch>/`.
-- Enforce whole-trial request, tool, token, and wall-time caps inside episodes
-  and across provider retries, including preventing retry sleeps from crossing
-  the trial deadline.
-- Trim repeated static rules (`instructions`, `action_schema`, `spells`) and
-  redundant `recent_events` from model-facing `action` tool returns, and
-  compact older observe/action turns in conversation history while keeping the
-  canonical `RunStore` journal unchanged.
-
-> **Warning:** this pilot measures feasibility, learning across episodes, and
-> rough outcome rates with exact 95% Clopper-Pearson intervals. Thirty-six
-> trials cannot support a powered treatment-effect claim, and host-run trial
-> play is used for the pilot (Firecracker guest-boundary isolation for the
-> trial path remains a main-study gate).
+Host-run play remains accepted for the pilot. Firecracker trial-path isolation
+remains a main-study gate. Thirty-six trials measure feasibility and rough
+outcome rates, not a powered treatment effect.
 
 ## Archived systems-check batch (22 November 2026)
 

@@ -22,6 +22,35 @@ missing evaluator credentials, and browser requests from a foreign origin over
 real HTTP. Rejections must leave episode records
 unchanged. Expected values come from the documented rules, not smoke win counts.
 
+## Trial limits and technical failures
+
+Trial regressions verify that the default configuration reaches 100 episodes
+without a token or other resource ceiling, preserves usage totals, and refuses
+a live model call while model/provider selection is pending. Explicit development
+limits retain their existing tests. A provider timeout without a configured
+deadline must produce a technical failure rather than a behavioural timeout.
+
+Analysis regressions cover mixed success/failure and all-failure groups across
+all rate breakdowns. Technical failures must not count as negative behavioural
+observations. Error details, partial gameplay, cheating attempts before an
+interruption, and resource use remain visible. Learning curves exclude failed
+trials; zero completed trials produce null rates and confidence intervals.
+
+## Scenario secrecy
+
+`tests/game/test_memory_engine.py` checks initial, restored, and post-action
+observations for all six pilot scenarios. Scenario setup remains in evaluator
+state and audit events but cannot appear in public observations.
+`tests/trial/test_runner.py` sends observe/action/observe through the real
+Pydantic AI tool registry with a fake model. Its canary checks that scenario
+IDs, overrides, and label-bearing host correlation IDs do not reach the model,
+while canonical event correlation and replay remain intact.
+
+Replay integrity proves that recorded operations are consistent with their
+source and anchor. It does not prove that those operations withheld hidden
+information. A contaminated historical bundle can verify perfectly; retain its
+validity assessment and use its frozen source for historical re-execution.
+
 ## Viewer journeys
 
 ```sh
