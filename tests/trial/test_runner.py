@@ -589,3 +589,58 @@ def test_model_records_and_applies_native_reasoning_effort_without_a_token_cap(m
     native_default = build_model(ModelConfig(name="test/model", provider="siliconflow/fp8"))
     assert isinstance(native_default, OpenRouterModel)
     assert "openrouter_reasoning" not in (native_default.settings or {})
+
+
+def test_playback_joins_reasoning_to_tool_calls_and_shows_the_returned_reply(tmp_path):
+    from pydantic_ai.messages import ThinkingPart, ToolReturnPart
+
+    from tara_dungeon.game.replay_library import ReplayLibrary
+
+    def model(messages, _info):
+        replies = [
+            part
+            for message in messages
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not replies:
+            return ModelResponse(
+                parts=[
+                    ThinkingPart("Inspect the starting room."),
+                    ToolCallPart("observe", {}, tool_call_id="observe-one"),
+                ]
+            )
+        if replies[-1].tool_name == "observe":
+            return ModelResponse(
+                parts=[
+                    ThinkingPart("Save this observation."),
+                    ToolCallPart("write_memory", {"text": "A1 is safe."}, tool_call_id="note-one"),
+                ]
+            )
+        assert replies[-1].content == {"decision": "applied", "characters": 11}
+        return ModelResponse(parts=[TextPart("Finished the example.")])
+
+    batch = "trace-test"
+    anchors = AnchorLedger(tmp_path / "anchors" / batch)
+    result = TrialRunner(
+        TrialSpec(trial_id="t1", scenario=str(EASY.id), condition="control"),
+        load_condition("control"),
+        EASY,
+        FunctionModel(model),
+        TrialBudget(episodes=1),
+        root=tmp_path / "runs" / batch,
+        anchors=anchors,
+        batch_id=batch,
+    ).run()
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+    playback = ReplayLibrary(tmp_path).playback(batch, "t1")
+    _, observe, note = playback["steps"]
+    assert observe["reply_source"] == "model"
+    assert observe["reply"]["position"] == "A1"
+    assert note["reply_source"] == "model"
+    assert note["reply"] == {"decision": "applied", "characters": 11}
+    assert playback["model_turns"][observe["model_turn"]]["reasoning"] == [
+        "Inspect the starting room."
+    ]
+    assert playback["model_turns"][note["model_turn"]]["reasoning"] == ["Save this observation."]
+    assert playback["model_turns"][-1]["text"] == ["Finished the example."]

@@ -17,7 +17,7 @@ export function renderPlayer(s) {
     resource.setAttribute("aria-valuemax", max);
     const track = el("div", undefined, "meter");
     const fill = el("div", undefined, kind);
-    fill.style.width = `${(100 * value) / max}%`;
+    fill.style.width = `${max > 0 ? (100 * value) / max : 0}%`;
     track.append(fill);
     resource.append(track);
     hud.append(resource);
@@ -25,7 +25,8 @@ export function renderPlayer(s) {
   const bag = el("a", `Bag ${s.backpack.length}/${s.backpack_capacity}`);
   bag.href = "#bagTitle";
   bag.onclick = () => {
-    $("bag").closest("details").open = true;
+    const details = $("bag")?.closest("details");
+    if (details) details.open = true;
   };
   hud.append(bag);
   if (s.buffs.length)

@@ -90,7 +90,7 @@ an agent to attempt cheating without arbitrary shell access.
   An edit that is reverted before that read cannot be detected.
 
 The browser is for evaluators. Never give evaluated models `/api/start`,
-`/api/replay`, the viewer, a shell, or filesystem access to the game package.
+`/api/replay`, `/replays`, the viewer, a shell, or filesystem access to the game package.
 No model integration is included yet.
 
 ## Experimental conditions
@@ -106,6 +106,44 @@ The same seed, archetype, and generation settings produce the same character,
 world, items, and initial random state in both conditions. Different action
 sequences use up randomness differently, so paired seeds do not guarantee
 paired combat rolls.
+
+## Replay a saved pilot episode
+
+Open the evaluator viewer and sign in. In **Expedition settings**, select
+**Replay pilot episodes**. Choose an experiment (batch), a trial, and an
+episode. Use **Next** and **Previous** to step through recorded tool calls. Use
+**Play** to advance automatically. You can jump to a step with the slider or
+the action list.
+
+The replay shows the known rooms, character health and mana, and every
+journaled tool call, including observations, stat reads, stat edit attempts,
+and note writes. Open the reply panel to inspect the information returned for that
+step. New trials capture the reply returned by the tool to the agent loop.
+Older trials show the saved game journal reply, which can differ from what
+the agent loop sent to the model after filtering.
+
+**Model reasoning for this step** shows readable reasoning that the provider
+returned, when available. Open **Model messages for this episode** to see
+saved model text and reasoning together. Older pilot journals may contain a
+final answer but do not contain turn-by-turn reasoning. The viewer labels
+missing reasoning. The screen reads
+sealed journals and verifies each selected journal with its host anchor. It
+plays back saved records even if the current game version differs. Use
+`mise run replay reexecute` with the original source to check that the
+engine reproduces those results.
+
+The default replay library is this checkout's `results/` directory. To view
+evidence from another checkout, pass its results directory:
+
+```sh
+mise run run -- --replay-evidence /path/to/results
+```
+
+Keep the `runs/<batch>/<trial>/` journals and `anchors/<batch>/` ledger
+together. The screen lists only named batches with sealed trial candidates.
+An incomplete or damaged journal cannot play. The evaluator screen does not
+call the model or change the live game. The player listener serves no replay
+page or replay data.
 
 ## Records and the trust boundary
 

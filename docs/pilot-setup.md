@@ -19,9 +19,12 @@ Each trial instead writes `operations.jsonl` and `manifest.json` under
 `results/anchors/<batch>/`. The journal records tool intents/results, game
 events, random decisions, memory updates, usage, and provider errors. It retains
 up to 4,000 characters of the final answer for each completed model attempt.
-It does not retain the full model conversation or reasoning parts, including
-intermediate text before tool calls. Existing trials cannot supply that missing
-content retrospectively. These files contain evaluator-only information.
+Older pilot bundles do not retain model turns or reasoning. New trials
+on the evaluator replay branch record readable model text and reasoning
+that the provider returns, plus the tool reply returned to the agent loop.
+The evaluator playback joins them by tool call ID. This capture does not
+export to Langfuse or recover private reasoning the provider did not return.
+These files contain evaluator-only information.
 
 Use `mise run replay verify <bundle> --anchors results/anchors/<batch>` to check
 integrity, and `mise run replay --help` for playback and re-execution commands.

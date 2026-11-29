@@ -105,6 +105,16 @@ Rules for building these parts:
 The [project plan tracker](project-plan.md#work-and-sequence) lists the work
 packages and their order.
 
+## Evaluator replay screen
+
+The evaluator web listener serves **Replay pilot episodes**. The replay
+library reads sealed trial journals and checks their host anchors. It sends
+only the selected episode's formatted steps to the browser. It keeps replay
+separate from the live game session, so changing the replay cursor cannot
+change the live dungeon. The player listener has no replay routes.
+
+See [how to replay an episode](game.md#replay-a-saved-pilot-episode).
+
 ## Dependencies
 
 - Third-party dependencies are allowed in the game, sandbox, trial runner,
