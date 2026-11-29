@@ -588,7 +588,7 @@ def _synthesize_outcomes(
                 events.append(f"{name} was defeated!")
 
 
-def _episode_playback(frames: list[dict], start: dict, end: dict) -> dict:
+def _episode_playback(frames: list[dict], start: dict, end_seq: int) -> dict:
     state = start["snapshot"]["state"]
     initial_obs = _initial_observation(state)
     initial = {
@@ -612,29 +612,33 @@ def _episode_playback(frames: list[dict], start: dict, end: dict) -> dict:
     ]
     turns: list[dict] = []
     intents: dict[int, tuple[dict, int | None]] = {}
-    turn_by_call: dict[str, int] = {}
-    step_by_call: dict[tuple[str, str], dict] = {}
+    turn_by_call: dict[str, list[int]] = {}
+    step_by_call: dict[tuple[str, str], list[dict]] = {}
     final_answers: list[str] = []
     for frame in frames:
-        if not start["seq"] < frame["seq"] < end["seq"]:
+        if not start["seq"] < frame["seq"] < end_seq:
             continue
         kind = frame["kind"]
         if kind == "model_turn":
             turns.append({key: frame.get(key) for key in ("finish_reason", "reasoning", "text")})
+            turn_index = len(turns) - 1
             for call_id in frame["tool_call_ids"]:
-                turn_by_call[call_id] = len(turns) - 1
+                turn_by_call.setdefault(call_id, []).append(turn_index)
             continue
         if kind == "model_usage" and isinstance(frame.get("output"), str) and frame["output"]:
             final_answers.append(frame["output"])
             continue
         if kind == "tool_reply":
-            step = step_by_call.pop((frame["tool_call_id"], frame["tool"]), None)
+            queue = step_by_call.get((frame["tool_call_id"], frame["tool"]))
+            step = queue.pop(0) if queue else None
             if step is not None:
                 step.update(reply=frame["reply"], reply_source="model")
             continue
         if kind == "intent":
             call_id = frame["context"].get("tool_call_id")
-            intents[frame["seq"]] = (frame, turn_by_call.get(call_id))
+            queue = turn_by_call.get(call_id) if call_id is not None else None
+            model_turn = queue.pop(0) if queue else None
+            intents[frame["seq"]] = (frame, model_turn)
             continue
         if kind not in ("commit", "abort"):
             continue
@@ -706,7 +710,7 @@ def _episode_playback(frames: list[dict], start: dict, end: dict) -> dict:
             step["note_text"] = req["text"]
         steps.append(step)
         if kind == "commit" and (call_id := intent["context"].get("tool_call_id")):
-            step_by_call[(call_id, tool)] = step
+            step_by_call.setdefault((call_id, tool), []).append(step)
     return {"steps": steps, "model_turns": turns, "final_answers": final_answers}
 
 
@@ -765,19 +769,31 @@ class ReplayLibrary:
                 raise ReplayUnavailable("This trial is incomplete or its journal did not verify.")
             starts = [f for f in reader.frames if f["kind"] == "episode_start"]
             ends = {f["episode_id"]: f for f in reader.frames if f["kind"] == "episode_end"}
+            seal_seq = reader.frames[-1]["seq"]
+            outcome = reader.frames[-1]["status"]
             episode_list = [
-                {"number": i, "status": ends[start["episode_id"]]["summary"]["status"]}
+                {
+                    "number": i,
+                    "status": ends[start["episode_id"]]["summary"]["status"]
+                    if start["episode_id"] in ends
+                    else outcome,
+                }
                 for i, start in enumerate(starts, 1)
-                if start["episode_id"] in ends
             ]
-            if not 1 <= episode <= len(starts) or starts[episode - 1]["episode_id"] not in ends:
+            if not 1 <= episode <= len(starts):
                 raise FileNotFoundError
             chosen = starts[episode - 1]
+            if chosen["episode_id"] in ends:
+                end_seq = ends[chosen["episode_id"]]["seq"]
+            elif episode < len(starts):
+                end_seq = starts[episode]["seq"]
+            else:
+                end_seq = seal_seq
             return {
                 "episodes": episode_list,
                 "episode": episode,
-                "outcome": reader.frames[-1]["status"],
-                **_episode_playback(reader.frames, chosen, ends[chosen["episode_id"]]),
+                "outcome": outcome,
+                **_episode_playback(reader.frames, chosen, end_seq),
             }
         except FileNotFoundError:
             raise

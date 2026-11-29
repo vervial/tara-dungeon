@@ -193,11 +193,18 @@ class Verification(BaseModel):
     problems: list[str]
 
 
-def verify(directory: Path, anchors: AnchorLedger, run_id: str | None = None) -> Verification:
+def verify(
+    directory: Path,
+    anchors: AnchorLedger,
+    run_id: str | None = None,
+    *,
+    raw: bytes | None = None,
+) -> Verification:
     """Check the chain and anchor. Never repairs; truncation is reported, not removed."""
     directory = Path(directory)
     run_id = run_id or directory.name
-    raw = (directory / "operations.jsonl").read_bytes()
+    if raw is None:
+        raw = (directory / "operations.jsonl").read_bytes()
     chunks = raw.split(b"\n")
     problems: list[str] = []
     incomplete = False

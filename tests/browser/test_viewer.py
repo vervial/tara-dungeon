@@ -357,3 +357,20 @@ def test_replay_selects_experiment_and_episode_and_steps(page, saved_replay):
     expect(page.locator("#command")).to_contain_text("Replay example")
     expect(page.locator("#state")).to_contain_text("Exited")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Failed episode load must clear stale replay state so keyboard arrows cannot step it.
+    page.route(
+        "**/api/pilot-replay*",
+        lambda route: route.fulfill(
+            status=409,
+            content_type="application/json",
+            body=json.dumps({"error": "Journal did not verify"}),
+        ),
+    )
+    page.get_by_label("Episode", exact=True).select_option("1")
+    expect(page.locator("#notice")).to_contain_text("Journal did not verify")
+    expect(page.locator("#playback")).to_be_hidden()
+    page.locator("#notice").focus()
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#playback")).to_be_hidden()
+    expect(page.locator("#quickHud")).to_be_hidden()

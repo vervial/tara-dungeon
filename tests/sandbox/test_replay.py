@@ -216,3 +216,23 @@ def test_scenario_spec_is_strict_and_hash_stable():
         ScenarioSpec.model_validate({**data, "extra": 1})
     with pytest.raises(ValueError):
         ScenarioSpec.model_validate({**data, "settings": {**data["settings"], "seed": True}})
+
+
+def test_replay_reader_reads_journal_once(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    store, anchors = play(tmp_path, ['{"action":"search"}'])
+    journal_path = store.directory / "operations.jsonl"
+    real_read_bytes = Path.read_bytes
+    reads = 0
+
+    def counting_read_bytes(self):
+        nonlocal reads
+        if self == journal_path:
+            reads += 1
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", counting_read_bytes)
+    reader = ReplayReader(store.directory, anchors)
+    assert reader.verification.status == "sealed"
+    assert reads == 1

@@ -33,8 +33,9 @@ class Reexecution(BaseModel):
 class ReplayReader:
     def __init__(self, directory: Path, anchors: AnchorLedger, run_id: str | None = None):
         self.directory = Path(directory)
-        self.verification: Verification = verify(self.directory, anchors, run_id)
-        lines = (self.directory / "operations.jsonl").read_bytes().split(b"\n")[:-1]
+        raw = (self.directory / "operations.jsonl").read_bytes()
+        self.verification: Verification = verify(self.directory, anchors, run_id, raw=raw)
+        lines = raw.split(b"\n")[:-1]
         self.frames = [json.loads(line) for line in lines[: self.verification.last_seq + 1]]
 
     @property

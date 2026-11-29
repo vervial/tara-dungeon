@@ -436,6 +436,9 @@ function buildTimeline() {
 
 async function load(number = 1) {
   pause();
+  replay = null;
+  observations = [];
+  cursor = 0;
   pending?.abort();
   const request = new AbortController();
   pending = request;
@@ -511,6 +514,7 @@ $("seek").oninput = () => {
   select(Number($("seek").value));
 };
 $("play").onclick = () => {
+  if (!replay || !replay.steps.length) return;
   if (timer !== null) {
     pause();
     return;
