@@ -124,9 +124,28 @@ export function renderScene(state, previous, { readonly = false } = {}) {
 }
 
 let lastCombat;
+
+// Resize across the mobile breakpoint is not a render: reopen the map when
+// the viewport leaves the collapsed-combat range.
+const mobileMap = matchMedia("(max-width:700px)");
+mobileMap.addEventListener?.("change", () => {
+  if (!mobileMap.matches) {
+    const disclosure = document.getElementById("mapDisclosure");
+    if (disclosure) disclosure.open = true;
+  }
+});
+
 export function renderNavigation(
   state,
-  { busy = false, onMove, onDoor, gridId = "grid", readonly = false, markSeen = false } = {},
+  {
+    busy = false,
+    onMove,
+    onDoor,
+    gridId = "grid",
+    readonly = false,
+    markSeen = false,
+    passageBlocked = false,
+  } = {},
 ) {
   const grid = document.getElementById(gridId);
   const disclosure = document.getElementById("mapDisclosure");
@@ -152,7 +171,8 @@ export function renderNavigation(
         ? "Your journey has ended."
         : state.combat
           ? "Fight the monster or retreat before moving."
-          : state.current_room.hazard && !state.current_room.hazard.resolved
+          : (state.current_room.hazard && !state.current_room.hazard.resolved) ||
+              passageBlocked
             ? "An obstacle blocks the way. Clear it below, or retreat."
             : "Find the Warden. Click a lit room to move.";
   }
@@ -163,7 +183,8 @@ export function renderNavigation(
   const exits = Object.entries(state.current_room.exits);
   const arrows = { north: "↑", east: "→", south: "↓", west: "←" };
   const blocked =
-    state.current_room.hazard && !state.current_room.hazard.resolved;
+    passageBlocked ||
+    (state.current_room.hazard && !state.current_room.hazard.resolved);
   for (let y = 1; y <= 5; y++)
     for (let x = 0; x < 5; x++) {
       const id = String.fromCharCode(65 + x) + y;
@@ -227,7 +248,7 @@ export function renderNavigation(
         cell.classList.add(visited ? "visited" : "unexplored");
         if (markSeen && visited) cell.classList.add("seen");
         const roomData = state.map[id];
-        if (readonly && roomData) {
+        if (roomData) {
           const alive = (roomData.enemies || []).some((e) => e.health > 0);
           const hasHazard = roomData.hazard && !roomData.hazard.resolved;
           const tag = roomData.boss

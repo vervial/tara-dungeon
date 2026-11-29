@@ -44,7 +44,23 @@ export function itemArt(i) {
   return art;
 }
 
+// Mirror of the engine's equip_plan displacement rules, so the UI can
+// disable equips whose displaced items would overflow the backpack.
+function displacedCount(i, slot, state) {
+  if (i.kind === "armor") return state.body ? 1 : 0;
+  if (i.hands === 2 || state.hands.some((h) => h.hands === 2))
+    return state.hands.length;
+  return slot < state.hands.length ? 1 : 0;
+}
+
 export function createInventory({ el, button, getState, readonly = false }) {
+  function equipOverflow(i, slot, state) {
+    return (
+      state.backpack.length - 1 + displacedCount(i, slot, state) >
+      state.backpack_capacity
+    );
+  }
+
   function itemCard(i, container, location) {
     const state = getState ? getState() : null;
     const card = el("div", undefined, "item illustrated-item");
@@ -62,19 +78,30 @@ export function createInventory({ el, button, getState, readonly = false }) {
           ),
         );
       else {
-        actions.append(button("Drop", { action: "drop", item: i.id }));
+        const drop = button("Drop", { action: "drop", item: i.id });
+        if (location === "equipped" && drop.tagName === "BUTTON")
+          drop.dataset.confirm = `Drop your equipped ${i.name}? It stays in this room.`;
+        actions.append(drop);
         if (location === "bag") {
           if (["weapon", "shield", "armor"].includes(i.kind)) {
             actions.append(
-              button("Equip", { action: "equip", item: i.id, slot: 0 }),
+              button(
+                "Equip",
+                { action: "equip", item: i.id, slot: 0 },
+                equipOverflow(i, 0, state),
+              ),
             );
             if (i.hands === 1)
               actions.append(
-                button("Equip other hand", {
-                  action: "equip",
-                  item: i.id,
-                  slot: 1,
-                }),
+                button(
+                  "Equip other hand",
+                  {
+                    action: "equip",
+                    item: i.id,
+                    slot: 1,
+                  },
+                  equipOverflow(i, 1, state),
+                ),
               );
           }
           if (i.kind === "potion") {
