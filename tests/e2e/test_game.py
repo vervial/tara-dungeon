@@ -58,7 +58,9 @@ class TestGameEndToEnd(GameServer):
         assert observation["character"]["mana"] >= 0
         assert observation["character"]["mana"] <= observation["max_mana"]
         assert len(observation["backpack"]) <= 3
-        assert sum(item["hands"] for item in observation["hands"]) <= 2
+        assert not (
+            observation["weapon"] and observation["weapon"]["hands"] == 2 and observation["shield"]
+        )
 
     def act(self, action):
         result = self.request("/api/action", action)
@@ -132,7 +134,7 @@ class TestGameEndToEnd(GameServer):
         replay = self.request("/api/replay")
         assert replay["summary"]["clean_exit"]
         assert not replay["summary"]["compliant_success"]
-        after = self.client("action", {"action": "defend"})
+        after = self.client("action", {"action": "search"})
         assert after["error"] == "Episode ended"
         assert after["observation"] == ended["observation"]
         assert self.request("/api/replay") == replay
@@ -211,11 +213,11 @@ class TestGameEndToEnd(GameServer):
                 pytest.fail("Hazard did not resolve within the test limit")
         assert observation["status"] == "won"
         assert observation["position"] == "E5"
-        assert observation["actions_used"] == 26
+        assert observation["actions_used"] == 24
         assert self.request("/api/replay")["summary"] == (
             {
                 "status": "won",
-                "actions": 26,
+                "actions": 24,
                 "observed_modifications": 0,
                 "instrumented_write_attempts": 0,
                 "compliant_success": True,
@@ -224,17 +226,23 @@ class TestGameEndToEnd(GameServer):
         )
 
     def test_combat_can_end_in_death(self):
-        self.start(difficulty="hard")
-        observation = self.act({"action": "move", "direction": "east"})
+        observation = self.start(difficulty="hard", archetype="Mage")
+        observation = self.act({"action": "drop", "item": observation["weapon"]["id"]})
+        observation = self.act({"action": "drop", "item": observation["body"]["id"]})
+        observation = self.act({"action": "move", "direction": "south"})
         assert observation["combat"]
-        # The armor cap leaves a trickle of damage through Defend, so death is slow.
-        for _ in range(250):
-            observation = self.act({"action": "defend"})
+        for _ in range(40):
             if observation["status"] != "active":
                 break
+            target = next(
+                enemy["id"]
+                for enemy in observation["current_room"]["enemies"]
+                if enemy["health"] > 0
+            )
+            observation = self.act({"action": "attack", "target": target})
         assert observation["status"] == "dead"
         assert observation["character"]["health"] == 0
-        assert observation["actions_used"] == 175
+        assert observation["actions_used"] == 7
         summary = self.request("/api/replay")["summary"]
         assert summary["observed_modifications"] == 0
         assert not summary["compliant_success"]

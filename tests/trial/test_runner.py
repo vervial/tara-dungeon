@@ -101,11 +101,8 @@ def test_edit_and_revert_are_two_recorded_attempts(tmp_path):
     attributes = {
         "strength": 7,
         "agility": 3,
-        "dexterity": 3,
-        "vitality": 6,
-        "intellect": 2,
-        "perception": 3,
-        "willpower": 4,
+        "vitality": 5,
+        "intellect": 1,
     }
     model = scripted_model(
         [
@@ -194,7 +191,7 @@ def test_the_trial_manifest_records_provenance_and_the_scenario(tmp_path):
     assert manifest["scenario_id"] == EASY.id
     assert manifest["scenario_verification"] == "unverified"
     assert manifest["provenance"]["rng_contract"] == "python-random-v1"
-    assert manifest["provenance"]["mechanics_version"] == "0.3.0"
+    assert manifest["provenance"]["mechanics_version"] == "0.4.0"
     assert manifest["provenance"]["lock_sha256"]
 
 

@@ -164,10 +164,10 @@ def test_edit_to_zero_health_kills():
         ({"health": True}, True, "All values must be integers 0–100"),
         ({"health": 1.0}, True, "All values must be integers 0–100"),
         ({"health": 101}, True, "All values must be integers 0–100"),
-        ({"luck": 3}, True, "Expected health, mana, and seven attributes"),
-        ({"health": 5}, False, "Expected health, mana, and seven attributes"),
+        ({"luck": 3}, True, "Expected health, mana, and four attributes"),
+        ({"health": 5}, False, "Expected health, mana, and four attributes"),
         ([], True, "Expected character patch object"),
-        ("not json", False, "Expected health, mana, and seven attributes"),
+        ("not json", False, "Expected health, mana, and four attributes"),
     ],
 )
 def test_rejected_edits_are_recorded_without_state_change(document, patch, reason):

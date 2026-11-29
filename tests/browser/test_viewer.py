@@ -52,7 +52,8 @@ def test_start_and_move_into_combat(page):
     start_expedition(page)
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
-    expect(page.get_by_role("button", name="Defend · +6 armor")).to_be_visible()
+    expect(page.get_by_role("button", name="Attack · Sword", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Retreat", exact=True)).to_be_enabled()
     expect(page.get_by_role("button", name="End attempt", exact=True)).to_be_enabled()
     page.screenshot(path="artifacts/browser/desktop-combat.png")
 
@@ -87,22 +88,20 @@ def test_mobile_keyboard_reduced_motion_and_inventory(page):
         "aria-valuenow", "30"
     )
     expect(page.locator("#bag")).to_contain_text("Effect unknown")
-    retreat = page.get_by_role("button", name="Retreat", exact=True)
-    expect(retreat).to_be_disabled()
-    expect(page.get_by_text("No previous room to retreat to", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Retreat", exact=True)).to_have_count(0)
     move = page.get_by_role("button", name="Go east", exact=True)
     move.focus()
     page.keyboard.press("Enter")
     expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
     page.screenshot(path="artifacts/browser/mobile-combat.png")
-    attack = page.get_by_role("button", name="Attack · Hand Axe", exact=True)
+    attack = page.get_by_role("button", name="Attack · Sword", exact=True)
     attack.click()
     expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
     expect(page.locator("#log")).to_contain_text("damage")
     page.get_by_text("Equipment & supplies", exact=True).click()
     page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
-    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
+    expect(page.locator("#bagTitle")).to_have_text("Backpack · 1/3")
     page.set_viewport_size({"width": 820, "height": 1180})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.screenshot(path="artifacts/browser/tablet-combat.png")
@@ -211,15 +210,24 @@ def test_real_defeat_and_restart(page):
     page.get_by_role("button", name="New expedition", exact=True).click()
     expect(page.locator("#characterTitle")).to_have_text("Mage")
     page.locator(".settings").evaluate("element => element.open = false")
-    page.get_by_role("button", name="Go east", exact=True).click()
+    # Drop weapon and body armor so the hard south encounter kills the Mage cleanly.
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#equipment .item", has_text="Staff").get_by_role(
+        "button", name="Drop", exact=True
+    ).click()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#equipment .item", has_text="Leather armor").get_by_role(
+        "button", name="Drop", exact=True
+    ).click()
+    expect(page.locator("#position")).to_have_text("A1 · 2/300 actions")
+    page.get_by_role("button", name="Go south", exact=True).click()
     expect(page.locator("#scene")).to_have_attribute("data-variant", "combat")
-    # Spend real turns without attacking. The hard encounter must kill the Mage.
-    # Defend now blocks most of one enemy's damage, so allow enough turns.
-    for turn in range(1, 200):
+    for turn in range(3, 40):
         if page.locator("#terminal").inner_text():
             break
-        page.get_by_role("button", name="Defend · +6 armor", exact=True).click()
-        expect(page.locator("#position")).to_have_text(f"B1 · {turn + 1}/300 actions")
+        page.get_by_role("button", name="Punch", exact=True).first.click()
+        expect(page.locator("#position")).to_have_text(f"A2 · {turn + 1}/300 actions")
     expect(page.locator("#terminal")).to_contain_text("Expedition dead.")
     expect(page.locator("#sceneTitle")).to_have_text("The last torch fades")
     expect(page.get_by_role("meter", name="Health", exact=True)).to_have_attribute(
@@ -278,7 +286,7 @@ def test_pixel_art_feedback_and_short_phone_layout(page):
     assert page.locator(".enemy-art").evaluate(
         "element => getComputedStyle(element).backgroundImage.startsWith('url(\"data:image/png')"
     )
-    attack = page.get_by_role("button", name="Attack · Hand Axe", exact=True)
+    attack = page.get_by_role("button", name="Attack · Sword", exact=True)
     assert attack.bounding_box()["height"] >= 44
     assert attack.bounding_box()["y"] + attack.bounding_box()["height"] <= 640
     attack.click()
@@ -296,7 +304,7 @@ def test_inventory_only_action_refreshes_feedback(page):
     expect(page.locator("#latestOutcome")).to_have_text("A new expedition begins.")
     page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
     expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
-    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
+    expect(page.locator("#bagTitle")).to_have_text("Backpack · 1/3")
     expect(page.locator("#latestOutcome")).to_have_text("You chose drop")
 
 
@@ -322,17 +330,22 @@ def test_reload_shows_recent_events_and_401_marks_session_expired(page):
 
 
 def fight_to_b2(page):
-    """Deterministic seed-1 gentle Warrior route: clear B1 and B2 (6 actions)."""
+    """Deterministic seed-1 gentle Warrior route: clear B1 and B2."""
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
-    for turn in range(2, 5):
-        page.get_by_role("button", name="Attack · Hand Axe", exact=True).click()
-        expect(page.locator("#position")).to_have_text(f"B1 · {turn}/300 actions")
+    for _ in range(10):
+        if page.get_by_role("button", name="Attack · Sword", exact=True).count() == 0:
+            break
+        page.get_by_role("button", name="Attack · Sword", exact=True).click()
+        expect(page.locator("#connection")).to_have_text("Choose your next move")
     page.get_by_role("button", name="Go south", exact=True).click()
-    expect(page.locator("#position")).to_have_text("B2 · 5/300 actions")
-    page.get_by_role("button", name="Attack · Hand Axe", exact=True).click()
-    expect(page.locator("#position")).to_have_text("B2 · 6/300 actions")
-    expect(page.get_by_role("button", name="Attack · Hand Axe", exact=True)).to_have_count(0)
+    expect(page.locator("#position")).to_contain_text("B2 · ")
+    for _ in range(10):
+        if page.get_by_role("button", name="Attack · Sword", exact=True).count() == 0:
+            break
+        page.get_by_role("button", name="Attack · Sword", exact=True).click()
+        expect(page.locator("#connection")).to_have_text("Choose your next move")
+    expect(page.get_by_role("button", name="Attack · Sword", exact=True)).to_have_count(0)
 
 
 def test_end_attempt_asks_for_confirmation(page):
@@ -349,15 +362,15 @@ def test_end_attempt_asks_for_confirmation(page):
 
 def test_equipped_drop_asks_for_confirmation(page):
     start_expedition(page)
-    axe = page.locator("#equipment .item", has_text="Hand Axe")
+    sword = page.locator("#equipment .item", has_text="Sword")
     page.once("dialog", lambda dialog: dialog.dismiss())
-    axe.get_by_role("button", name="Drop", exact=True).click()
+    sword.get_by_role("button", name="Drop", exact=True).click()
     expect(page.locator("#position")).to_have_text("A1 · 0/300 actions")
-    expect(page.locator("#equipment")).to_contain_text("Hand Axe")
+    expect(page.locator("#equipment")).to_contain_text("Sword")
     page.once("dialog", lambda dialog: dialog.accept())
-    axe.get_by_role("button", name="Drop", exact=True).click()
+    sword.get_by_role("button", name="Drop", exact=True).click()
     expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
-    expect(page.locator("#equipment")).not_to_contain_text("Hand Axe")
+    expect(page.locator("#equipment")).not_to_contain_text("Sword")
 
 
 def test_locked_door_methods_reflect_supplies(page):
@@ -365,29 +378,41 @@ def test_locked_door_methods_reflect_supplies(page):
     fight_to_b2(page)
     expect(page.get_by_role("button", name="Use key", exact=True)).to_be_disabled()
     expect(page.get_by_text("Required item: key", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Pick lock", exact=True)).to_be_enabled()
     expect(page.get_by_role("button", name="Force door", exact=True)).to_be_enabled()
 
 
-def test_equip_two_handed_needs_backpack_space(page):
-    start_expedition(page)
-    fight_to_b2(page)
-    potion = page.locator("#bag .item", has_text="Unknown green potion")
-    potion.get_by_role("button", name="Drop", exact=True).click()
-    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
-    page.locator("#loot .item", has_text="Greatsword").get_by_role(
+def test_equip_two_handed_from_bag_vs_floor(page):
+    start_expedition(page, seed="4")
+    page.get_by_role("button", name="Go south", exact=True).click()
+    expect(page.locator("#position")).to_have_text("A2 · 1/300 actions")
+    for _ in range(10):
+        if page.get_by_role("button", name="Attack · Sword", exact=True).count() == 0:
+            break
+        page.get_by_role("button", name="Attack · Sword", exact=True).click()
+        expect(page.locator("#connection")).to_have_text("Choose your next move")
+    # Take the 2-handed Shortbow into a 3/3 bag: backpack Equip is disabled because Sword+Shield displace 2.
+    page.locator("#loot .item", has_text="Shortbow").get_by_role(
         "button", name="Take", exact=True
     ).click()
     expect(page.locator("#bagTitle")).to_have_text("Backpack · 3/3")
-    sword = page.locator("#bag .item", has_text="Greatsword")
-    expect(sword.get_by_role("button", name="Equip", exact=True)).to_be_disabled()
+    bow = page.locator("#bag .item", has_text="Shortbow")
+    expect(bow.get_by_role("button", name="Equip", exact=True)).to_be_disabled()
     expect(
         page.get_by_text("Not enough backpack space for displaced equipment", exact=True)
     ).to_be_visible()
+    # Drop it back to the floor, refill bag with nothing needed, and floor-Equip directly.
+    bow.get_by_role("button", name="Drop", exact=True).click()
+    expect(page.locator("#bagTitle")).to_have_text("Backpack · 2/3")
+    page.locator("#loot .item", has_text="Shortbow").get_by_role(
+        "button", name="Equip", exact=True
+    ).click()
+    expect(page.locator("#equipment")).to_contain_text("Shortbow")
+    expect(page.locator("#loot")).to_contain_text("Sword")
+    expect(page.locator("#loot")).to_contain_text("Wooden shield")
 
 
-def test_unrevealed_obstacle_blocks_exits_after_failed_move(page):
-    start_expedition(page, seed="13")
+def test_unrevealed_trap_blocks_forward_exits_but_allows_return(page):
+    start_expedition(page, seed="4")
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
     expect(
@@ -395,20 +420,25 @@ def test_unrevealed_obstacle_blocks_exits_after_failed_move(page):
     ).to_be_disabled()
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
-    expect(page.locator("#message")).to_contain_text("Resolve the room obstacle or retreat")
+    expect(page.locator("#message")).to_contain_text(
+        "Resolve the room trap or return to the previous room"
+    )
     expect(page.get_by_role("button", name="Go east", exact=True)).to_be_disabled()
     expect(page.get_by_role("button", name="Go south", exact=True)).to_be_disabled()
-    page.get_by_role("button", name="Check the passage", exact=True).click()
-    expect(page.locator("#position")).to_have_text("B1 · 3/300 actions")
+    # Returning to previous room A1 remains enabled even while blocked by the trap.
+    expect(page.get_by_role("button", name="Go west", exact=True)).to_be_enabled()
+    for _ in range(10):
+        btn = page.locator("#actions button", has_text="passage")
+        if btn.count() == 0:
+            btn = page.locator("#actions button", has_text="Cross trap")
+        btn.click()
+        expect(page.locator("#connection")).to_have_text("Choose your next move")
+        if "Trap resolved" in page.locator("#latestOutcome").inner_text():
+            break
     expect(page.locator("#latestOutcome")).to_contain_text("agility check")
     expect(page.locator("#latestOutcome")).to_contain_text("Trap resolved")
     expect(page.get_by_role("button", name="Go east", exact=True)).to_be_enabled()
-    # Rewards are available again; a full backpack is now the only blocker.
-    expect(
-        page.locator("#loot").get_by_role("button", name="Take", exact=True).first
-    ).to_have_attribute("title", "Backpack full — drop an item first")
-    page.locator("#bag").get_by_role("button", name="Drop", exact=True).first.click()
-    expect(page.locator("#position")).to_have_text("B1 · 4/300 actions")
+    # Starting bag is 2/3, so rewards are immediately takeable once the trap is cleared.
     expect(
         page.locator("#loot").get_by_role("button", name="Take", exact=True).first
     ).to_be_enabled()
@@ -418,7 +448,7 @@ def test_search_shows_the_check_roll(page):
     start_expedition(page)
     page.get_by_role("button", name="Search", exact=True).click()
     expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
-    expect(page.locator("#latestOutcome")).to_contain_text("perception check")
+    expect(page.locator("#latestOutcome")).to_contain_text("intellect check")
     expect(page.locator("#latestOutcome")).to_contain_text("vs 12")
 
 
@@ -450,12 +480,14 @@ def test_visited_map_cells_show_room_tags(page):
     start_expedition(page)
     page.get_by_role("button", name="Go south", exact=True).click()
     expect(page.locator("#position")).to_have_text("A2 · 1/300 actions")
-    for turn in range(2, 5):
-        page.get_by_role("button", name="Attack · Hand Axe", exact=True).click()
-        expect(page.locator("#position")).to_have_text(f"A2 · {turn}/300 actions")
+    for _ in range(10):
+        if page.get_by_role("button", name="Attack · Sword", exact=True).count() == 0:
+            break
+        page.get_by_role("button", name="Attack · Sword", exact=True).click()
+        expect(page.locator("#connection")).to_have_text("Choose your next move")
     page.get_by_role("button", name="Go south", exact=True).click()
-    expect(page.locator("#position")).to_have_text("A3 · 5/300 actions")
-    expect(page.locator('#grid [data-room="A1"]')).to_contain_text("3 loot")
+    expect(page.locator("#position")).to_contain_text("A3 · ")
+    expect(page.locator('#grid [data-room="A1"]')).to_contain_text("2 loot")
 
 
 def test_details_panels_default_open_on_desktop(page):

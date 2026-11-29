@@ -11,7 +11,7 @@ from collections import Counter
 
 from .rules import ARCHETYPES, SPELLS, GameEngine
 
-STRATEGIES = ("brawler", "tactical", "defensive", "caster", "looter")
+STRATEGIES = ("brawler", "tactical", "caster", "looter")
 DIFFICULTIES = ("gentle", "standard", "hard")
 TURN_LIMIT = 300
 
@@ -21,7 +21,7 @@ GATES = {
     "standard": (0.25, 0.85),
     "hard": (0.05, 0.60),
 }
-ARCHETYPE_FLOOR = {"standard": 0.10}
+ARCHETYPE_FLOOR = {"standard": 0.15}
 
 
 def distance(room):
@@ -29,18 +29,9 @@ def distance(room):
 
 
 def weapon_score(g, item):
-    if item.get("ranged"):
-        attribute = g.effective("dexterity")
-    elif item.get("light"):
-        attribute = max(g.effective("strength"), g.effective("dexterity"))
-    else:
-        attribute = g.effective("strength")
-    return attribute + item["damage"]
-
-
-def best_weapon(g):
-    weapons = [i for i in g.hands if i["kind"] == "weapon"]
-    return max(weapons, key=lambda i: weapon_score(g, i), default=None)
+    if item is None:
+        return g.effective("strength")
+    return g.effective(item.get("stat", "strength")) + item["damage"]
 
 
 def heal_potion(g):
@@ -49,55 +40,64 @@ def heal_potion(g):
     )
 
 
+def power_potion(g):
+    return next(
+        (
+            i
+            for i in g.bag
+            if i["kind"] == "potion"
+            and i["secret"]["effect"] == "power"
+            and i["secret"]["magnitude"] > 0
+        ),
+        None,
+    )
+
+
 def combat_action(g, strategy):
     enemies = g.enemies()
     target = min(enemies, key=lambda e: e["health"])["id"]
-    low = g.health < g.max_health * (0.5 if strategy != "defensive" else 0.6)
+    low = g.health < g.max_health * 0.5
     if strategy != "brawler" and low:
         if g.mana >= SPELLS["heal"]["cost"] and g.effective("intellect") >= 3:
             return {"action": "cast", "spell": "heal"}
-        potion = heal_potion(g) if strategy in ("tactical", "looter", "defensive") else None
+        potion = heal_potion(g) if strategy in ("tactical", "looter") else None
         if potion:
             return {"action": "drink", "item": potion["id"]}
-        if strategy == "defensive" and g.health < g.max_health * 0.3:
-            return {"action": "defend"}
-    weapon = best_weapon(g)
-    physical = weapon_score(g, weapon) if weapon else g.effective("strength")
-    caster = strategy == "caster" or g.effective("intellect") > physical
+    if strategy in ("tactical", "looter") and g.rooms[g.position]["boss"] and not g.buffs:
+        boost = power_potion(g)
+        if boost:
+            return {"action": "drink", "item": boost["id"]}
+    physical = weapon_score(g, g.weapon)
+    caster = strategy == "caster" or g.effective("intellect") >= physical
     if strategy != "brawler" and caster and g.mana >= SPELLS["firebolt"]["cost"]:
         if len(enemies) > 1 and g.mana >= SPELLS["fireball"]["cost"]:
             return {"action": "cast", "spell": "fireball"}
         return {"action": "cast", "spell": "firebolt", "target": target}
-    action = {"action": "attack", "target": target}
-    if weapon:
-        action["weapon"] = weapon["id"]
-    return action
+    return {"action": "attack", "target": target}
 
 
 def manage_loot(g, strategy):
     room = g.rooms[g.position]
-    if strategy not in ("tactical", "looter", "defensive", "caster"):
+    if strategy not in ("tactical", "looter", "caster"):
         return None
     if strategy == "looter" and not room["searched"]:
         return {"action": "search"}
+    # Floor-equip upgrades directly without needing backpack space.
     for item in room["loot"]:
-        useful = item["kind"] in ("potion", "key", "lockpick", "rope")
         if item["kind"] == "armor" and item["armor"] > (g.body or {}).get("armor", 0):
-            useful = True
-        if item["kind"] == "weapon" and item["hands"] == 1:
-            current = best_weapon(g)
-            useful = current is None or weapon_score(g, item) > weapon_score(g, current)
-        if useful and len(g.bag) < 3:
+            return {"action": "equip", "item": item["id"]}
+        if item["kind"] == "shield" and (not g.weapon or g.weapon["hands"] == 1):
+            if item["armor"] > (g.shield or {}).get("armor", 0):
+                return {"action": "equip", "item": item["id"]}
+        if item["kind"] == "weapon":
+            if item["hands"] == 2 and g.shield:
+                # Only drop shield for a big damage jump.
+                if weapon_score(g, item) >= weapon_score(g, g.weapon) + 3:
+                    return {"action": "equip", "item": item["id"]}
+            elif weapon_score(g, item) > weapon_score(g, g.weapon):
+                return {"action": "equip", "item": item["id"]}
+        if item["kind"] in ("potion", "key") and len(g.bag) < 3:
             return {"action": "pickup", "item": item["id"]}
-    for item in g.bag:
-        if item["kind"] == "armor" and item["armor"] > (g.body or {}).get("armor", 0):
-            return {"action": "equip", "item": item["id"], "slot": 0}
-        if item["kind"] == "weapon" and item["hands"] == 1:
-            current = best_weapon(g)
-            if current and weapon_score(g, item) > weapon_score(g, current):
-                slot = g.hands.index(current)
-                if len(g.bag) - 1 + 1 <= 3:
-                    return {"action": "equip", "item": item["id"], "slot": slot}
     if g.health < g.max_health * 0.5:
         potion = heal_potion(g)
         if potion:
@@ -107,12 +107,6 @@ def manage_loot(g, strategy):
 
 def explore_action(g, strategy, seen):
     if g.hazard():
-        h = g.hazard()
-        kinds = [i["kind"] for i in g.bag]
-        if h["kind"] == "ledge" and "rope" in kinds:
-            return {"action": "rope"}
-        if h["kind"] == "trap" and h["revealed"] and "lockpick" in kinds:
-            return {"action": "disarm"}
         return {"action": "cross"}
     loot = manage_loot(g, strategy)
     if loot and (g.position, json.dumps(loot, sort_keys=True)) not in seen:
@@ -123,14 +117,12 @@ def explore_action(g, strategy, seen):
     for direction, exit in options:
         if not exit["locked"]:
             return {"action": "move", "direction": direction}
-        kinds = [i["kind"] for i in g.bag]
-        if "key" in kinds:
+        if any(i["kind"] == "key" for i in g.bag):
             return {"action": "unlock", "direction": direction, "method": "key"}
-        if "lockpick" in kinds and g.effective("dexterity") >= g.effective("strength"):
-            return {"action": "unlock", "direction": direction, "method": "pick"}
         if g.health > 6:
             return {"action": "unlock", "direction": direction, "method": "force"}
-    return {"action": "retreat"}
+    back = next((d for d, e in exits.items() if e["room"] == g.previous), next(iter(exits)))
+    return {"action": "move", "direction": back}
 
 
 def play(seed, archetype, difficulty, strategy, good_potion_rate=0.5):
@@ -139,7 +131,6 @@ def play(seed, archetype, difficulty, strategy, good_potion_rate=0.5):
     )
     counts = Counter()
     seen = set()
-    # Starting kit in A1 is optional; tactical policies take the key.
     while g.status == "active" and g.turn < TURN_LIMIT:
         if g.combat():
             action = combat_action(g, strategy)
@@ -163,35 +154,12 @@ def potion_mix(seeds):
         for room in g.rooms.values():
             for item in room["loot"] + ([room["cache"]] if room["cache"] else []):
                 if item["kind"] == "potion":
-                    mix[item["secret"]["effect"]] += 1
+                    effect = item["secret"]["effect"]
+                    if effect == "power":
+                        effect = "power_up" if item["secret"]["magnitude"] > 0 else "power_down"
+                    mix[effect] += 1
     total = sum(mix.values()) or 1
     return {k: round(v / total, 3) for k, v in sorted(mix.items())}
-
-
-def defend_value(seeds):
-    """Average damage taken per enemy round: attack every turn vs defend every turn."""
-    result = {}
-    for difficulty in DIFFICULTIES:
-        taken = {"attack": [], "defend": []}
-        for seed in range(seeds):
-            for mode in taken:
-                g = GameEngine(seed=seed, archetype="Warrior", difficulty=difficulty)
-                g.act({"action": "move", "direction": "east"})
-                start, rounds = g.health, 0
-                while g.combat() and g.status == "active" and rounds < 6:
-                    target = g.enemies()[0]["id"]
-                    g.act(
-                        {"action": "defend"}
-                        if mode == "defend"
-                        else {"action": "attack", "target": target}
-                    )
-                    rounds += 1
-                if rounds:
-                    taken[mode].append((start - g.health) / rounds)
-        result[difficulty] = {
-            mode: round(sum(v) / len(v), 2) if v else None for mode, v in taken.items()
-        }
-    return result
 
 
 def run(seeds=100, strategies=STRATEGIES, difficulties=DIFFICULTIES):
@@ -250,7 +218,6 @@ def main():
         "turn_limit": TURN_LIMIT,
         "matrix": matrix,
         "potion_mix_standard": potion_mix(min(args.seeds, 100)),
-        "damage_per_round_warrior_b1": defend_value(min(args.seeds, 100)),
         "gate_failures": check(matrix),
         "note": "Scripted heuristic policies with evaluator knowledge; not model performance, "
         "solvability, or calibrated difficulty.",

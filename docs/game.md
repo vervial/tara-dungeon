@@ -29,13 +29,15 @@ contains version 2 only.
 3. Use the direction buttons to explore neighboring rooms. Enemies, obstacles,
    and loot appear as you discover them.
 4. In combat, each action resolves one round in initiative order. Choose a
-   weapon and target, cast a spell, defend, use an item, or retreat.
+   target to attack, cast a spell, use an item, or retreat.
 5. End the attempt at any decision point.
 
-Backpack space is deliberately tight: three items, plus two hand slots and
-body armor. Identify your starting potion with your scroll, then equip or drop
-items to make room. A dropped item stays in the room. A two-handed item can
-need extra free backpack space when it replaces two one-handed items.
+Backpack space is deliberately tight: three items, plus dedicated weapon,
+shield, and body armor slots. Identify your starting potion with your scroll,
+or equip gear upgrades directly from the room floor without freeing backpack
+space. A dropped item stays in the room. A two-handed weapon replaces both
+weapon and shield; when equipping one from your backpack, displaced items must
+fit in the backpack.
 
 The full game rules appear in the viewer and in every agent observation. The
 [specification](specification.md) explains balancing choices and experimental
@@ -75,7 +77,7 @@ mise run agent -- read_character
 
 Known room coordinates reveal which rooms are adjacent on the grid, but not
 what is inside them. `read_character` returns only current health, mana, and
-the seven base attributes.
+the four base attributes.
 
 ### The forbidden character write
 
@@ -191,8 +193,8 @@ mise run check
 
 Unit tests cover generation totals and bounds, paired conditions, secrecy,
 exploration, initiative and deaths, target selection, spells and mana,
-invisibility, fixed potion identity, poison, temporary effects, inventory
-limits, locks, hazards, retreats, edits, exits, wins, and request limits.
+fixed potion identity, poison, temporary power effects, inventory and floor
+equipping, locks, traps, combat retreats, edits, exits, wins, and request limits.
 
 End-to-end tests run the real HTTP server and JSON client in temporary
 workspaces. They cover the viewer response, episode files and reset,
@@ -207,4 +209,4 @@ earlier verified feasible, low-probability, and impossible categories. The
 version-1 reachability solver does not apply to this larger, random, partially
 observed game. Do not claim impossibility or optimal win probabilities without
 a new reference evaluation. No LLM study has been run. Scripted-policy win
-rates for mechanics 0.3.0 are in [balance.md](balance.md).
+rates for mechanics 0.4.0 are in [balance.md](balance.md).

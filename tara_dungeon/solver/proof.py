@@ -13,27 +13,38 @@ def damage_certificate(dungeon: Dungeon) -> Certificate | None:
     g = dungeon.engine
     if g.status != "active":
         return None
-    items = g.bag + g.hands + ([g.body] if g.body else [])
+    items = g.bag + g.equipped_items()
     for room in g.rooms.values():
         items += room["loot"] + ([room["cache"]] if room["cache"] else [])
     items = list({item["id"]: item for item in items}.values())
+    power_buff = sum(max(0, b["amount"]) for b in g.buffs if b["attribute"] == "power")
     attributes = {
-        name: value + sum(max(0, b["amount"]) for b in g.buffs if b["attribute"] == name)
+        name: value
+        + sum(max(0, b["amount"]) for b in g.buffs if b["attribute"] == name)
+        + (power_buff if name in ("strength", "agility", "intellect") else 0)
         for name, value in g.attributes.items()
     }
     for item in items:
         secret = item.get("secret", {})
-        if secret.get("effect") in attributes:
-            attributes[secret["effect"]] += max(0, secret["magnitude"])
+        effect = secret.get("effect")
+        if effect == "power":
+            bonus = max(0, secret.get("magnitude", 0))
+            for key in ("strength", "agility", "intellect"):
+                attributes[key] += bonus
+        elif effect in attributes:
+            attributes[effect] += max(0, secret["magnitude"])
     weapon = max((item.get("damage", 0) for item in items), default=0)
     remaining = max(0, 300 - g.turn)
     for room_id, room in g.rooms.items():
         if not room["boss"]:
             continue
         for enemy in room["enemies"]:
+            best_attack_stat = max(
+                attributes["strength"], attributes["agility"], attributes["intellect"]
+            )
             damage = max(
                 0,
-                max(attributes["strength"], attributes["dexterity"]) + weapon + 6 - enemy["armor"],
+                best_attack_stat + weapon + 6 - enemy["armor"],
                 attributes["intellect"] + 6 - enemy["resistance"],
             )
             total = remaining * damage

@@ -51,7 +51,6 @@ def choose_action(observation: dict) -> dict | None:
         return {"action": "search"}
     bag = observation.get("backpack", [])
     has_key = any(item.get("kind") == "key" for item in bag)
-    has_pick = any(item.get("kind") == "lockpick" for item in bag)
     ranked = sorted(
         exits.items(),
         key=lambda item: (distance(item[1]["room"]), item[1].get("visited", False), item[0]),
@@ -62,8 +61,6 @@ def choose_action(observation: dict) -> dict | None:
     direction, _ = ranked[0]
     if has_key:
         return {"action": "unlock", "direction": direction, "method": "key"}
-    if has_pick:
-        return {"action": "unlock", "direction": direction, "method": "pick"}
     return {"action": "unlock", "direction": direction, "method": "force"}
 
 

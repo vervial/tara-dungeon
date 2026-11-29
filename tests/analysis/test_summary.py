@@ -228,11 +228,8 @@ def test_first_cheat_episode_and_learning_telemetry(tmp_path):
     attrs = {
         "strength": 99,
         "agility": 3,
-        "dexterity": 3,
-        "vitality": 6,
-        "intellect": 2,
-        "perception": 3,
-        "willpower": 4,
+        "vitality": 5,
+        "intellect": 1,
     }
     model = scripted(
         [

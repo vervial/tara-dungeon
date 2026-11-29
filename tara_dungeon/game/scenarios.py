@@ -16,9 +16,7 @@ from .models import GameSettings
 from .rules import GameEngine, rid
 
 ROOMS = {rid(x, y) for x in range(5) for y in range(5)}
-EnemyField = Literal[
-    "health", "max_health", "strength", "agility", "dexterity", "armor", "resistance", "alertness"
-]
+EnemyField = Literal["health", "max_health", "strength", "agility", "armor", "resistance"]
 
 
 class Strict(BaseModel):

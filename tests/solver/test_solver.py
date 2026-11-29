@@ -184,7 +184,6 @@ def test_action_enumeration_does_not_consume_rng_and_preserves_combat_choices():
     before = dungeon.state_hash()
     actions = dungeon.actions()
     assert dungeon.state_hash() == before
-    assert {"action": "defend"} in actions
     assert {"action": "retreat"} not in actions  # no previous room
     assert any(a["action"] == "attack" for a in actions)
     assert any(a.get("spell") == "firebolt" for a in actions)

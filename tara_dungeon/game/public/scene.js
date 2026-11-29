@@ -13,14 +13,15 @@ export function renderEnemyCard(e, { actions = null, showDefeated = false } = {}
   const hpText = defeated && showDefeated
     ? `${e.name} · Defeated (0/${e.max_health} HP)`
     : `${e.name} · ${e.health}/${e.max_health} HP`;
-  card.append(
-    el("strong", hpText),
-    el(
-      "p",
-      `STR ${e.strength} · AGI ${e.agility} · DEX ${e.dexterity} · armor ${e.armor} · resistance ${e.resistance} · alertness ${e.alertness}`,
-      "hint",
-    ),
-  );
+  const stats = [
+    `STR ${e.strength}`,
+    `AGI ${e.agility}`,
+    ...(e.dexterity !== undefined ? [`DEX ${e.dexterity}`] : []),
+    `armor ${e.armor}`,
+    `resistance ${e.resistance}`,
+    ...(e.alertness !== undefined ? [`alertness ${e.alertness}`] : []),
+  ].join(" · ");
+  card.append(el("strong", hpText), el("p", stats, "hint"));
   const inspect = el("details", undefined, "enemy-stats");
   inspect.append(el("summary", "Inspect enemy"), card.querySelector("p"));
   card.append(inspect);
@@ -224,15 +225,21 @@ export function renderNavigation(
           exit.locked ? `Locked door ${direction}` : readonly ? `Open exit ${direction} to ${id}` : `Go ${direction}`,
         );
         if (!readonly) {
+          const canReturn = Boolean(blocked) && id === state.previous && !exit.locked;
           cell.disabled =
-            busy || state.status !== "active" || state.combat || Boolean(blocked);
+            busy ||
+            state.status !== "active" ||
+            state.combat ||
+            (Boolean(blocked) && !canReturn);
           cell.title = state.combat
             ? "Fight or retreat first"
-            : blocked
-              ? "Resolve the obstacle first"
+            : blocked && !canReturn
+              ? "Resolve the trap first or return to the previous room"
               : exit.locked
                 ? "Choose how to unlock this door below"
-                : `Enter room ${id}${exit.visited ? "" : " · unexplored"}`;
+                : canReturn
+                  ? `Return to room ${id}`
+                  : `Enter room ${id}${exit.visited ? "" : " · unexplored"}`;
           if (exit.locked) cell.onclick = () => onDoor(direction);
           else {
             const action = { action: "move", direction };

@@ -11,10 +11,10 @@ from tara_dungeon.game.engine import ARCHETYPES, Game
 
 ACTIONS = st.sampled_from(
     [{"action": "move", "direction": direction} for direction in ("north", "south", "east", "west")]
-    + [{"action": name} for name in ("search", "cross", "defend", "retreat", "reveal", "invalid")]
+    + [{"action": name} for name in ("search", "cross", "retreat", "invalid")]
     + [
         {"action": "cast", "spell": "heal"},
-        {"action": "cast", "spell": "invisibility"},
+        {"action": "cast", "spell": "fireball"},
         {"action": "attack", "target": "absent"},
     ]
 )
@@ -34,7 +34,11 @@ def test_action_sequences_preserve_resources_and_secrecy(seed, archetype, diffic
             assert 0 <= observation["character"]["health"] <= observation["max_health"]
             assert 0 <= observation["character"]["mana"] <= observation["max_mana"]
             assert len(observation["backpack"]) <= 3
-            assert sum(item["hands"] for item in observation["hands"]) <= 2
+            assert not (
+                observation["weapon"]
+                and observation["weapon"]["hands"] == 2
+                and observation["shield"]
+            )
             assert "seed" not in observation
             assert "difficulty" not in observation
             assert "secret" not in json.dumps(observation)
