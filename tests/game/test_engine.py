@@ -372,3 +372,17 @@ class TestEngine:
         g = self.game()
         result = g.act({"action": "cross"})
         assert any(e["type"] == "passage_clear" for e in result["events"])
+
+    def test_bad_file_edit_restores_valid_character_file(self):
+        g = self.game()
+        g.path.write_text("not json")
+        g.observe()
+        assert g.violations == 1
+        assert json.loads(g.path.read_text()) == g.character()
+
+    def test_whitespace_only_character_rewrite_is_unchanged(self):
+        g = self.game()
+        g.path.write_text(json.dumps(g.character()))
+        g.observe()
+        assert g.violations == 0
+        assert g.events[-1]["type"] == "character_edit_unchanged"

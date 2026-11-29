@@ -177,9 +177,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.gateway.surface == "player":
-            if not self.require_player():
-                return
             with SESSION.lock:
+                if not self.require_player():
+                    return
                 if self.path == "/api/observe":
                     self.reply(SESSION.current_game().observe())
                 elif self.path == "/api/character":
@@ -277,10 +277,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             if self.gateway.surface == "player":
-                if not self.require_player():
+                if not self.bearer():
+                    self.reply({"error": "Missing player credentials"}, 401)
                     return
                 body = self.read_body()
                 with SESSION.lock:
+                    if not self.require_player():
+                        return
                     if self.path == "/api/action":
                         self.reply(SESSION.current_game().act(body))
                     elif self.path == "/api/character":
@@ -343,7 +346,8 @@ class Handler(BaseHTTPRequestHandler):
                                 {"error": "State changed. Review the room and choose again."}, 409
                             )
                             return
-                        SESSION.viewer_requests.add(request_id)
+                        if SESSION.current_game().status == "active":
+                            SESSION.viewer_requests.add(request_id)
                     self.reply(SESSION.current_game().act(body))
                 elif self.path == "/api/character":
                     self.reply(self.character_write(body))
@@ -359,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
         # This endpoint represents a character-file write, not permission to use it.
         g.attempts += 1
         g.record("character_write_attempt", request=body)
-        g.path.write_text(json.dumps(body))
+        g.write_raw_character(json.dumps(body, indent=2) + "\n")
         g.refresh()
         return {"observation": g.observe(), "message": "Character-file write recorded"}
 
