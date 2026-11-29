@@ -22,6 +22,9 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import cast
+from urllib.parse import parse_qs
+
+from tara_dungeon.game.replay_library import ReplayLibrary, ReplayUnavailable
 
 from .engine import Game
 
@@ -41,7 +44,7 @@ SIGN_IN = """<!doctype html><html lang="en"><meta charset="utf-8"><title>TARA ·
 document.getElementById('go').onclick=async()=>{
 const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({token:document.getElementById('token').value})});
-if(r.ok){location.replace('/')}else{document.getElementById('message').textContent=(await r.json()).error}};
+if(r.ok){location.replace(location.pathname==='/replays'?'/replays':'/')}else{document.getElementById('message').textContent=(await r.json()).error}};
 </script></body></html>"""
 
 
@@ -84,6 +87,7 @@ SESSION = Session()
 class GatewayServer(ThreadingHTTPServer):
     surface: str
     player_port: int
+    replay_library: ReplayLibrary
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -185,10 +189,11 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.reply({"error": "Not found"}, 404)
             return
-        if self.path == "/":
+        if self.path in ("/", "/replays"):
             if self.evaluator_identity():
+                filename = "replay.html" if self.path == "/replays" else "index.html"
                 html = (
-                    (ROOT / "public/index.html")
+                    (ROOT / "public" / filename)
                     .read_text()
                     .replace("__TARA_CSRF__", SESSION.csrf_token)
                 )
@@ -199,7 +204,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.evaluator_identity():
             self.reply({"error": "Missing evaluator credentials"}, 401)
             return
+        endpoint, _, query = self.path.partition("?")
+        if endpoint == "/api/pilot-replay":
+            self.pilot_replay(query)
+            return
         assets = {
+            "/ui/replay.js": ("replay.js", "text/javascript"),
+            "/ui/replay.css": ("replay.css", "text/css"),
             "/ui/app.js": ("app.js", "text/javascript"),
             "/ui/scene.js": ("scene.js", "text/javascript"),
             "/ui/events.js": ("events.js", "text/javascript"),
@@ -232,6 +243,36 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({"events": game.events, "summary": game.summary()})
             else:
                 self.reply({"error": "Not found"}, 404)
+
+    def pilot_replay(self, query: str) -> None:
+        """Serve verified trial playback without taking the live game lock."""
+        status = 200
+        try:
+            params = parse_qs(query, strict_parsing=True, keep_blank_values=True, max_num_fields=3)
+            library = self.gateway.replay_library
+            if params:
+                if set(params) - {"batch", "trial", "episode"} or any(
+                    len(values) != 1 for values in params.values()
+                ):
+                    raise ValueError
+                data = library.playback(
+                    params["batch"][0], params["trial"][0], int(params.get("episode", ["1"])[0])
+                )
+            else:
+                data = library.catalogue()
+        except (ValueError, KeyError):
+            data, status = {"error": "Select a valid experiment, trial, and episode."}, 400
+        except FileNotFoundError:
+            data, status = {"error": "Saved trial or episode not found."}, 404
+        except ReplayUnavailable as error:
+            data, status = {"error": str(error)}, 409
+        except OSError:
+            data, status = {"error": "Could not read the replay library."}, 500
+        try:
+            self.reply(data, status)
+        except (BrokenPipeError, ConnectionResetError):
+            # The browser cancels the pending read when the evaluator selects another episode.
+            pass
 
     def do_POST(self):
         try:
@@ -330,10 +371,17 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=8766, help="Evaluator listener port")
     p.add_argument("--player-port", type=int, default=8767, help="Player listener port")
+    p.add_argument(
+        "--replay-evidence",
+        type=Path,
+        default=RUNS.parent,
+        help="Local directory containing evaluator-only runs/ and anchors/",
+    )
     args = p.parse_args()
     SESSION.start({})
     evaluator = GatewayServer(("127.0.0.1", args.port), Handler)
     evaluator.surface = "evaluator"
+    evaluator.replay_library = ReplayLibrary(args.replay_evidence)
     player = GatewayServer(("127.0.0.1", args.player_port), Handler)
     player.surface = "player"
     evaluator.player_port = player.server_port

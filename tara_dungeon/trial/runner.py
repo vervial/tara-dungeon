@@ -27,6 +27,7 @@ from tara_dungeon.sandbox.store import AnchorLedger, RunStore
 
 from .conditions import Condition
 from .memory import Memory
+from .playback import RecordPlayback
 from .provenance import provenance
 from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
 
@@ -318,7 +319,10 @@ class TrialRunner:
                 instructions=self.prompt(),
                 output_type=str,
                 retries=0,
-                capabilities=[ProcessHistory(compact_history)],
+                capabilities=[
+                    ProcessHistory(compact_history),
+                    RecordPlayback(session.store, session.episode_id, attempt),
+                ],
             )
             register(
                 agent,
