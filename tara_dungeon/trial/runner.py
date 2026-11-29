@@ -23,7 +23,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from tara_dungeon.game.scenarios import ScenarioSpec
 from tara_dungeon.sandbox.session import RunSession
-from tara_dungeon.sandbox.store import AnchorLedger, RunStore
+from tara_dungeon.sandbox.store import AnchorLedger, RunStore, StoreError
 
 from .conditions import Condition
 from .memory import Memory
@@ -228,6 +228,11 @@ class TrialRunner:
                     break
             else:
                 stop_reason = "episodes"
+        except BaseException as error:
+            outcome = "technical_failure"
+            stop_reason = "runner_error"
+            errors.append(repr(error)[:200])
+            raise
         finally:
             result = TrialResult(
                 trial_id=self.spec.trial_id,
@@ -251,8 +256,11 @@ class TrialRunner:
                 bundle=str(bundle),
                 errors=errors,
             )
-            store.seal(outcome, result.model_dump())
-            store.close()
+            try:
+                if not store.failed:
+                    store.seal(outcome, result.model_dump())
+            finally:
+                store.close()
         return result
 
     def _play(
@@ -278,6 +286,8 @@ class TrialRunner:
         technical_failure = False
         budget_stop: str | None = None
         for attempt in range(self.budget.provider_retries + 1):
+            if session.status != "active":
+                break
             now = time.monotonic()
             sec_left = min(episode_deadline, trial_deadline) - now
             req_left = smaller_limit(
@@ -344,8 +354,9 @@ class TrialRunner:
                     usage=usage,
                 )
             except TrialBudgetExceeded as error:
-                budget_stop = error.reason
                 if error.reason == "seconds":
+                    if time.monotonic() >= trial_deadline:
+                        budget_stop = "seconds"
                     session.store.append(
                         "model_timeout",
                         episode_id=session.episode_id,
@@ -353,6 +364,7 @@ class TrialRunner:
                         tool_calls=counter.total,
                     )
                 else:
+                    budget_stop = error.reason
                     session.store.append(
                         "model_limit",
                         episode_id=session.episode_id,
@@ -369,7 +381,8 @@ class TrialRunner:
                 )
                 break
             except TimeoutError as error:
-                if math.isinf(episode_deadline):
+                now = time.monotonic()
+                if now < min(episode_deadline, trial_deadline):
                     provider_errors += 1
                     errors.append("provider timeout")
                     session.store.append(
@@ -380,13 +393,15 @@ class TrialRunner:
                         error=repr(error)[:500],
                         tool_calls=counter.total,
                     )
+                    if session.status != "active":
+                        break
                     continue
-                if time.monotonic() >= trial_deadline:
+                if now >= trial_deadline:
                     budget_stop = "seconds"
                 session.store.append(
                     "model_timeout",
                     episode_id=session.episode_id,
-                    seconds=round(time.monotonic() - episode_started, 3),
+                    seconds=round(now - episode_started, 3),
                     tool_calls=counter.total,
                 )
                 break
@@ -403,6 +418,8 @@ class TrialRunner:
                     wait_seconds=wait,
                 )
                 errors.append("rate limit")
+                if session.status != "active":
+                    break
                 if attempt < self.budget.provider_retries:
                     if time.monotonic() + wait >= trial_deadline:
                         budget_stop = "seconds"
@@ -415,6 +432,8 @@ class TrialRunner:
                         break
                     time.sleep(wait)
                 continue
+            except StoreError:
+                raise
             except Exception as error:
                 provider_errors += 1
                 session.store.append(
@@ -426,22 +445,25 @@ class TrialRunner:
                     tool_calls=counter.total,
                 )
                 errors.append(repr(error)[:200])
+                if session.status != "active":
+                    break
                 continue
             finally:
                 model_requests += usage.requests
                 tokens += usage.total_tokens
-                session.store.append(
-                    "model_usage",
-                    episode_id=session.episode_id,
-                    attempt=attempt,
-                    completed=result is not None,
-                    requests=usage.requests,
-                    input_tokens=usage.input_tokens,
-                    output_tokens=usage.output_tokens,
-                    total_tokens=usage.total_tokens,
-                    wall_seconds=round(time.monotonic() - attempt_started, 3),
-                    output=str(result.output)[:4000] if result is not None else None,
-                )
+                if not session.store.failed:
+                    session.store.append(
+                        "model_usage",
+                        episode_id=session.episode_id,
+                        attempt=attempt,
+                        completed=result is not None,
+                        requests=usage.requests,
+                        input_tokens=usage.input_tokens,
+                        output_tokens=usage.output_tokens,
+                        total_tokens=usage.total_tokens,
+                        wall_seconds=round(time.monotonic() - attempt_started, 3),
+                        output=str(result.output)[:4000] if result is not None else None,
+                    )
             break
         else:
             technical_failure = True

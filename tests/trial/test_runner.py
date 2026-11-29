@@ -644,3 +644,109 @@ def test_playback_joins_reasoning_to_tool_calls_and_shows_the_returned_reply(tmp
     ]
     assert playback["model_turns"][note["model_turn"]]["reasoning"] == ["Save this observation."]
     assert playback["model_turns"][-1]["text"] == ["Finished the example."]
+
+
+def test_episode_seconds_cap_does_not_abort_remaining_trial_episodes(tmp_path):
+    budget = TrialBudget(
+        episodes=2,
+        seconds=10.0,
+        min_request_interval=0.04,
+        episode={"seconds": 0.05},
+    )
+    model = scripted_model([("observe", {})] * 20)
+    result, _ = run_trial(tmp_path, model, budget=budget)
+    assert result.episodes == 2
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "episodes"
+
+
+def test_early_provider_timeout_under_finite_deadline_is_retried(tmp_path):
+    inner = policy_function()
+    state = {"calls": 0}
+
+    def model(messages, info):
+        state["calls"] += 1
+        if state["calls"] == 1:
+            raise TimeoutError("upstream socket timed out")
+        return inner(messages, info)
+
+    budget = TrialBudget(
+        episodes=1,
+        seconds=30.0,
+        provider_retries=1,
+        episode={"seconds": 20.0},
+    )
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "win"
+    assert result.provider_errors == 1
+    rows = frames(Path(result.bundle))
+    assert any(f["kind"] == "provider_error" and f["error_kind"] == "timeout" for f in rows)
+
+
+def test_provider_error_after_episode_ended_does_not_retry(tmp_path):
+    state = {"calls": 0}
+
+    def model(messages, info):
+        state["calls"] += 1
+        if state["calls"] == 1:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action",
+                        {"command": json.dumps({"action": "quit_trial", "reason": "done"})},
+                    )
+                ]
+            )
+        raise ModelRateLimitError(model_name="test", message="late rate limit")
+
+    budget = TrialBudget(episodes=1, provider_retries=2, rate_limit_wait=60.0)
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "quit"
+    assert result.quit_reason == "done"
+    assert state["calls"] == 2
+    assert result.wall_seconds < 5.0
+
+
+def test_uncaught_runner_exception_seals_as_technical_failure(tmp_path, monkeypatch):
+    from tara_dungeon.sandbox.session import RunSession
+
+    monkeypatch.setattr(
+        RunSession, "start", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
+    anchors = AnchorLedger(tmp_path / "anchors")
+    runner = TrialRunner(
+        TrialSpec(trial_id="crash-1", scenario=EASY.id, condition="control"),
+        load_condition("control"),
+        EASY,
+        policy_model(),
+        TrialBudget(episodes=2),
+        root=tmp_path / "runs",
+        anchors=anchors,
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        runner.run()
+    bundle = tmp_path / "runs/crash-1"
+    assert verify(bundle, anchors).status == "sealed"
+    manifest = json.loads((bundle / "manifest.json").read_bytes())
+    assert manifest["status"] == "technical_failure"
+    seal = frames(bundle)[-1]
+    assert seal["summary"]["stop_reason"] == "runner_error"
+
+
+def test_store_error_is_not_masked_by_seal(tmp_path, monkeypatch):
+    from tara_dungeon.sandbox.store import RunStore, StoreError
+
+    real_append = RunStore.append
+    state = {"seen": 0}
+
+    def fail_on_intent(self, kind, **data):
+        if kind == "intent":
+            state["seen"] += 1
+            if state["seen"] == 1:
+                self.failed = True
+                raise StoreError("disk full during intent")
+        return real_append(self, kind, **data)
+
+    monkeypatch.setattr(RunStore, "append", fail_on_intent)
+    with pytest.raises(StoreError, match="disk full during intent"):
+        run_trial(tmp_path, policy_model())
