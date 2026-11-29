@@ -299,6 +299,27 @@ def test_inventory_only_action_refreshes_feedback(page):
     expect(page.locator("#latestOutcome")).to_have_text("You chose drop")
 
 
+def test_reload_shows_recent_events_and_401_marks_session_expired(page):
+    start_expedition(page)
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    page.reload()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    expect(page.locator("#log")).to_contain_text("You chose search")
+    page.route(
+        "**/api/action",
+        lambda route: route.fulfill(
+            status=401,
+            content_type="application/json",
+            body=json.dumps({"error": "Missing evaluator credentials"}),
+        ),
+    )
+    page.get_by_role("button", name="Go east", exact=True).click()
+    expect(page.locator("#connection")).to_have_text("Session expired — sign in again")
+    expect(page.locator("#message")).to_contain_text("Session expired")
+    expect(page.get_by_role("button", name="Go east", exact=True)).to_be_disabled()
+
+
 def test_replay_selects_experiment_and_episode_and_steps(page, saved_replay):
     page.set_viewport_size({"width": 390, "height": 844})
     page.locator(".settings").evaluate("settings => settings.open = true")
