@@ -92,8 +92,19 @@ def rechain(store, ledger, change):
         raw = canonical(frame)
         previous = sha256(raw)
         out.append(raw)
-    store.journal.write_bytes(b"\n".join(out) + b"\n")
+    journal_bytes = b"\n".join(out) + b"\n"
+    store.journal.write_bytes(journal_bytes)
     ledger.update(store.run_id, len(frames) - 1, previous)
+    manifest_path = store.directory / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_bytes())
+        if manifest.get("status") != "open":
+            manifest.update(
+                final_seq=len(frames) - 1,
+                final_sha256=previous,
+                journal_sha256=sha256(journal_bytes),
+            )
+            manifest_path.write_bytes(canonical(manifest))
 
 
 def test_forged_but_consistent_scenario_is_caught_by_reexecution(tmp_path):

@@ -193,3 +193,42 @@ def test_existing_bundle_is_never_reused(tmp_path, ledger):
     open_store(tmp_path, ledger).close()
     with pytest.raises(FileExistsError):
         open_store(tmp_path, ledger)
+
+
+def test_concurrent_appends_preserve_hash_chain_and_anchor(tmp_path, ledger):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = open_store(tmp_path, ledger)
+
+    def write_batch(worker: int) -> None:
+        for step in range(15):
+            store.append("note", worker=worker, step=step)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(write_batch, worker) for worker in range(4)]
+        for future in futures:
+            future.result()
+
+    store.seal("complete", {"notes": 60})
+    result = verify(store.directory, ledger)
+    assert result.status == "sealed"
+    assert result.problems == []
+    assert result.last_seq == 61
+
+
+def test_unfinalized_or_mismatched_manifest_after_seal_is_detected(tmp_path, ledger):
+    store = open_store(tmp_path, ledger)
+    committed(store, 1)
+    store.seal("complete", {"n": 1})
+    manifest_path = store.directory / "manifest.json"
+    original = json.loads(manifest_path.read_bytes())
+
+    manifest_path.write_bytes(canonical({**original, "status": "open"}))
+    incomplete = verify(store.directory, ledger)
+    assert incomplete.status == "incomplete"
+    assert any("Manifest was not finalized" in problem for problem in incomplete.problems)
+
+    manifest_path.write_bytes(canonical({**original, "final_seq": original["final_seq"] - 1}))
+    corrupt = verify(store.directory, ledger)
+    assert corrupt.status == "corrupt"
+    assert any("manifest does not match" in problem.lower() for problem in corrupt.problems)

@@ -182,3 +182,65 @@ def test_finish_records_final_snapshot(setup):
     store.seal("complete", summary)
     assert frames(store)[-2]["kind"] == "episode_end"
     assert verify(store.directory, ledger).status == "sealed"
+
+
+def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
+    from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+
+    from tara_dungeon.game.scenarios import load_scenario
+    from tara_dungeon.trial.conditions import load_condition
+    from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
+
+    scenario = load_scenario("scenarios/pilot/pilot-easy-01.json")
+    anchors = AnchorLedger(tmp_path / "anchors")
+    turn = {"n": 0}
+
+    def parallel_model(messages, info):
+        turn["n"] += 1
+        if turn["n"] == 1:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart("observe", {}, tool_call_id="c1"),
+                    ToolCallPart("write_memory", {"text": "note-alpha"}, tool_call_id="c2"),
+                    ToolCallPart("write_memory", {"text": "note-beta"}, tool_call_id="c3"),
+                    ToolCallPart("read_character", {}, tool_call_id="c4"),
+                ]
+            )
+        if turn["n"] == 2:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action",
+                        {"command": json.dumps({"action": "end_attempt", "reason": "done"})},
+                        tool_call_id="c5",
+                    )
+                ]
+            )
+        return ModelResponse(parts=[TextPart("finished")])
+
+    runner = TrialRunner(
+        TrialSpec(trial_id="par-1", scenario=scenario.id, condition="control"),
+        load_condition("control"),
+        scenario,
+        FunctionModel(parallel_model),
+        TrialBudget(episodes=2),
+        root=tmp_path / "runs",
+        anchors=anchors,
+    )
+    result = runner.run()
+    from pathlib import Path
+
+    assert verify(Path(result.bundle), anchors).status == "sealed"
+    journal = [
+        json.loads(line)
+        for line in (tmp_path / "runs/par-1/operations.jsonl").read_bytes().splitlines()
+    ]
+    memory_commits = [
+        f["result"]["text"]
+        for f in journal
+        if f["kind"] == "commit" and f.get("op") == "write_memory"
+    ]
+    starts = [f for f in journal if f["kind"] == "episode_start"]
+    assert len(starts) == 2
+    assert starts[1]["memory"] == memory_commits[-1]
