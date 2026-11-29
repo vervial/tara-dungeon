@@ -34,7 +34,7 @@ BODY_LIMIT = 65536
 SESSION_COOKIE = "tara_session"
 CSRF_HEADER = "X-TARA-CSRF"
 
-SIGN_IN = """<!doctype html><html lang="en"><meta charset="utf-8"><title>TARA · Evaluator sign-in</title>
+SIGN_IN = """<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="data:,"><title>TARA · Evaluator sign-in</title>
 <body style="font:14px system-ui,sans-serif;background:#10151a;color:#e8f0ec;padding:40px">
 <h1>Evaluator sign-in</h1>
 <p>This surface is for the evaluator only. Paste the evaluator token printed by the server.</p>

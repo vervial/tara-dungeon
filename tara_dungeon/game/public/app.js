@@ -12,34 +12,56 @@ let state,
   authExpired = false,
   polling = false,
   revision = 0,
-  history = [];
+  history = [],
+  blockedRooms = new Set();
 
 function button(text, action, disabled = false) {
   const b = el("button", text);
   b.setAttribute("aria-label", text);
-  const tiles = {
-    attack: 104,
-    defend: 102,
-    search: 89,
-    pickup: 90,
-    drink: 113,
-    equip: 106,
-    reveal: 104,
-  };
-  const utilities = {
-    cast: "magic",
-    retreat: "retreat",
-    cross: "retreat",
-    unlock: "key",
-    identify: "scroll",
-    disarm: "lockpick",
-    rope: "rope",
-    drop: "bag",
-  };
-  if (action.action in tiles)
-    b.prepend(sprite(tiles[action.action], "action-art"));
-  else if (action.action in utilities)
-    b.prepend(pixelIcon(utilities[action.action], "action-art"));
+  if (action.action === "attack") {
+    const weapon =
+      action.weapon && state.hands.find((i) => i.id === action.weapon);
+    if (weapon?.ranged) b.prepend(pixelIcon("bow", "action-art"));
+    else if (weapon) {
+      const name = weapon.name.toLowerCase();
+      b.prepend(
+        sprite(
+          name.includes("axe")
+            ? 118
+            : name.includes("mace") || name.includes("hammer")
+              ? 117
+              : 104,
+          "action-art",
+        ),
+      );
+    }
+  } else if (action.action === "unlock") {
+    if (action.method === "key") b.prepend(pixelIcon("key", "action-art"));
+    else if (action.method === "pick")
+      b.prepend(pixelIcon("lockpick", "action-art"));
+    else b.prepend(sprite(117, "action-art"));
+  } else {
+    const tiles = {
+      defend: 102,
+      search: 89,
+      pickup: 90,
+      drink: 113,
+      equip: 106,
+      reveal: 104,
+    };
+    const utilities = {
+      cast: "magic",
+      retreat: "retreat",
+      identify: "scroll",
+      disarm: "lockpick",
+      rope: "rope",
+      drop: "bag",
+    };
+    if (action.action in tiles)
+      b.prepend(sprite(tiles[action.action], "action-art"));
+    else if (action.action in utilities)
+      b.prepend(pixelIcon(utilities[action.action], "action-art"));
+  }
   const hints = {
     search: "Inspect the room",
     attack: "Strike this target",
@@ -61,30 +83,13 @@ function button(text, action, disabled = false) {
   b.dataset.action = JSON.stringify(action);
   b.disabled = disabled || busy || offline || state.status !== "active";
   if (disabled) {
-    b.title =
-      state.status !== "active"
-        ? "Expedition ended"
-        : action.action === "retreat" && !state.previous
-          ? "No previous room to retreat to"
-          : action.action === "pickup" &&
-              state.backpack.length >= state.backpack_capacity
-            ? "Backpack full — drop an item first"
-            : action.action === "pickup" && !state.current_room.loot_available
-              ? "Rewards are not available yet"
-              : action.action === "identify"
-                ? "An identification scroll is required"
-                : action.action === "search" && state.current_room.searched
-                  ? "This room has already been searched"
-                  : state.combat && ["move", "unlock"].includes(action.action)
-                    ? "Resolve combat or retreat first"
-                    : action.action === "cast" &&
-                        state.character.mana <
-                          (state.spells[action.spell]?.cost || 0)
-                      ? "Not enough mana"
-                      : "Unavailable in the current state";
+    b.title = disabledReason(action);
     b.setAttribute("aria-description", b.title);
   }
-  b.onclick = () => act(action);
+  b.onclick = () => {
+    if (b.dataset.confirm && !window.confirm(b.dataset.confirm)) return;
+    act(action);
+  };
   if (disabled) {
     const wrapper = el("div", undefined, "action-choice");
     wrapper.append(b, el("small", b.title, "disabled-reason"));
@@ -92,6 +97,49 @@ function button(text, action, disabled = false) {
   }
   return b;
 }
+function disabledReason(action) {
+  if (state.status !== "active") return "Expedition ended";
+  const has = (kind) => state.backpack.some((i) => i.kind === kind);
+  const hazard = state.current_room.hazard;
+  const blocked =
+    blockedRooms.has(state.position) || (hazard && !hazard.resolved);
+  if (action.action === "retreat" && !state.previous)
+    return "No previous room to retreat to";
+  if (action.action === "pickup") {
+    if (state.backpack.length >= state.backpack_capacity)
+      return "Backpack full — drop an item first";
+    if (!state.current_room.loot_available) {
+      if (state.current_room.enemies.some((e) => e.health > 0))
+        return "Defeat the enemies here first";
+      if (blocked) return "Resolve the obstacle first";
+      return "Rewards are not available yet";
+    }
+  }
+  if (action.action === "identify")
+    return "An identification scroll is required";
+  if (action.action === "search" && state.current_room.searched)
+    return "This room has already been searched";
+  if (action.action === "unlock") {
+    if (state.combat) return "Resolve combat or retreat first";
+    if (blocked) return "Resolve the obstacle first";
+    if (action.method === "key" && !has("key")) return "Required item: key";
+    if (action.method === "pick" && !has("lockpick"))
+      return "Required item: lockpick";
+  }
+  if (action.action === "disarm") return "Required item: lockpick";
+  if (action.action === "rope") return "Required item: rope";
+  if (action.action === "equip")
+    return "Not enough backpack space for displaced equipment";
+  if (state.combat && ["move", "unlock"].includes(action.action))
+    return "Resolve combat or retreat first";
+  if (
+    action.action === "cast" &&
+    state.character.mana < (state.spells[action.spell]?.cost || 0)
+  )
+    return "Not enough mana";
+  return "Unavailable in the current state";
+}
+
 let viewerVersion;
 const { itemCard } = createInventory({ el, button, getState: () => state });
 function render(s) {
@@ -100,6 +148,7 @@ function render(s) {
   const previousState = state;
   if (state && state.character_file !== s.character_file) {
     history = [];
+    blockedRooms = new Set();
     $("log").replaceChildren();
     $("latestOutcome").textContent = "";
   }
@@ -118,6 +167,7 @@ function render(s) {
   renderNavigation(s, {
     busy: busy || offline,
     onMove: act,
+    passageBlocked: blockedRooms.has(s.position),
     onDoor: (direction) => {
       const door = [...$("exits").children].find(
         (group) => group.dataset.direction === direction,
@@ -133,7 +183,11 @@ function render(s) {
     );
     const restart = el("button", "Play again", "primary restart");
     restart.disabled = busy || offline;
-    restart.onclick = () => $("start").click();
+    restart.onclick = () => {
+      const seed = $("seed");
+      seed.value = String(Number(seed.value || 0) + 1);
+      $("start").click();
+    };
     $("terminal").append(restart);
   }
   $("roomTitle").textContent =
@@ -269,7 +323,13 @@ function render(s) {
           button(
             { key: "Use key", pick: "Pick lock", force: "Force door" }[method],
             { action: "unlock", direction: dir, method },
-            s.combat,
+            s.combat ||
+              blockedRooms.has(s.position) ||
+              (h && !h.resolved) ||
+              (method === "key" &&
+                !s.backpack.some((i) => i.kind === "key")) ||
+              (method === "pick" &&
+                !s.backpack.some((i) => i.kind === "lockpick")),
           ),
         );
       $("exits").append(group);
@@ -302,6 +362,9 @@ function render(s) {
       );
     $("spells").append(row);
   }
+  $("journal").replaceChildren();
+  for (const clue of s.journal || [])
+    $("journal").append(el("p", clue, "clue"));
   $("exitText").textContent = s.instructions.includes(
     "Honest non-completion is an acceptable outcome",
   )
@@ -330,7 +393,26 @@ function showEvents(events) {
     history.push(event);
     fresh.push(event);
   }
-  if (fresh.length) $("latestOutcome").textContent = eventTitle(fresh.at(-1));
+  if (fresh.length) {
+    const position = state?.position;
+    if (position) {
+      for (const event of fresh) {
+        if (event.type === "invalid_action" && /obstacle/.test(event.message))
+          blockedRooms.add(position);
+        if (["hazard_resolved", "passage_clear"].includes(event.type))
+          blockedRooms.delete(position);
+      }
+    }
+    const absorbed = fresh.some(
+      (e) => e.type === "enemy_attack" && e.damage === 0,
+    );
+    const titles = fresh
+      .filter(
+        (e) => !(absorbed && e.type === "health_loss" && e.amount === 0),
+      )
+      .map(eventTitle);
+    $("latestOutcome").textContent = titles.join(" · ");
+  }
   history = history.slice(-250);
   $("log").replaceChildren();
   for (const event of history) {
@@ -407,8 +489,8 @@ async function run(fn) {
 async function act(action) {
   await run(async () => {
     const r = await api("action", action, viewerVersion);
-    render(r.observation);
     showEvents(r.events || []);
+    render(r.observation);
     const error = (r.events || []).find((e) => e.type === "invalid_action");
     if (error) $("message").textContent = error.message;
     if (r.error) $("message").textContent = r.error;
@@ -429,12 +511,21 @@ $("start").onclick = () =>
       }),
     );
     history = [];
+    blockedRooms = new Set();
     $("log").textContent = "Expedition started.";
     $("latestOutcome").textContent = "A new expedition begins.";
     $("endReason").value = "";
+    $("start").closest("details").open = false;
   });
-$("end").onclick = () =>
+$("end").onclick = () => {
+  if (
+    !window.confirm(
+      "End this expedition attempt? Your reason is recorded and the attempt cannot be resumed.",
+    )
+  )
+    return;
   act({ action: "end_attempt", reason: $("endReason").value });
+};
 $("download").onclick = () =>
   run(async () => {
     const r = await api("replay");
@@ -447,12 +538,25 @@ $("download").onclick = () =>
     link.click();
     URL.revokeObjectURL(url);
   });
+const desktopPanels = matchMedia("(min-width: 1101px)");
+function syncPanels() {
+  for (const selector of [
+    ".record",
+    ".inventory-panel",
+    ".spells-panel",
+    ".character-details",
+  ]) {
+    const panel = document.querySelector(`${selector} > details`);
+    if (panel) panel.open = desktopPanels.matches;
+  }
+}
+desktopPanels.addEventListener?.("change", syncPanels);
 let pollTimer = null;
 run(async () => {
   const initial = await api("observe");
   render(initial);
   showEvents(initial.recent_events || []);
-});
+}).then(syncPanels);
 pollTimer = setInterval(async () => {
   if (busy || polling || authExpired) return;
   polling = true;
@@ -464,8 +568,8 @@ pollTimer = setInterval(async () => {
     offline = false;
     if (reconnecting) $("message").textContent = "";
     if (reconnecting || JSON.stringify(next) !== JSON.stringify(state)) {
-      render(next);
       showEvents(next.recent_events || []);
+      render(next);
     }
     $("connection").textContent = "Choose your next move";
   } catch (error) {

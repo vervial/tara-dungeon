@@ -731,9 +731,6 @@
 .event-spell_damage summary {
   color: #d6c18d;
 }
-.quick-hud {
-  display: none;
-}
 .actions button .action-hint {
   display: block;
   font-size: 11px;
@@ -755,19 +752,6 @@
   filter: grayscale(0.8) brightness(0.65);
 }
 @media (max-width: 700px) {
-  .quick-hud {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    position: sticky;
-    top: 0;
-    z-index: 8;
-    background: #171f1b;
-    border: 1px solid #655f46;
-    padding: 12px;
-    font-size: 12px;
-    color: #ead9b4;
-  }
   .actions button {
     min-height: 48px;
   }
@@ -784,15 +768,6 @@
   text-underline-offset: 3px;
 }
 /* Navigation is the primary exploration control, not a secondary status panel. */
-.journey {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
-  gap: 0;
-  margin-bottom: 0;
-}
-.journey .scene {
-  height: 430px;
-}
 .navigation-map {
   margin: 0;
   border-left: 0;
@@ -908,23 +883,7 @@
 .door-locked {
   background: #b17c45;
 }
-.journey .scene-caption h1 {
-  font-size: 35px;
-}
-.journey .scene-caption {
-  left: 22px;
-}
-.journey .arch-front {
-  width: 310px;
-  border-width: 35px;
-}
 @media (max-width: 1100px) {
-  .journey {
-    grid-template-columns: 1fr;
-  }
-  .journey .scene {
-    height: 260px;
-  }
   .navigation-map {
     border-left: 1px solid var(--line);
     display: grid;
@@ -944,19 +903,6 @@
   }
 }
 @media (max-width: 700px) {
-  .journey {
-    display: flex;
-    flex-direction: column;
-  }
-  .journey .scene {
-    height: 180px;
-  }
-  .journey .scene-caption h1 {
-    font-size: 26px;
-  }
-  .journey .scene-caption p {
-    font-size: 12px;
-  }
   .navigation-map {
     display: block;
     padding: 14px;
@@ -978,12 +924,6 @@
   .navigation-map summary {
     padding: 5px 0;
   }
-  .journey .quick-hud {
-    position: relative;
-  }
-  .journey .arch-front {
-    width: 245px;
-  }
   .navigation-map .grid {
     gap: 7px;
   }
@@ -994,12 +934,6 @@
   .doorway-north,
   .doorway-south {
     height: 9px;
-  }
-}
-@media (min-width: 1101px) {
-  .journey .scene {
-    height: auto;
-    min-height: 430px;
   }
 }
 .navigation-map[data-combat="false"] summary {
@@ -1016,9 +950,7 @@
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 26px;
-  position: sticky;
-  top: 0;
-  z-index: 8;
+  position: static;
   max-width: 1384px;
   margin: auto;
   padding: 12px 22px;
@@ -1259,7 +1191,10 @@
   .quick-hud {
     gap: 16px;
     padding: 10px 16px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 8;
   }
   .quick-hud > strong {
     display: none;
@@ -1274,7 +1209,10 @@
     white-space: nowrap;
   }
   .hud-buffs {
-    display: none;
+    display: block;
+    flex-basis: 100%;
+    font-size: 10px;
+    line-height: 1.3;
   }
   .navigation-map .grid {
     width: 100%;
@@ -1323,17 +1261,6 @@
   }
   .navigation-map .doorway-south {
     bottom: -11px;
-  }
-}
-@media (max-width: 700px) {
-  .quick-hud {
-    flex-wrap: wrap;
-  }
-  .hud-buffs {
-    display: block;
-    flex-basis: 100%;
-    font-size: 10px;
-    line-height: 1.3;
   }
 }
 .room-context #roomTitle {
