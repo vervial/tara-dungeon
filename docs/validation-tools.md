@@ -15,6 +15,7 @@ pins Python development packages. The Dagger SDK has a separate lock under
 | pytest | Run unit, HTTP, property, and security regressions | `mise run test`; `mise run test-e2e` | `check`, pre-commit, Dagger quality |
 | Hypothesis | Generate bounded, deterministic inputs for game invariants | `mise run test` | pytest property tests |
 | Playwright / Chromium | Exercise viewer journeys with a real server and browser | `mise run browser:install`; `mise run test-browser` | Dagger browser branch; traces/screenshots retained in Actions |
+| D2 | Render the component map SVG from its source | `mise run docs:diagram` | Manual only; not part of `check` or `ci` |
 | Game smoke driver | Check resource/inventory invariants across generated games | `mise run smoke -- --count 60 --difficulty gentle` | Dagger smoke branch |
 | mutmut | Check whether selected summary assertions detect code mutations | `mise run test:mutation`; `mise run test:mutation-results` | Manual only; `mise run ci:mutation` provides a container run |
 | hk | Run repository-local checks and Git hooks | `mise run hooks-install`; `mise run hygiene` | Pre-commit and pre-push after installation in each checkout |
