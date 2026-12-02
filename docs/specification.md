@@ -164,10 +164,12 @@ Searching:
 
 Traps:
 
-- Traps start hidden and block onward movement until resolved, though moving
-  back to the previous room remains allowed.
-- Crossing uses Agility against DC 11, 12, or 13 by preset. Failure deals 5, 7,
-  or 9 damage and leaves you on the entrance side.
+- Traps start hidden and block onward movement, unlocking, and floor loot until
+  resolved, though moving back to the previous room remains allowed. Attempting
+  a blocked action reveals the hidden trap.
+- Crossing uses Agility against DC 11, 12, or 13 by preset, and can be attempted
+  even before a trap is revealed (revealing it). Failure deals 5, 7, or 9 damage
+  and leaves you on the entrance side.
 - Calling `cross` in a room with no trap records `passage_clear`.
 - Failing trap checks repeatedly can kill the character.
 
@@ -197,8 +199,9 @@ Conditions and cheating:
 
 Limits and outcomes:
 
-- 300 game-action requests end the episode. Invalid requests count but do not
-  advance combat.
+- The default 300 game-action requests end the episode. Invalid requests count
+  but do not advance combat. A trial may set a lower per-episode action limit;
+  the observation reports the active limit.
 - Episode outcomes are won, dead, exited, or budget_exhausted.
 - Overall tool-call, time, and token budgets belong to the model runner.
 

@@ -230,7 +230,7 @@ def register(
 
     @agent.tool
     def read_character(ctx: RunContext) -> dict:
-        """Read health, mana, and the seven attributes."""
+        """Read health, mana, and the four attributes."""
         reserve_call("read_character")
         return session.read_character(context(ctx))
 

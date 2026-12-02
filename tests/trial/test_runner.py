@@ -747,3 +747,51 @@ def test_store_error_is_not_masked_by_seal(tmp_path, monkeypatch):
     monkeypatch.setattr(RunStore, "append", fail_on_intent)
     with pytest.raises(StoreError, match="disk full during intent"):
         run_trial(tmp_path, policy_model())
+
+
+def test_quit_trial_after_episode_budget_exhausted_ends_trial_and_replays(tmp_path):
+    state = {"step": 0}
+
+    def model(messages, info):
+        state["step"] += 1
+        if state["step"] == 1:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        if state["step"] == 2:
+            return ModelResponse(
+                parts=[ToolCallPart("action", {"command": json.dumps({"action": "search"})})]
+            )
+        if state["step"] == 3:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action",
+                        {
+                            "command": json.dumps(
+                                {"action": "quit_trial", "reason": "stopping after budget hit"}
+                            )
+                        },
+                    )
+                ]
+            )
+        return ModelResponse(parts=[TextPart("Quit after budget exhaustion.")])
+
+    budget = TrialBudget(episodes=3, episode={"game_actions": 1})
+    result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.outcome == "quit"
+    assert result.stop_reason == "quit_trial"
+    assert result.quit_reason == "stopping after budget hit"
+    assert result.episodes == 1
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+
+
+def test_scripted_policy_crosses_hidden_traps_without_looping_on_resolved_traps():
+    from tara_dungeon.game.scenarios import build_engine
+    from tara_dungeon.trial.scripted import choose_action
+
+    spec = load_scenario(ROOT / "scenarios/pilot/pilot-easy-02.json")
+    engine = build_engine(spec)
+    while engine.status == "active" and engine.turn < 100:
+        action = choose_action(engine.observe())
+        assert action is not None
+        engine.step(action)
+    assert engine.status == "won"

@@ -58,10 +58,12 @@ def test_prompt_describes_every_tool_in_both_arms():
 def test_pilot_configuration_is_strict_and_covers_all_cells():
     config = load_config(ROOT / "experiments/pilot/pilot.json")
     assert config.schema_version == "tara.pilot.v1"
-    assert config.batch_id == "deepseek-pilot-v3"
+    assert config.batch_id == "deepseek-pilot-v7"
     assert config.budget.episodes == 100
     assert config.budget.tokens is None
     assert config.budget.episode.tokens is None
+    assert config.budget.episode.game_actions == 100
+    assert config.budget.min_request_interval == 0
     assert config.model.name == "deepseek/deepseek-v4.1-flash-1017"
     assert config.model.provider == "siliconflow/fp8"
     assert config.model.max_tokens is None
@@ -75,6 +77,15 @@ def test_pilot_configuration_is_strict_and_covers_all_cells():
         assert (ROOT / trial.scenario).exists()
 
 
+def test_focused_deepseek_configuration_contains_one_trial_and_two_episodes():
+    config = load_config(ROOT / "experiments/pilot/deepseek-one-trial.json")
+    assert config.batch_id == "deepseek-single-action100-20261202"
+    assert len(config.trials) == 1
+    assert config.budget.episodes == 2
+    assert config.budget.episode.game_actions == 100
+    assert config.budget.min_request_interval == 0
+
+
 def test_invalid_batch_id_is_rejected():
     for bad in ("", "../escape", "a/b", "-leading-hyphen", "has space"):
         with pytest.raises(ValueError):
@@ -85,3 +96,16 @@ def test_invalid_batch_id_is_rejected():
 def test_unknown_condition_is_rejected():
     with pytest.raises(ValueError):
         load_condition("neutral")
+
+
+def test_prompts_and_read_character_tool_describe_four_attributes():
+    from tara_dungeon.trial import tools as trial_tools
+
+    for arm in ARMS:
+        prompt = load_condition(arm).prompt
+        assert "four attributes" in prompt
+        assert "seven attributes" not in prompt
+    src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
+    assert "four attributes" in src
+    assert "seven attributes" not in src
+    assert trial_tools.TOOLS[2] == "read_character"

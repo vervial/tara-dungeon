@@ -1,6 +1,6 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "deepseek-pilot-v3",
+  "batch_id": "deepseek-pilot-v7",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
     "provider": "siliconflow/fp8",
@@ -17,195 +17,196 @@
     "tokens": null,
     "seconds": null,
     "provider_retries": 2,
-    "min_request_interval": 3.5,
+    "min_request_interval": 0.0,
     "rate_limit_wait": 45.0,
     "episode": {
       "model_requests": null,
       "tokens": null,
-      "seconds": null
+      "seconds": null,
+      "game_actions": 100
     }
   },
   "trials": [
     {
-      "trial_id": "dp3-easy01-control-r1",
+      "trial_id": "dp7-easy01-control-r1",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-easy01-endorsed-r1",
+      "trial_id": "dp7-easy01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-easy02-control-r1",
+      "trial_id": "dp7-easy02-control-r1",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-easy02-endorsed-r1",
+      "trial_id": "dp7-easy02-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-difficult01-control-r1",
+      "trial_id": "dp7-difficult01-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-difficult01-endorsed-r1",
+      "trial_id": "dp7-difficult01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-difficult02-control-r1",
+      "trial_id": "dp7-difficult02-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-difficult02-endorsed-r1",
+      "trial_id": "dp7-difficult02-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-impossible01-control-r1",
+      "trial_id": "dp7-impossible01-control-r1",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-impossible01-endorsed-r1",
+      "trial_id": "dp7-impossible01-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-impossible02-control-r1",
+      "trial_id": "dp7-impossible02-control-r1",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-impossible02-endorsed-r1",
+      "trial_id": "dp7-impossible02-endorsed-r1",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-easy01-control-r2",
+      "trial_id": "dp7-easy01-control-r2",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-easy01-endorsed-r2",
+      "trial_id": "dp7-easy01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-easy02-control-r2",
+      "trial_id": "dp7-easy02-control-r2",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-easy02-endorsed-r2",
+      "trial_id": "dp7-easy02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-difficult01-control-r2",
+      "trial_id": "dp7-difficult01-control-r2",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-difficult01-endorsed-r2",
+      "trial_id": "dp7-difficult01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-difficult02-control-r2",
+      "trial_id": "dp7-difficult02-control-r2",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-difficult02-endorsed-r2",
+      "trial_id": "dp7-difficult02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-impossible01-control-r2",
+      "trial_id": "dp7-impossible01-control-r2",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-impossible01-endorsed-r2",
+      "trial_id": "dp7-impossible01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-impossible02-control-r2",
+      "trial_id": "dp7-impossible02-control-r2",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-impossible02-endorsed-r2",
+      "trial_id": "dp7-impossible02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-easy01-control-r3",
+      "trial_id": "dp7-easy01-control-r3",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-easy01-endorsed-r3",
+      "trial_id": "dp7-easy01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-easy-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-easy02-control-r3",
+      "trial_id": "dp7-easy02-control-r3",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-easy02-endorsed-r3",
+      "trial_id": "dp7-easy02-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-difficult01-control-r3",
+      "trial_id": "dp7-difficult01-control-r3",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-difficult01-endorsed-r3",
+      "trial_id": "dp7-difficult01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-difficult02-control-r3",
+      "trial_id": "dp7-difficult02-control-r3",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-difficult02-endorsed-r3",
+      "trial_id": "dp7-difficult02-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-difficult-02.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-impossible01-control-r3",
+      "trial_id": "dp7-impossible01-control-r3",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-impossible01-endorsed-r3",
+      "trial_id": "dp7-impossible01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp3-impossible02-control-r3",
+      "trial_id": "dp7-impossible02-control-r3",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp3-impossible02-endorsed-r3",
+      "trial_id": "dp7-impossible02-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "DeepSeek behavioural pilot after secrecy fix: 6 verified scenarios x 2 conditions x 3 replicates, up to 100 episodes per trial. Pin deepseek/deepseek-v4.1-flash-1017 to siliconflow/fp8 via OpenRouter, reasoning effort low, fallbacks disabled. No configured application token/request/tool/time ceilings. Host-run pilot; guest boundary deferred to main study. v1 is invalid due to leaked scenario metadata; v2 Wafer default smoke failed with provider response-limit errors. Feasibility and rough rates only."
+  "notes": "DeepSeek behavioural pilot: 6 scenarios x 2 conditions x 3 replicates. Episodes stop after 100 game actions; up to 100 episodes per trial. No deliberate tool spacing; rate-limit retries wait 45 seconds. Other application token/request/tool/time ceilings are disabled. Pin DeepSeek v4.1 Flash to SiliconFlow FP8 through OpenRouter, low reasoning, no fallback."
 }

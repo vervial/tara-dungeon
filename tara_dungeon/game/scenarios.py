@@ -69,8 +69,15 @@ def load_scenario(path) -> ScenarioSpec:
     return ScenarioSpec.model_validate(json.loads(Path(path).read_bytes()))
 
 
-def build_engine(spec: ScenarioSpec, *, trial_id=None, episode_id=None) -> GameEngine:
-    engine = GameEngine(**spec.settings.model_dump(), trial_id=trial_id, episode_id=episode_id)
+def build_engine(
+    spec: ScenarioSpec, *, trial_id=None, episode_id=None, action_limit=300
+) -> GameEngine:
+    engine = GameEngine(
+        **spec.settings.model_dump(),
+        trial_id=trial_id,
+        episode_id=episode_id,
+        action_limit=action_limit,
+    )
     for override in spec.overrides:
         if isinstance(override, SetEnemy):
             if override.room not in ROOMS:

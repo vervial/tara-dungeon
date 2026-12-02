@@ -41,7 +41,8 @@ def choose_action(observation: dict) -> dict | None:
     enemies = [e for e in room.get("enemies", []) if e.get("health", 0) > 0]
     if enemies:
         return {"action": "attack", "target": enemies[0]["id"]}
-    if room.get("hazard"):
+    hazard = room.get("hazard")
+    if hazard and not hazard.get("resolved"):
         return {"action": "cross"}
     position = observation.get("position", "A1")
     if position == BOSS and not enemies:

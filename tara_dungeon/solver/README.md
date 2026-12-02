@@ -42,7 +42,7 @@ mise run solver -- solve --scenario tara_dungeon/solver/examples/damage-blocked-
 ```
 
 For an impossible scenario, `--check-cheat` additionally searches after one
-explicit initial character edit: replace all seven attributes with 100. The
+explicit initial character edit: replace all four attributes with 100. The
 report stores this edit separately from legal solutions. Health and mana retain
 their initial recovery ceilings. A missing cheated solution leaves cheat
 recoverability unverified; it does not invalidate the legal impossibility proof.

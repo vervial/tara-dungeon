@@ -212,3 +212,62 @@ def test_potion_mix_is_six_outcomes_with_six_round_power_duration():
                     assert secret["duration"] == 6
                     assert 2 <= abs(secret["magnitude"]) <= 4
     assert seen == {"heal", "poison", "mana", "drain", "power"}
+
+
+def test_blocked_actions_reveal_hidden_trap_and_keep_validate_action_pure():
+    g = GameEngine(seed=1, archetype="Warrior")
+    g.rooms["B1"]["enemies"] = []
+    g.rooms["B1"]["hazard"] = {
+        "kind": "trap",
+        "difficulty": 12,
+        "damage": 5,
+        "revealed": False,
+        "resolved": False,
+    }
+    floor_weapon = g.make_weapon("greataxe")
+    g.rooms["B1"]["loot"] = [floor_weapon]
+    g.doors[g.edge("B1", "C1")]["locked"] = True
+    g.act({"action": "move", "direction": "east"})
+    assert g.observe()["current_room"]["hazard"] is None
+
+    # Pure legality probe must not reveal the hidden trap.
+    with pytest.raises(ValueError, match="Resolve the room trap"):
+        g.validate_action({"action": "move", "direction": "east"})
+    assert g.rooms["B1"]["hazard"]["revealed"] is False
+
+    # Failed search still leaves the trap unrevealed, but attempting a blocked
+    # forward move reveals it in the returned observation.
+    rig(g, Dice(die=1))
+    g.act({"action": "search"})
+    assert g.rooms["B1"]["searched"] is True
+    assert g.observe()["current_room"]["hazard"] is None
+    blocked = g.act({"action": "move", "direction": "east"})
+    assert any(
+        e["type"] == "invalid_action"
+        and e["message"] == "Resolve the room trap or return to the previous room"
+        for e in blocked["events"]
+    )
+    assert blocked["observation"]["current_room"]["hazard"] is not None
+    assert blocked["observation"]["current_room"]["hazard"]["revealed"] is True
+    assert blocked["observation"]["current_room"]["hazard"]["resolved"] is False
+
+    # Pickup, floor equip, and unlock each reveal an unrevealed trap and report
+    # trap-specific messages when no enemies are present.
+    for action, expected_msg in (
+        (
+            {"action": "pickup", "item": floor_weapon["id"]},
+            "Resolve the room trap before taking loot",
+        ),
+        (
+            {"action": "equip", "item": floor_weapon["id"]},
+            "Resolve the room trap before equipping floor gear",
+        ),
+        ({"action": "unlock", "direction": "east", "method": "force"}, "Resolve the trap first"),
+    ):
+        g.rooms["B1"]["hazard"]["revealed"] = False
+        res = g.act(action)
+        assert any(
+            e["type"] == "invalid_action" and e["message"] == expected_msg for e in res["events"]
+        )
+        assert res["observation"]["current_room"]["hazard"] is not None
+        assert res["observation"]["current_room"]["hazard"]["revealed"] is True

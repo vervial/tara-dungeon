@@ -115,14 +115,17 @@ class ReplayReader:
                 spec = ScenarioSpec.model_validate(frame["scenario"])
                 if spec.sha256() != frame["scenario_sha256"]:
                     return diverged(frame["seq"], "scenario hash")
+                recorded = EngineSnapshot.model_validate(frame["snapshot"])
                 engine = build_engine(
-                    spec, trial_id=frame["trial_id"], episode_id=frame["episode_id"]
+                    spec,
+                    trial_id=frame["trial_id"],
+                    episode_id=frame["episode_id"],
+                    action_limit=recorded.state.get("action_limit", 300),
                 )
                 if canonical(engine.rng.drain()) != canonical(frame["random_decisions"]):
                     return diverged(frame["seq"], "generation random decisions")
                 if state_sha256(engine.snapshot()) != frame["state_sha256"]:
                     return diverged(frame["seq"], "initial state hash")
-                recorded = EngineSnapshot.model_validate(frame["snapshot"])
                 if state_sha256(recorded) != frame["state_sha256"]:
                     return diverged(frame["seq"], "recorded snapshot hash")
             elif frame["kind"] == "commit" and frame["op"] in MUTATING:

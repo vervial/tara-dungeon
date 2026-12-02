@@ -52,6 +52,7 @@ class EpisodeBudget(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     model_requests: int | None = Field(default=None, ge=1)
+    game_actions: int | None = Field(default=None, ge=1)
     tokens: int | None = Field(default=None, ge=1)
     seconds: float | None = Field(default=None, gt=0)
 
@@ -184,6 +185,7 @@ class TrialRunner:
                     trial_id=self.spec.trial_id,
                     episode_id=episode_id,
                     memory=self.memory.text,
+                    action_limit=self.budget.episode.game_actions or 300,
                 )
                 counter = ToolCounter()
                 episode = self._play(

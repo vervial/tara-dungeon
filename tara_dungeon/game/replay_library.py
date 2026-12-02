@@ -210,7 +210,7 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
         "current_room": current_room,
         "spells": copy.deepcopy(SPELLS),
         "actions_used": int(state.get("turn", 0)),
-        "action_limit": 300,
+        "action_limit": state.get("action_limit", 300),
         "journal": [
             e["message"]
             for e in (state.get("events") or [])
