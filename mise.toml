@@ -21,6 +21,13 @@ _.file = { path = ".env", optional = true, redact = true }
 description = "Install pinned tools, sync locked dependencies, and install local commit/push hooks"
 run = ["mise install", "uv sync --locked", "hk install --mise"]
 
+[tasks."docs:diagram"]
+description = "Render the component map SVG from its D2 source"
+run = [
+  "mise exec aqua:d2lang/d2@0.10.0 -- d2 --theme 0 --pad 20 docs/diagrams/tara-component-map.d2 docs/diagrams/tara-component-map.svg",
+  "chmod 644 docs/diagrams/tara-component-map.svg",
+]
+
 [tasks.run]
 description = "Start the local game server"
 run = "uv run --locked python -m tara_dungeon.game.server"
