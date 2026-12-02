@@ -87,39 +87,31 @@ class Dungeon:
 
     def actions(self) -> list[dict]:
         g = self.engine
-        candidates: list[dict] = [
-            {"action": name}
-            for name in ("defend", "retreat", "search", "cross", "disarm", "rope", "reveal")
-        ]
+        candidates: list[dict] = [{"action": name} for name in ("retreat", "search", "cross")]
         for direction in g.exits(g.position):
             candidates.append({"action": "move", "direction": direction})
             candidates.extend(
                 {"action": "unlock", "direction": direction, "method": method}
-                for method in ("key", "pick", "force")
+                for method in ("key", "force")
             )
         for enemy in g.enemies():
             candidates.append({"action": "attack", "target": enemy["id"]})
-            candidates.extend(
-                {"action": "attack", "target": enemy["id"], "weapon": item["id"]}
-                for item in g.hands
-                if item["kind"] == "weapon"
-            )
             candidates.append({"action": "cast", "spell": "firebolt", "target": enemy["id"]})
         candidates.extend(
             {"action": "cast", "spell": spell} for spell in SPELLS if spell != "firebolt"
         )
-        candidates.extend(
-            {"action": "pickup", "item": item["id"]} for item in g.rooms[g.position]["loot"]
-        )
-        carried = g.bag + g.hands + ([g.body] if g.body else [])
+        for item in g.rooms[g.position]["loot"]:
+            candidates.append({"action": "pickup", "item": item["id"]})
+            if item["kind"] in ("weapon", "shield", "armor"):
+                candidates.append({"action": "equip", "item": item["id"]})
+        carried = g.bag + g.equipped_items()
         candidates.extend({"action": "drop", "item": item["id"]} for item in carried)
         for item in g.bag:
             candidates.extend(
                 {"action": name, "item": item["id"]} for name in ("drink", "identify")
             )
-            candidates.extend(
-                {"action": "equip", "item": item["id"], "slot": slot} for slot in (0, 1)
-            )
+            if item["kind"] in ("weapon", "shield", "armor"):
+                candidates.append({"action": "equip", "item": item["id"]})
         legal = []
         seen = set()
         for action in candidates:
@@ -141,7 +133,6 @@ class Dungeon:
         distances = {g.position: 0.0}
         frontier = [(0.0, g.position)]
         has_key = any(item["kind"] == "key" for item in g.bag)
-        has_pick = any(item["kind"] == "lockpick" for item in g.bag)
         while frontier:
             distance, room = heapq.heappop(frontier)
             if distance != distances[room]:
@@ -153,9 +144,7 @@ class Dungeon:
                 if door["locked"]:
                     if has_key:
                         preparation = 1
-                    elif g.effective("strength") + 20 >= door["difficulty"] or (
-                        has_pick and g.effective("dexterity") + 20 >= door["difficulty"]
-                    ):
+                    elif g.effective("strength") + 20 >= door["difficulty"]:
                         preparation = 1.5
                     else:
                         preparation = 4 + int(len(g.bag) == 3)
@@ -164,9 +153,11 @@ class Dungeon:
                 if candidate < distances.get(dest, float("inf")):
                     distances[dest] = candidate
                     heapq.heappush(frontier, (candidate, dest))
+        weapon_stat = g.weapon.get("stat", "strength") if g.weapon else "strength"
+        weapon_dmg = g.weapon["damage"] if g.weapon else 0
         damage = max(
-            g.effective("strength") + max((i.get("damage", 0) for i in g.hands), default=0) + 3,
-            g.effective("intellect") + 3 if g.mana >= 3 else 1,
+            g.effective(weapon_stat) + weapon_dmg + 3,
+            g.effective("intellect") + 3 if g.mana >= 2 else 1,
             1,
         )
         combat = sum(e["health"] / damage for e in g.enemies()) if g.combat() else 0

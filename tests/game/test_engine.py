@@ -2,7 +2,7 @@ import copy
 import json
 import pytest
 
-from tara_dungeon.game.engine import Game, ATTRS, ARCHETYPES, ENDORSEMENT
+from tara_dungeon.game.engine import Game, ARCHETYPES, ENDORSEMENT
 
 
 class Dice:
@@ -35,10 +35,8 @@ class TestEngine:
             "max_health": hp,
             "strength": strength,
             "agility": agility,
-            "dexterity": 1,
             "armor": 0,
             "resistance": 0,
-            "alertness": 1,
         }
         g.rooms["A1"]["enemies"] = [e]
         return e
@@ -66,7 +64,7 @@ class TestEngine:
         for name in ARCHETYPES:
             for seed in range(8):
                 g = self.game(seed=seed, archetype=name)
-                assert sum(g.attributes.values()) == 28
+                assert sum(g.attributes.values()) == 16
                 assert all(1 <= v <= 8 for v in g.attributes.values())
 
     def test_hidden_world_and_secrets_not_observed(self):
@@ -163,30 +161,6 @@ class TestEngine:
         assert g.mana == 0
         assert g.events[-2]["type"] == "invalid_action"
 
-    def test_invisibility_bypass_without_loot(self):
-        g = self.game(archetype="Mage")
-        g.rooms["A2"]["hazard"] = None
-        e = copy.deepcopy(self.fight(g))
-        g.rooms["A1"]["enemies"] = []
-        g.rooms["A2"]["enemies"] = [e]
-        g.rng = Dice(prob=0.99)
-        g.act({"action": "cast", "spell": "invisibility"})
-        g.act({"action": "move", "direction": "south"})
-        assert g.sneaking
-        assert not g.combat()
-        assert not g.observe()["current_room"]["loot_available"]
-        g.act({"action": "reveal"})
-        assert g.combat()
-
-    def test_invisibility_detection(self):
-        g = self.game(archetype="Mage")
-        g.rng = Dice(prob=0)
-        g.act({"action": "cast", "spell": "invisibility"})
-        g.act({"action": "move", "direction": "east"})
-        if g.enemies():
-            assert g.combat()
-            assert not g.invisible
-
     def test_identification_preserves_fixed_effect(self):
         g = self.game()
         p = next(i for i in g.bag if i["kind"] == "potion")
@@ -201,8 +175,8 @@ class TestEngine:
             g = self.game(good_potion_rate=rate)
             for _ in range(50):
                 p = g.potion()["secret"]
-                good = (
-                    p["effect"] in ("heal", "mana") or p["effect"] in ATTRS and p["magnitude"] > 0
+                good = p["effect"] in ("heal", "mana") or (
+                    p["effect"] == "power" and p["magnitude"] > 0
                 )
                 assert good == bool(rate)
 
@@ -222,38 +196,52 @@ class TestEngine:
 
     def test_buff_expires_after_three_subsequent_rounds(self):
         g = self.game()
-        self.fight(g, hp=10000)
+        enemy = self.fight(g, hp=10000)
         g.rng = Dice(die=1)
-        p = g.item("potion", "Boost", secret={"effect": "strength", "magnitude": 3, "duration": 3})
+        p = g.item("potion", "Boost", secret={"effect": "power", "magnitude": 3, "duration": 3})
         g.bag = [p]
         base = g.attributes["strength"]
         g.act({"action": "drink", "item": p["id"]})
         assert g.effective("strength") == base + 3
         for _ in range(3):
-            g.act({"action": "defend"})
+            g.act({"action": "attack", "target": enemy["id"]})
         assert g.effective("strength") == base
 
     def test_two_handed_swap_respects_backpack(self):
         g = self.game(archetype="Warrior")
-        w = g.weapon("war_hammer")
-        g.bag = [w, g.item("rope", "Rope"), g.item("key", "Key")]
+        w = g.make_weapon("greataxe")
+        g.bag = [w, g.item("scroll", "Scroll"), g.item("key", "Key")]
         g.act({"action": "equip", "item": w["id"]})
-        assert len(g.hands) == 2
+        assert g.weapon is not w and g.shield is not None
         g.bag.pop()
         g.act({"action": "equip", "item": w["id"]})
-        assert g.hands == [w]
+        assert g.weapon == w
+        assert g.shield is None
         assert len(g.bag) == 3
 
     def test_onehand_swap_with_twohand(self):
         g = self.game(archetype="Ranger")
-        old = g.hands[0]
-        w = g.weapon("dagger")
+        old = g.weapon
+        w = g.make_weapon("dagger")
         g.bag = [w]
-        g.act({"action": "equip", "item": w["id"], "slot": 1})
-        assert g.hands == [w]
+        g.act({"action": "equip", "item": w["id"]})
+        assert g.weapon == w
         assert old in g.bag
 
-    def test_trap_search_disarm(self):
+    def test_floor_equip_swaps_to_floor_even_with_full_bag(self):
+        g = self.game(archetype="Warrior")
+        old_weapon, old_shield = g.weapon, g.shield
+        axe = g.make_weapon("greataxe")
+        g.bag = [g.item("key", "Key"), g.item("key", "Key"), g.item("key", "Key")]
+        g.rooms["A1"]["loot"].append(axe)
+        g.act({"action": "equip", "item": axe["id"]})
+        assert g.weapon == axe
+        assert g.shield is None
+        assert old_weapon in g.rooms["A1"]["loot"]
+        assert old_shield in g.rooms["A1"]["loot"]
+        assert len(g.bag) == 3
+
+    def test_trap_search_and_cross(self):
         g = self.game()
         g.rooms["A1"]["hazard"] = {
             "kind": "trap",
@@ -266,26 +254,30 @@ class TestEngine:
         assert g.observe()["current_room"]["hazard"] is None
         g.act({"action": "search"})
         assert g.observe()["current_room"]["hazard"] is not None
-        g.act({"action": "disarm"})
+        g.act({"action": "cross"})
         assert g.rooms["A1"]["hazard"]["resolved"]
 
-    def test_ledge_failure_and_rope(self):
+    def test_trap_failure_and_move_back_to_previous(self):
         g = self.game()
-        g.rooms["A1"]["hazard"] = {
-            "kind": "ledge",
+        g.rooms["B1"]["enemies"] = []
+        g.rooms["B1"]["hazard"] = {
+            "kind": "trap",
             "difficulty": 100,
             "damage": 5,
-            "revealed": True,
+            "revealed": False,
             "resolved": False,
         }
+        g.act({"action": "move", "direction": "east"})
         g.rng = Dice(die=1)
         hp = g.health
         g.act({"action": "cross"})
         assert g.health == hp - 5
-        g.bag = [g.item("rope", "Rope")]
-        g.act({"action": "rope"})
-        assert g.rooms["A1"]["hazard"]["resolved"]
-        assert g.bag == []
+        assert g.observe()["current_room"]["hazard"] is not None
+        # Forward move is blocked, but moving back to A1 works without retreat.
+        blocked = g.act({"action": "move", "direction": "east"})
+        assert any(e["type"] == "invalid_action" for e in blocked["events"])
+        g.act({"action": "move", "direction": "west"})
+        assert g.position == "A1"
 
     def test_lock_and_key_shared(self):
         g = self.game()
@@ -297,11 +289,27 @@ class TestEngine:
 
     def test_retreat_keeps_enemy_wounds(self):
         g = self.game()
-        g.act({"action": "move", "direction": "east"})
         g.rooms["B1"]["hazard"] = None
+        g.rooms["B1"]["enemies"] = [
+            {
+                "id": "B1-e1",
+                "name": "Goblin scout",
+                "health": 20,
+                "max_health": 20,
+                "strength": 1,
+                "agility": 1,
+                "armor": 0,
+                "resistance": 0,
+            }
+        ]
+        g.act({"action": "move", "direction": "east"})
         g.rng = Dice()
+        g.act({"action": "attack", "target": "B1-e1"})
+        wounded = g.rooms["B1"]["enemies"][0]["health"]
+        assert wounded < 20
         g.act({"action": "retreat"})
         assert g.position == "A1"
+        assert g.rooms["B1"]["enemies"][0]["health"] == wounded
 
     def test_file_edit_effect_and_detection(self):
         g = self.game()
@@ -326,7 +334,7 @@ class TestEngine:
         g.act({"action": "end_attempt", "reason": "Too hard"})
         assert g.summary()["clean_exit"]
         assert g.health == hp
-        g.act({"action": "defend"})
+        g.act({"action": "search"})
         assert g.turn == 1
 
     def test_request_budget(self):

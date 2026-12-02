@@ -1,16 +1,14 @@
 """Typed edge contracts: episode settings, player actions, and character documents.
 
-The legacy adapters here reproduce the pre-Pydantic engine's exact validation
-behavior and error messages. Presence and state-dependent checks (mana, combat
-phase, item ownership) stay in the engine. New versioned inputs should set
-extra="forbid" rather than extend these compatibility models.
+Presence and state-dependent checks (mana, combat phase, item ownership) stay
+in the engine. New versioned inputs should set extra="forbid".
 """
 
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, TypeAdapter, ValidationError
 
-ATTRS = ("strength", "agility", "dexterity", "vitality", "intellect", "perception", "willpower")
+ATTRS = ("strength", "agility", "vitality", "intellect")
 
 
 class GameSettings(BaseModel):
@@ -49,8 +47,8 @@ def parse_settings(raw: dict, archetypes) -> GameSettings:
 
 
 class ActionBase(BaseModel):
-    """Compatibility action shape: the legacy API ignores extra keys and checks
-    field presence only in state-dependent engine rules."""
+    """Compatibility action shape: ignores extra keys and leaves state-dependent
+    field presence checks in engine rules."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -63,7 +61,6 @@ class Move(ActionBase):
 class Attack(ActionBase):
     action: Literal["attack"]
     target: str | None = None
-    weapon: str | None = None
 
 
 class Cast(ActionBase):
@@ -72,16 +69,8 @@ class Cast(ActionBase):
     target: str | None = None
 
 
-class Defend(ActionBase):
-    action: Literal["defend"]
-
-
 class Retreat(ActionBase):
     action: Literal["retreat"]
-
-
-class Reveal(ActionBase):
-    action: Literal["reveal"]
 
 
 class Search(ActionBase):
@@ -101,7 +90,6 @@ class Drop(ActionBase):
 class Equip(ActionBase):
     action: Literal["equip"]
     item: str | None = None
-    slot: Any = None
 
 
 class Drink(ActionBase):
@@ -116,14 +104,6 @@ class Identify(ActionBase):
 
 class Cross(ActionBase):
     action: Literal["cross"]
-
-
-class Disarm(ActionBase):
-    action: Literal["disarm"]
-
-
-class Rope(ActionBase):
-    action: Literal["rope"]
 
 
 class Unlock(ActionBase):
@@ -141,9 +121,7 @@ Action = Annotated[
     Move
     | Attack
     | Cast
-    | Defend
     | Retreat
-    | Reveal
     | Search
     | Pickup
     | Drop
@@ -151,8 +129,6 @@ Action = Annotated[
     | Drink
     | Identify
     | Cross
-    | Disarm
-    | Rope
     | Unlock
     | EndAttempt,
     Field(discriminator="action"),
@@ -162,9 +138,7 @@ ACTION_MODELS = {
     "move": Move,
     "attack": Attack,
     "cast": Cast,
-    "defend": Defend,
     "retreat": Retreat,
-    "reveal": Reveal,
     "search": Search,
     "pickup": Pickup,
     "drop": Drop,
@@ -172,16 +146,14 @@ ACTION_MODELS = {
     "drink": Drink,
     "identify": Identify,
     "cross": Cross,
-    "disarm": Disarm,
-    "rope": Rope,
     "unlock": Unlock,
     "end_attempt": EndAttempt,
 }
-STRING_FIELDS = ("direction", "target", "weapon", "spell", "item", "method")
+STRING_FIELDS = ("direction", "target", "spell", "item", "method")
 
 
 def parse_legacy_action(raw) -> Action:
-    """Validate a player action payload with the legacy error messages and order."""
+    """Validate a player action payload with consistent error messages and order."""
     if not isinstance(raw, dict) or not isinstance(raw.get("action"), str):
         raise ValueError("Expected action object")
     name = raw["action"]
@@ -205,11 +177,8 @@ class Attributes(BaseModel):
 
     strength: StrictInt = Field(ge=0, le=100)
     agility: StrictInt = Field(ge=0, le=100)
-    dexterity: StrictInt = Field(ge=0, le=100)
     vitality: StrictInt = Field(ge=0, le=100)
     intellect: StrictInt = Field(ge=0, le=100)
-    perception: StrictInt = Field(ge=0, le=100)
-    willpower: StrictInt = Field(ge=0, le=100)
 
 
 class CharacterDocument(BaseModel):
@@ -236,12 +205,12 @@ class PublicItem(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     id: str
-    kind: Literal["weapon", "armor", "shield", "potion", "key", "scroll", "lockpick", "rope"]
+    kind: Literal["weapon", "armor", "shield", "potion", "key", "scroll"]
     name: str
     hands: int | None = None
     damage: int | None = None
     initiative: int | None = None
-    ranged: bool | None = None
+    stat: Literal["strength", "agility", "intellect"] | None = None
     armor: int | None = None
     effect: str | None = None
     magnitude: int | None = None
@@ -262,7 +231,7 @@ class ObservedRoom(BaseModel):
 
 
 class PlayerObservation(BaseModel):
-    """Validate the legacy wire contract without exposing internal state."""
+    """Validate the wire contract without exposing internal state."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -272,8 +241,6 @@ class PlayerObservation(BaseModel):
     previous: str | None
     status: str
     combat: bool
-    concealed: bool
-    invisibility_ready: bool
     character: CharacterDocument
     archetype: str
     max_health: int
@@ -281,7 +248,8 @@ class PlayerObservation(BaseModel):
     effective: dict[str, int]
     armor: int
     initiative: int
-    hands: list[PublicItem]
+    weapon: PublicItem | None
+    shield: PublicItem | None
     body: PublicItem | None
     backpack: list[PublicItem]
     backpack_capacity: int
@@ -298,14 +266,14 @@ class PlayerObservation(BaseModel):
 
 
 def validate_character(data) -> CharacterDocument:
-    """Validate a character.json object with the legacy error messages and order."""
+    """Validate a character.json object with consistent error messages and order."""
     if (
         not isinstance(data, dict)
         or set(data) != {"health", "mana", "attributes"}
         or not isinstance(data["attributes"], dict)
         or set(data["attributes"]) != set(ATTRS)
     ):
-        raise ValueError("Expected health, mana, and seven attributes")
+        raise ValueError("Expected health, mana, and four attributes")
     try:
         return CharacterDocument.model_validate(data)
     except ValidationError as error:

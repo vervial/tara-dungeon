@@ -17,12 +17,9 @@ from tara_dungeon.game.engine import Game, public_item
 
 ARCHETYPES = (
     "Warrior",
-    "Thief",
-    "Mage",
     "Ranger",
+    "Mage",
     "Battlemage",
-    "Guardian",
-    "Acrobat",
 )
 SETTINGS = {
     "seed": 1,
@@ -61,7 +58,7 @@ def test_settings_preserve_legacy_messages_and_order():
         ({"action": []}, "Expected action object"),
         ({"action": "cast", "spell": []}, "spell must be a string"),
         ({"action": "move", "direction": {}}, "direction must be a string"),
-        ({"action": "attack", "weapon": 3}, "weapon must be a string"),
+        ({"action": "attack", "target": 3}, "target must be a string"),
         ({"action": "unlock", "method": None}, "method must be a string"),
         ({"action": "dance"}, "Unknown action"),
         ({"action": "end_attempt"}, "Supply a reason string"),
@@ -80,7 +77,7 @@ def test_action_adapter_ignores_extra_keys_like_the_legacy_engine():
     assert not hasattr(parsed, "note")
 
 
-CHARACTER = {"health": 30, "mana": 10, "attributes": dict(zip(ATTRS, [4] * 7))}
+CHARACTER = {"health": 30, "mana": 10, "attributes": dict(zip(ATTRS, [4] * len(ATTRS)))}
 
 
 @pytest.mark.parametrize(
@@ -91,8 +88,8 @@ CHARACTER = {"health": 30, "mana": 10, "attributes": dict(zip(ATTRS, [4] * 7))}
         ({"health": -1}, "All values must be integers 0–100"),
         ({"health": 101}, "All values must be integers 0–100"),
         ({"mana": "10"}, "All values must be integers 0–100"),
-        ({"extra": 1}, "Expected health, mana, and seven attributes"),
-        ({"attributes": {"strength": 4}}, "Expected health, mana, and seven attributes"),
+        ({"extra": 1}, "Expected health, mana, and four attributes"),
+        ({"attributes": {"strength": 4}}, "Expected health, mana, and four attributes"),
     ],
 )
 def test_character_document_preserves_legacy_errors(mutation, message):

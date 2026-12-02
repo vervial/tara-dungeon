@@ -29,6 +29,7 @@ PUBLIC_ITEM_FIELDS = (
     "damage",
     "initiative",
     "ranged",
+    "stat",
     "armor",
     "effect",
     "magnitude",
@@ -48,6 +49,8 @@ PUBLIC_OBSERVATION_FIELDS = (
     "effective",
     "armor",
     "initiative",
+    "weapon",
+    "shield",
     "hands",
     "body",
     "backpack",
@@ -114,16 +117,29 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
     rooms = _object(state.get("rooms"))
     buffs = copy.deepcopy(state.get("buffs") or [])
     attributes = copy.deepcopy(_object(state.get("attributes")))
+    attr_keys = tuple(attributes.keys()) or ATTRS
+    power_buff = sum(int(b.get("amount", 0)) for b in buffs if b.get("attribute") == "power")
     effective = {
         key: max(
             0,
             int(attributes.get(key, 0))
-            + sum(int(b.get("amount", 0)) for b in buffs if b.get("attribute") == key),
+            + sum(int(b.get("amount", 0)) for b in buffs if b.get("attribute") == key)
+            + (power_buff if key in ("strength", "agility", "intellect") else 0),
         )
-        for key in ATTRS
+        for key in attr_keys
     }
+    weapon = _public_item(state["weapon"]) if isinstance(state.get("weapon"), dict) else None
+    shield = _public_item(state["shield"]) if isinstance(state.get("shield"), dict) else None
     hands = [_public_item(item) for item in (state.get("hands") or [])]
     body = _public_item(state["body"]) if isinstance(state.get("body"), dict) else None
+    equipped = (
+        [item for item in (weapon, shield, body) if item]
+        if not hands
+        else [
+            *hands,
+            *([body] if body else []),
+        ]
+    )
     backpack = [_public_item(item) for item in (state.get("bag") or [])]
 
     def exits_for(pos: str) -> dict[str, Any]:
@@ -164,23 +180,15 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
     current_room = observed_room(position)
     alive_here = any(e.get("health", 0) > 0 for e in current_room["enemies"])
     sneaking = bool(state.get("sneaking", False))
-    armor = (
-        int(body.get("armor", 0) if body else 0)
-        + sum(int(i.get("armor", 0)) for i in hands)
-        + sum(int(b.get("amount", 0)) for b in buffs if b.get("attribute") == "armor")
+    armor = sum(int(i.get("armor", 0)) for i in equipped) + sum(
+        int(b.get("amount", 0)) for b in buffs if b.get("attribute") == "armor"
     )
-    initiative = (
-        effective["agility"]
-        + sum(int(i.get("initiative", 0)) for i in hands)
-        + int(body.get("initiative", 0) if body else 0)
-    )
-    return {
+    initiative = effective.get("agility", 0) + sum(int(i.get("initiative", 0)) for i in equipped)
+    obs: dict[str, Any] = {
         "position": position,
         "previous": state.get("previous"),
         "status": state.get("status", "active"),
         "combat": alive_here and not sneaking,
-        "concealed": sneaking,
-        "invisibility_ready": bool(state.get("invisible", False)),
         "character": {
             "health": state.get("health", 0),
             "mana": state.get("mana", 0),
@@ -192,7 +200,8 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
         "effective": effective,
         "armor": armor,
         "initiative": initiative,
-        "hands": hands,
+        "weapon": weapon,
+        "shield": shield,
         "body": body,
         "backpack": backpack,
         "backpack_capacity": 3,
@@ -208,6 +217,13 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
             if isinstance(e, dict) and e.get("type") == "clue" and "message" in e
         ],
     }
+    if hands:
+        obs["hands"] = hands
+    if "sneaking" in state:
+        obs["concealed"] = sneaking
+    if "invisible" in state:
+        obs["invisibility_ready"] = bool(state.get("invisible", False))
+    return obs
 
 
 def _collect_entities(*observations: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
@@ -219,9 +235,10 @@ def _collect_entities(*observations: dict[str, Any]) -> tuple[dict[str, str], di
         for item in obs.get("hands") or []:
             if isinstance(item, dict) and item.get("id") and item.get("name"):
                 items[item["id"]] = item["name"]
-        body = obs.get("body")
-        if isinstance(body, dict) and body.get("id") and body.get("name"):
-            items[body["id"]] = body["name"]
+        for slot in ("weapon", "shield", "body"):
+            equipped = obs.get(slot)
+            if isinstance(equipped, dict) and equipped.get("id") and equipped.get("name"):
+                items[equipped["id"]] = equipped["name"]
         for item in obs.get("backpack") or []:
             if isinstance(item, dict) and item.get("id") and item.get("name"):
                 items[item["id"]] = item["name"]
@@ -291,7 +308,7 @@ def _event_text(
         cost_text = f" ({cost} MP)" if cost is not None else ""
         return f"Cast {spell}{cost_text}."
     if kind == "defend":
-        return "Took a defensive stance (+4 armor for this round)."
+        return "Took a defensive stance (+6 armor for this round, up to the cap)."
     if kind == "dodged":
         defender = event.get("defender")
         if defender == "player":

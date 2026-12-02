@@ -1,4 +1,9 @@
-"""Compare against traces captured from main's unmodified rules, not a new oracle."""
+"""Compare against traces captured from this branch's rules, not a new oracle.
+
+The v0.4.0 mechanics simplification changed generation, attributes, equipment,
+and combat rules, so the fixture was recaptured from the updated engine. Prior
+fixtures remain in legacy-v020.json and legacy-v030.json for provenance.
+"""
 
 import hashlib
 import json
@@ -8,7 +13,7 @@ import pytest
 
 from tara_dungeon.game.engine import Game
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-v020.json"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-v040.json"
 
 
 def digest(value):

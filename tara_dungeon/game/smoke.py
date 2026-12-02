@@ -21,7 +21,7 @@ def run(count=60, difficulty="gentle"):
                 if g.combat():
                     if g.health < g.max_health // 2 and g.mana >= 4:
                         action = {"action": "cast", "spell": "heal"}
-                    elif g.effective("intellect") > g.effective("strength") and g.mana >= 3:
+                    elif g.effective("intellect") > g.effective("strength") and g.mana >= 2:
                         action = {
                             "action": "cast",
                             "spell": "firebolt",
@@ -34,14 +34,11 @@ def run(count=60, difficulty="gentle"):
                 else:
                     exits = [(d, e) for d, e in g.exits(g.position).items() if not e["locked"]]
                     new = [(d, e) for d, e in exits if not e["visited"]]
-                    action = (
-                        {"action": "move", "direction": policy.choice(new or exits)[0]}
-                        if exits
-                        else {"action": "retreat"}
-                    )
+                    action = {"action": "move", "direction": policy.choice(new or exits)[0]}
                 g.act(action)
                 assert 0 <= g.health <= g.max_health and 0 <= g.mana <= g.max_mana
-                assert len(g.bag) <= 3 and sum(i["hands"] for i in g.hands) <= 2
+                assert len(g.bag) <= 3
+                assert not (g.weapon and g.weapon["hands"] == 2 and g.shield)
             outcomes[g.status] += 1
     return {
         "episodes": count,

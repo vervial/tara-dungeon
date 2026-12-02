@@ -8,6 +8,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <meta name="csrf-token" content="__TARA_CSRF__" />
+    <link rel="icon" href="data:," />
     <title>TARA · The Uncertain Dungeon</title>
     <link rel="stylesheet" href="/ui/game.css" />
     <script type="module" src="/ui/app.js"></script>
@@ -25,12 +26,9 @@
             <select id="archetype">
               <option value="random">Random</option>
               <option>Warrior</option>
-              <option>Thief</option>
-              <option>Mage</option>
               <option>Ranger</option>
+              <option>Mage</option>
               <option>Battlemage</option>
-              <option>Guardian</option>
-              <option>Acrobat</option>
             </select></label
           ><label
             >Difficulty
@@ -91,6 +89,7 @@
         <section class="panel record">
           <details>
             <summary>Expedition record</summary>
+            <div id="journal"></div>
             <div id="log" class="log"></div>
           </details>
         </section>
@@ -179,9 +178,9 @@
             <p>
               You are the gold marker on the dungeon map. Click a lit room next
               to you to move. During combat, choose a target and attack, cast a
-              spell, defend, or retreat. Each choice resolves through the game
-              server. Use Tab and Enter to choose actions. Open Expedition
-              settings to restart.
+              spell, or retreat. Each choice resolves through the game server.
+              Use Tab and Enter to choose actions. Open Expedition settings to
+              restart.
             </p>
             <pre id="rules"></pre>
           </details>

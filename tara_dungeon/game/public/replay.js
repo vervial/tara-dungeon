@@ -221,7 +221,9 @@ function renderInventory(obs) {
   equipmentEl.replaceChildren();
   bagEl.replaceChildren();
   if (!obs) return;
-  const equipped = [...(obs.hands || []), ...(obs.body ? [obs.body] : [])];
+  const equipped = obs.hands
+    ? [...obs.hands, ...(obs.body ? [obs.body] : [])]
+    : [obs.weapon, obs.shield, obs.body].filter(Boolean);
   if (equipped.length) {
     for (const item of equipped) itemCard(item, equipmentEl, "equipped");
   } else {

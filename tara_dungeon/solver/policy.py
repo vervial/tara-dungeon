@@ -24,12 +24,10 @@ class Policy:
             target = next(e["id"] for e in room["enemies"] if e["health"] > 0)
             if o["character"]["health"] < o["max_health"] / 2 and o["character"]["mana"] >= 4:
                 return {"action": "cast", "spell": "heal"}
-            if "magic" in self.name and o["character"]["mana"] >= 3:
+            if "magic" in self.name and o["character"]["mana"] >= 2:
                 return {"action": "cast", "spell": "firebolt", "target": target}
             return {"action": "attack", "target": target}
         if room["hazard"] and not room["hazard"]["resolved"]:
-            if room["hazard"]["kind"] == "ledge" and any(i["kind"] == "rope" for i in bag):
-                return {"action": "rope"}
             return {"action": "cross"}
         if o["position"] not in self.checked_passages:
             self.checked_passages.add(o["position"])

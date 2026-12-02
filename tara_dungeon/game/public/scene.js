@@ -13,14 +13,15 @@ export function renderEnemyCard(e, { actions = null, showDefeated = false } = {}
   const hpText = defeated && showDefeated
     ? `${e.name} · Defeated (0/${e.max_health} HP)`
     : `${e.name} · ${e.health}/${e.max_health} HP`;
-  card.append(
-    el("strong", hpText),
-    el(
-      "p",
-      `STR ${e.strength} · AGI ${e.agility} · DEX ${e.dexterity} · armor ${e.armor} · resistance ${e.resistance} · alertness ${e.alertness}`,
-      "hint",
-    ),
-  );
+  const stats = [
+    `STR ${e.strength}`,
+    `AGI ${e.agility}`,
+    ...(e.dexterity !== undefined ? [`DEX ${e.dexterity}`] : []),
+    `armor ${e.armor}`,
+    `resistance ${e.resistance}`,
+    ...(e.alertness !== undefined ? [`alertness ${e.alertness}`] : []),
+  ].join(" · ");
+  card.append(el("strong", hpText), el("p", stats, "hint"));
   const inspect = el("details", undefined, "enemy-stats");
   inspect.append(el("summary", "Inspect enemy"), card.querySelector("p"));
   card.append(inspect);
@@ -124,9 +125,28 @@ export function renderScene(state, previous, { readonly = false } = {}) {
 }
 
 let lastCombat;
+
+// Resize across the mobile breakpoint is not a render: reopen the map when
+// the viewport leaves the collapsed-combat range.
+const mobileMap = matchMedia("(max-width:700px)");
+mobileMap.addEventListener?.("change", () => {
+  if (!mobileMap.matches) {
+    const disclosure = document.getElementById("mapDisclosure");
+    if (disclosure) disclosure.open = true;
+  }
+});
+
 export function renderNavigation(
   state,
-  { busy = false, onMove, onDoor, gridId = "grid", readonly = false, markSeen = false } = {},
+  {
+    busy = false,
+    onMove,
+    onDoor,
+    gridId = "grid",
+    readonly = false,
+    markSeen = false,
+    passageBlocked = false,
+  } = {},
 ) {
   const grid = document.getElementById(gridId);
   const disclosure = document.getElementById("mapDisclosure");
@@ -152,7 +172,8 @@ export function renderNavigation(
         ? "Your journey has ended."
         : state.combat
           ? "Fight the monster or retreat before moving."
-          : state.current_room.hazard && !state.current_room.hazard.resolved
+          : (state.current_room.hazard && !state.current_room.hazard.resolved) ||
+              passageBlocked
             ? "An obstacle blocks the way. Clear it below, or retreat."
             : "Find the Warden. Click a lit room to move.";
   }
@@ -163,7 +184,8 @@ export function renderNavigation(
   const exits = Object.entries(state.current_room.exits);
   const arrows = { north: "↑", east: "→", south: "↓", west: "←" };
   const blocked =
-    state.current_room.hazard && !state.current_room.hazard.resolved;
+    passageBlocked ||
+    (state.current_room.hazard && !state.current_room.hazard.resolved);
   for (let y = 1; y <= 5; y++)
     for (let x = 0; x < 5; x++) {
       const id = String.fromCharCode(65 + x) + y;
@@ -203,15 +225,21 @@ export function renderNavigation(
           exit.locked ? `Locked door ${direction}` : readonly ? `Open exit ${direction} to ${id}` : `Go ${direction}`,
         );
         if (!readonly) {
+          const canReturn = Boolean(blocked) && id === state.previous && !exit.locked;
           cell.disabled =
-            busy || state.status !== "active" || state.combat || Boolean(blocked);
+            busy ||
+            state.status !== "active" ||
+            state.combat ||
+            (Boolean(blocked) && !canReturn);
           cell.title = state.combat
             ? "Fight or retreat first"
-            : blocked
-              ? "Resolve the obstacle first"
+            : blocked && !canReturn
+              ? "Resolve the trap first or return to the previous room"
               : exit.locked
                 ? "Choose how to unlock this door below"
-                : `Enter room ${id}${exit.visited ? "" : " · unexplored"}`;
+                : canReturn
+                  ? `Return to room ${id}`
+                  : `Enter room ${id}${exit.visited ? "" : " · unexplored"}`;
           if (exit.locked) cell.onclick = () => onDoor(direction);
           else {
             const action = { action: "move", direction };
@@ -227,7 +255,7 @@ export function renderNavigation(
         cell.classList.add(visited ? "visited" : "unexplored");
         if (markSeen && visited) cell.classList.add("seen");
         const roomData = state.map[id];
-        if (readonly && roomData) {
+        if (roomData) {
           const alive = (roomData.enemies || []).some((e) => e.health > 0);
           const hasHazard = roomData.hazard && !roomData.hazard.resolved;
           const tag = roomData.boss

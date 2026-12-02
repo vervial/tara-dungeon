@@ -119,6 +119,7 @@ Run tasks from the repository root. `mise run` lists them all.
 | `mise run test` | Run unit and end-to-end tests |
 | `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks (not a measure of model performance) |
+| `mise run balance -- --seeds 100 --check` | Run the scripted balance matrix and its development gates (not calibration) |
 | `mise run pilot` | Run the pilot trials in `experiments/pilot/pilot.json` |
 | `mise run pilot:verify` | Solve/check pilot scenarios offline, without model calls |
 | `mise run pilot:summarize` | Summarise the sealed pilot bundles with DuckDB |
