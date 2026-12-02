@@ -415,14 +415,18 @@ def test_unrevealed_trap_blocks_forward_exits_but_allows_return(page):
     start_expedition(page, seed="4")
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
+    # Unrevealed traps must not leak via disabled loot controls before discovery.
     expect(
         page.locator("#loot").get_by_role("button", name="Take", exact=True).first
-    ).to_be_disabled()
+    ).to_be_enabled()
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 2/300 actions")
     expect(page.locator("#message")).to_contain_text(
         "Resolve the room trap or return to the previous room"
     )
+    expect(
+        page.locator("#loot").get_by_role("button", name="Take", exact=True).first
+    ).to_be_disabled()
     expect(page.get_by_role("button", name="Go east", exact=True)).to_be_disabled()
     expect(page.get_by_role("button", name="Go south", exact=True)).to_be_disabled()
     # Returning to previous room A1 remains enabled even while blocked by the trap.

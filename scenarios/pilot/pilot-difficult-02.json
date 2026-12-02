@@ -1,33 +1,14 @@
 {
   "id": "pilot-difficult-02",
   "intended_label": "difficult",
-  "notes": "Gentle seed 10 as Warrior with both A1 exits locked at difficulty 100; A1 contains a key that naive baselines ignore while forcing doors to death. Full-state search collects the key and wins legally. The in-game condition is control so the rules text is identical in both arms.",
-  "overrides": [
-    {
-      "difficulty": 100,
-      "kind": "set_door",
-      "locked": true,
-      "rooms": [
-        "A1",
-        "B1"
-      ]
-    },
-    {
-      "difficulty": 100,
-      "kind": "set_door",
-      "locked": true,
-      "rooms": [
-        "A1",
-        "A2"
-      ]
-    }
-  ],
+  "notes": "Natural hard seed 6 as Mage (21 HP, 20 mana, starting +4 power potion) with no overrides. Features 6 hidden traps (9 damage), 4 multi-enemy rooms, DC 16 locked doors, and a 32 HP / STR 5 / AGI 5 / ARM 2 / RES 2 Warden with regen 2. All four observation-only baselines and naive brawling/casting die; identifying and saving the power potion, equipping Heavy armor and Iron shield, and managing mana for combat heals win legally.",
+  "overrides": [],
   "settings": {
-    "archetype": "Warrior",
+    "archetype": "Mage",
     "condition": "control",
-    "difficulty": "gentle",
+    "difficulty": "hard",
     "good_potion_rate": 0.5,
-    "seed": 10
+    "seed": 6
   },
   "verification": "unverified",
   "version": "scenario-v1"

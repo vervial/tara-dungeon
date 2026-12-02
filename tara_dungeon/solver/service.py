@@ -2,12 +2,15 @@
 
 import time
 
+from tara_dungeon.game.balance import combat_action, explore_action
 from tara_dungeon.game.scenarios import ScenarioSpec
 from tara_dungeon.solver.game import Dungeon, identity, replay
 from tara_dungeon.solver.models import Difficulty, Limits, Report, SearchStats, Verification
 from tara_dungeon.solver.policy import POLICIES, Policy
 from tara_dungeon.solver.proof import damage_certificate
 from tara_dungeon.solver.search import search
+
+FULL_STATE_STRATEGIES = ("tactical", "looter", "caster")
 
 
 def _baseline(spec, name, deadline, edit=None):
@@ -18,6 +21,24 @@ def _baseline(spec, name, deadline, edit=None):
         if time.monotonic() >= deadline:
             return actions, "time_limit"
         action = policy.action(dungeon.engine.observe())
+        try:
+            dungeon.step(action)
+        except ValueError:
+            return actions, "policy_invalid_action"
+        actions.append(action)
+    return actions, dungeon.engine.status
+
+
+def _full_state_rollout(spec, strategy, deadline, edit=None):
+    """Run a full-state heuristic policy to produce a replayable witness."""
+    dungeon = Dungeon(spec, edit)
+    seen: set[tuple[str, str]] = set()
+    actions = []
+    while dungeon.engine.status == "active":
+        if time.monotonic() >= deadline:
+            return actions, "time_limit"
+        g = dungeon.engine
+        action = combat_action(g, strategy) if g.combat() else explore_action(g, strategy, seen)
         try:
             dungeon.step(action)
         except ValueError:
@@ -57,6 +78,19 @@ def solve(spec: ScenarioSpec, limits: Limits | None = None) -> Report:
         ):
             solutions.append(replay(spec, actions, name))
             fingerprints.add(fingerprint)
+    if not certificate and len(solutions) < limits.solutions:
+        found_by_policy = False
+        for strategy in FULL_STATE_STRATEGIES:
+            if len(solutions) >= limits.solutions or time.monotonic() >= deadline:
+                break
+            actions, outcome = _full_state_rollout(spec, strategy, deadline)
+            fingerprint = repr(actions)
+            if outcome == "won" and fingerprint not in fingerprints:
+                solutions.append(replay(spec, actions, f"full-state-{strategy}"))
+                fingerprints.add(fingerprint)
+                found_by_policy = True
+        if found_by_policy:
+            stats = SearchStats(stop_reason="full_state_policy")
     if not certificate and len(solutions) < limits.solutions:
         search_limits = limits.model_copy(update={"solutions": limits.solutions - len(solutions)})
         paths, stats = search(dungeon, search_limits, deadline)

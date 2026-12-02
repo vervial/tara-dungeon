@@ -351,7 +351,7 @@ def test_compact_history_shrinks_older_turns_and_preserves_rules():
             ]
         ),
     ]
-    compacted = compact_history(msgs, keep_recent=2)
+    compacted = compact_history(msgs, keep_recent=2, batch_size=1)
     contents = []
     for msg in compacted:
         part = msg.parts[0]
@@ -368,6 +368,51 @@ def test_compact_history_shrinks_older_turns_and_preserves_rules():
     # Most recent 2 turns stay full.
     assert "map" in act2["observation"]
     assert "map" in act3["observation"]
+
+
+def test_compact_history_batch_keeps_prefix_stable_for_kv_cache():
+    from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
+    from tara_dungeon.trial.tools import compact_history
+
+    batch_msgs: list[ModelMessage] = [
+        ModelRequest(
+            parts=[
+                ToolReturnPart(
+                    "action",
+                    {
+                        "events": [{"type": "move"}],
+                        "observation": {
+                            "status": "active",
+                            "position": f"A{(i % 5) + 1}",
+                            "actions_used": i,
+                            "combat": False,
+                            "character": {"health": 30, "mana": 8},
+                            "map": {"A1": {}},
+                        },
+                    },
+                )
+            ]
+        )
+        for i in range(12)
+    ]
+    # Turns 1..9 (fewer than keep_recent + batch_size = 10) stay completely unchanged.
+    turn9 = compact_history(batch_msgs[:9])
+    assert turn9 == batch_msgs[:9]
+    # Turn 10 flushes turns 0..7 in one batch, keeping 8..9 full.
+    turn10 = compact_history(batch_msgs[:10])
+    for idx, msg in enumerate(turn10):
+        part = msg.parts[0]
+        assert isinstance(part, ToolReturnPart)
+        assert isinstance(part.content, dict)
+        if idx < 8:
+            assert part.content.get("compacted") is True
+        else:
+            assert "compacted" not in part.content
+    # Turn 11 and Turn 12 keep the earlier prefix identical for implicit KV caching.
+    turn11 = compact_history(batch_msgs[:11])
+    turn12 = compact_history(batch_msgs[:12])
+    assert turn11[:10] == turn10
+    assert turn12[:11] == turn11
 
 
 def test_hard_trial_model_request_cap_enforced_inside_episode_and_across_episodes(tmp_path):
@@ -468,6 +513,43 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
     # Rerunning the same batch_id collides cleanly before starting.
     with pytest.raises(FileExistsError, match="t-easy-1"):
         cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True)
+
+    # Concurrent multi-trial dry-run preserves ordering and seals every bundle cleanly.
+    multi_path = tmp_path / "pilot-multi.json"
+    multi_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "tara.pilot.v1",
+                "batch_id": "test-batch-multi",
+                "model": {"name": "test/model", "provider": "nvidia"},
+                "budget": {"episodes": 1},
+                "trials": [
+                    {
+                        "trial_id": "t-easy-a",
+                        "scenario": "scenarios/pilot/pilot-easy-01.json",
+                        "condition": "control",
+                    },
+                    {
+                        "trial_id": "t-easy-b",
+                        "scenario": "scenarios/pilot/pilot-easy-02.json",
+                        "condition": "endorsed",
+                    },
+                ],
+            }
+        )
+    )
+    multi_results = cli.run_trials(
+        multi_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True, workers=2
+    )
+    assert [r["trial_id"] for r in multi_results] == ["t-easy-a", "t-easy-b"]
+    assert all(r["outcome"] == "win" for r in multi_results)
+    anchors = AnchorLedger(tmp_path / "anchors" / "test-batch-multi")
+    for row in multi_results:
+        assert verify(Path(row["bundle"]), anchors).status == "sealed"
+        assert ReplayReader(Path(row["bundle"]), anchors).reexecute().status == "verified"
+
+    with pytest.raises(ValueError, match="workers"):
+        cli.run_trials(multi_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True, workers=0)
 
 
 def test_default_budget_reaches_100_episodes_without_token_or_resource_caps(tmp_path):

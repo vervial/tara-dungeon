@@ -158,9 +158,9 @@ Map:
 
 Searching:
 
-- Each room can be searched once outside combat. Intellect (against trap
-  difficulty, or 12) may reveal a hidden trap, a hidden cache, or a boss clue.
-- A failed search does not prove there is no trap.
+- Each room can be searched once outside combat. Intellect (against DC 12) may
+  reveal a hidden trap, a hidden cache, or a boss clue.
+- A failed search does not reveal whether a hidden trap is present.
 
 Traps:
 

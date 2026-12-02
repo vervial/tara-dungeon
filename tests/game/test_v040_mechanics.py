@@ -271,3 +271,56 @@ def test_blocked_actions_reveal_hidden_trap_and_keep_validate_action_pure():
         )
         assert res["observation"]["current_room"]["hazard"] is not None
         assert res["observation"]["current_room"]["hazard"]["revealed"] is True
+        assert res["observation"]["current_room"]["loot_available"] is False
+
+
+@pytest.mark.parametrize("difficulty", ("gentle", "standard", "hard"))
+def test_hidden_trap_does_not_leak_via_loot_available_or_failed_search_dc(difficulty):
+    g = GameEngine(seed=1, archetype="Warrior", difficulty=difficulty)
+    g.rooms["B1"]["enemies"] = []
+    g.rooms["B1"]["hazard"] = {
+        "kind": "trap",
+        "difficulty": 11 if difficulty == "gentle" else (12 if difficulty == "standard" else 13),
+        "damage": 5,
+        "revealed": False,
+        "resolved": False,
+    }
+    floor_weapon = g.make_weapon("greataxe")
+    g.rooms["B1"]["loot"] = [floor_weapon]
+    g.act({"action": "move", "direction": "east"})
+
+    room = g.observe()["current_room"]
+    assert room["hazard"] is None
+    assert room["loot_available"] is True
+
+    # Failed search must use constant DC 12 so skill_check does not leak trap presence or DC.
+    rig(g, Dice(die=1))
+    searched = g.act({"action": "search"})
+    check = next(e for e in searched["events"] if e["type"] == "skill_check")
+    assert check["difficulty"] == 12
+    assert check["success"] is False
+    assert searched["observation"]["current_room"]["hazard"] is None
+    assert searched["observation"]["current_room"]["loot_available"] is True
+
+    # Attempting pickup reveals the trap and marks loot unavailable until crossed.
+    blocked = g.act({"action": "pickup", "item": floor_weapon["id"]})
+    assert blocked["observation"]["current_room"]["hazard"]["revealed"] is True
+    assert blocked["observation"]["current_room"]["loot_available"] is False
+
+    rig(g, Dice(die=20))
+    crossed = g.act({"action": "cross"})
+    assert crossed["observation"]["current_room"]["hazard"]["resolved"] is True
+    assert crossed["observation"]["current_room"]["loot_available"] is True
+
+
+def test_absorbed_enemy_attack_does_not_emit_zero_health_loss():
+    g = GameEngine(seed=1, archetype="Warrior")
+    g.body = g.item("armor", "Heavy armor", armor=4, initiative=-2)
+    g.shield = g.item("shield", "Wooden shield", hands=1, armor=2, initiative=-1)
+    foe = enemy(id="A1-e1", strength=0, agility=10, health=10)
+    g.rooms["A1"]["enemies"] = [foe]
+    rig(g, Dice(die=3, prob=0.99))
+    res = g.act({"action": "attack", "target": foe["id"]})
+    attack = next(e for e in res["events"] if e["type"] == "enemy_attack")
+    assert attack["damage"] == 0
+    assert not any(e["type"] == "health_loss" for e in res["events"])

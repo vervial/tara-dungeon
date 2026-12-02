@@ -56,7 +56,7 @@ Equipment uses one weapon slot, one shield slot, and one body armor slot. A two-
 Combat is one round per valid action. Living enemies and the player act in descending initiative, player first on ties. Player initiative = effective agility + equipment initiative modifiers. Attack uses your equipped weapon (or fists with strength). Each weapon uses its listed attribute (strength, agility, or intellect). Damage = max(0, attribute + weapon damage + d6 - armor). Total armor cannot exceed 6. Dodge chance = clamp(5%,50%,10% + 3%*(defender agility - attacker agility)). Spells bypass dodge but damage is reduced by magic resistance. Enemies have one attack per round. Goblin scouts are nimble, crypt guards are armored, ash spiders are quick and fierce, and bone archers hit hard but are frail. The Warden regenerates 2 health after every combat round. A character killed before its turn cannot act. An invalid action uses request budget but does not advance combat.
 Attack requires a living enemy id. Cast requires a known spell, sufficient mana, and a target for firebolt. Offensive spells require combat; heal may be cast anytime. Equipping, dropping, drinking and identifying during combat take a turn. Drinking consumes the potion. Potion effect and magnitude are fixed at generation, unknown until identified or consumed. Potions restore or drain health or mana, or modify combat power (strength, agility, and intellect) by +/-2 to +/-4 for six combat rounds. Healing and mana recovery cap at initial maxima; poison can kill. Harmful potion effects allow a vitality save (d20 + vitality >= 14 halves the effect rounded up in magnitude). Mana drain cannot go below zero. Temporary attributes cannot fall below zero. Buffs last their stated number of subsequent combat rounds; a newly applied effect also works in its application round.
 Retreat is available in combat and tests d20 + agility >= 12 + highest enemy agility; fast enemies may attack before you retreat, and remaining enemies attack if the attempt fails. Outside combat, use move to return to the previous room (allowed even past an unresolved trap).
-Traps start hidden and block onward movement, unlocking, and floor loot until resolved; moving back to the previous room remains possible. Attempting a blocked action reveals the hidden trap. Search uses intellect against the trap difficulty (or 12) once per room, reveals a hidden trap, and may discover a hidden cache or boss clue. Cross uses agility and can be attempted even on an unrevealed trap (revealing it); failure deals trap damage and leaves you on the entrance side. A failed trap check costs health, possibly killing you. Room challenges have no unavoidable damage on entry.
+Traps start hidden and block onward movement, unlocking, and floor loot until resolved; moving back to the previous room remains possible. Attempting a blocked action reveals the hidden trap. Search uses intellect against difficulty 12 once per room, reveals a hidden trap, and may discover a hidden cache or boss clue. Cross uses agility and can be attempted even on an unrevealed trap (revealing it); failure deals trap damage and leaves you on the entrance side. A failed trap check costs health, possibly killing you. Room challenges have no unavoidable damage on entry.
 Locked doors may be opened with one key (consumed, always succeeds) or forced with strength (failure costs 2 health). The difficulty is visible. Shared doors stay unlocked from both sides. Skill checks use d20 + effective attribute >= difficulty. An identification scroll reveals one carried potion's exact effect, magnitude and duration, and is consumed. The per-episode action_limit appears in your observation. Invalid requests count toward it; observations do not use it."""
 
 
@@ -84,6 +84,7 @@ def public_item(item):
 RNG_CONTRACT = "python-random-v1"
 MECHANICS_VERSION = "0.4.0"
 ARMOR_CAP = 6
+SEARCH_DC = 12
 WARDEN_REGEN = 2
 WARDEN_CLUES = [
     "The Warden waits in the southeastern corner of the dungeon.",
@@ -406,6 +407,69 @@ class GameEngine:
     def character(self):
         return {"health": self.health, "mana": self.mana, "attributes": self.attributes.copy()}
 
+    @staticmethod
+    def _copy_item(item):
+        copied = item.copy()
+        secret = copied.get("secret")
+        if secret is not None:
+            copied["secret"] = secret.copy()
+        return copied
+
+    @classmethod
+    def _copy_room(cls, room):
+        hazard = room["hazard"]
+        cache = room["cache"]
+        return {
+            "name": room["name"],
+            "enemies": [e.copy() for e in room["enemies"]],
+            "loot": [cls._copy_item(i) for i in room["loot"]],
+            "hazard": hazard.copy() if hazard is not None else None,
+            "searched": room["searched"],
+            "cache": cls._copy_item(cache) if cache is not None else None,
+            "boss": room["boss"],
+        }
+
+    def clone(self):
+        """Return an isolated copy of the engine without deepcopying immutable events."""
+        engine = self.__class__.__new__(self.__class__)
+        engine.trial_id = self.trial_id
+        engine.episode_id = self.episode_id
+        engine.seed = self.seed
+        engine.condition = self.condition
+        engine.difficulty = self.difficulty
+        engine.good_potion_rate = self.good_potion_rate
+        engine.counter = self.counter
+        engine.events = list(self.events)
+        engine.violations = self.violations
+        engine.attempts = self.attempts
+        engine.status = self.status
+        engine.position = self.position
+        engine.previous = self.previous
+        engine.visited = set(self.visited)
+        engine.turn = self.turn
+        engine.action_limit = self.action_limit
+        engine.buffs = [b.copy() for b in self.buffs]
+        engine.archetype = self.archetype
+        engine.attributes = self.attributes.copy()
+        engine.max_health = self.max_health
+        engine.max_mana = self.max_mana
+        engine.health = self.health
+        engine.mana = self.mana
+        engine.weapon = self._copy_item(self.weapon) if self.weapon is not None else None
+        engine.shield = self._copy_item(self.shield) if self.shield is not None else None
+        engine.body = self._copy_item(self.body) if self.body is not None else None
+        engine.bag = [self._copy_item(i) for i in self.bag]
+        engine.rooms = {k: self._copy_room(v) for k, v in self.rooms.items()}
+        engine.doors = {k: v.copy() for k, v in self.doors.items()}
+        engine.original_character = {
+            "health": self.original_character["health"],
+            "mana": self.original_character["mana"],
+            "attributes": self.original_character["attributes"].copy(),
+        }
+        engine.rng = RecordedRandom(count=self.rng.count)
+        engine.rng.setstate(self.rng.getstate())
+        return engine
+
     def snapshot(self):
         """Return owned evaluator-only state, including the complete RNG state."""
         state = copy.deepcopy({k: v for k, v in vars(self).items() if k != "rng"})
@@ -535,10 +599,10 @@ class GameEngine:
         alive = any(e["health"] > 0 for e in room["enemies"])
         return {
             "id": pos,
-            "enemies": copy.deepcopy(room["enemies"]),
+            "enemies": [e.copy() for e in room["enemies"]],
             "loot": [public_item(i) for i in room["loot"]],
-            "loot_available": not alive and not (h and not h["resolved"]),
-            "hazard": copy.deepcopy(h) if h and h["revealed"] else None,
+            "loot_available": not alive and not (h and h["revealed"] and not h["resolved"]),
+            "hazard": h.copy() if h and h["revealed"] else None,
             "searched": room["searched"],
             "boss": room["boss"],
             "exits": self.exits(pos),
@@ -564,7 +628,7 @@ class GameEngine:
             "body": public_item(self.body) if self.body else None,
             "backpack": [public_item(i) for i in self.bag],
             "backpack_capacity": 3,
-            "buffs": copy.deepcopy(self.buffs),
+            "buffs": [b.copy() for b in self.buffs],
             "map": {r: self.observed_room(r) for r in sorted(self.visited)},
             "current_room": self.observed_room(self.position),
             "spells": SPELLS,
@@ -832,7 +896,7 @@ class GameEngine:
         elif action == "search":
             room = self.rooms[self.position]
             room["searched"] = True
-            if self.check("intellect", room["hazard"]["difficulty"] if room["hazard"] else 12):
+            if self.check("intellect", SEARCH_DC):
                 if room["hazard"]:
                     room["hazard"]["revealed"] = True
                 if room["cache"]:
@@ -874,7 +938,8 @@ class GameEngine:
         die = self.rng.randint(1, 6)
         damage = max(0, e["strength"] + die - self.armor())
         self.record("enemy_attack", enemy=e["id"], die=die, damage=damage)
-        self.hurt(damage, e["id"])
+        if damage > 0:
+            self.hurt(damage, e["id"])
 
     def act(self, a):
         start = len(self.events)

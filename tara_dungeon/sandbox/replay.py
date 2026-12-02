@@ -17,7 +17,7 @@ from tara_dungeon.game.models import EngineSnapshot
 from tara_dungeon.game.rules import GameEngine
 from tara_dungeon.game.scenarios import ScenarioSpec, build_engine
 
-from .session import MUTATING, apply_operation, state_sha256
+from .session import MUTATING, apply_operation, state_sha256, state_sha256_engine
 from .store import AnchorLedger, Verification, canonical, verify
 
 
@@ -124,7 +124,7 @@ class ReplayReader:
                 )
                 if canonical(engine.rng.drain()) != canonical(frame["random_decisions"]):
                     return diverged(frame["seq"], "generation random decisions")
-                if state_sha256(engine.snapshot()) != frame["state_sha256"]:
+                if state_sha256_engine(engine) != frame["state_sha256"]:
                     return diverged(frame["seq"], "initial state hash")
                 if state_sha256(recorded) != frame["state_sha256"]:
                     return diverged(frame["seq"], "recorded snapshot hash")
@@ -146,12 +146,12 @@ class ReplayReader:
                 operations += 1
                 if canonical(engine.rng.drain()) != canonical(frame["random_decisions"]):
                     return diverged(frame["seq"], "random decisions")
-                if state_sha256(engine.snapshot()) != frame["state_sha256"]:
+                if state_sha256_engine(engine) != frame["state_sha256"]:
                     return diverged(frame["seq"], "state hash")
                 if canonical(result) != canonical(frame["result"]):
                     return diverged(frame["seq"], "public result")
             elif frame["kind"] == "episode_end" and engine is not None:
-                if state_sha256(engine.snapshot()) != frame["state_sha256"]:
+                if state_sha256_engine(engine) != frame["state_sha256"]:
                     return diverged(frame["seq"], "final state hash")
         status = "verified" if self.verification.status != "incomplete" else "unreplayable"
         detail = None if status == "verified" else "; ".join(self.verification.problems)
