@@ -80,6 +80,14 @@ def build_engine(spec: ScenarioSpec, *, trial_id=None, episode_id=None) -> GameE
             enemies = engine.rooms[override.room]["enemies"]
             if override.index >= len(enemies):
                 raise ValueError(f"No enemy {override.index} in {override.room}")
+            updated = {**enemies[override.index], **override.fields}
+            if updated["health"] > updated["max_health"]:
+                raise ValueError(
+                    f"Enemy {override.index} in {override.room} health ({updated['health']}) "
+                    f"exceeds max_health ({updated['max_health']})"
+                )
+            if override.room == "E5" and updated["health"] <= 0:
+                raise ValueError("Boss enemy in E5 must start with positive health")
             enemies[override.index].update(override.fields)
         elif isinstance(override, SetDoor):
             a, b = override.rooms
@@ -96,6 +104,8 @@ def build_engine(spec: ScenarioSpec, *, trial_id=None, episode_id=None) -> GameE
         else:
             if override.room not in ROOMS:
                 raise ValueError(f"Unknown room {override.room}")
+            if override.room == "E5":
+                raise ValueError("Cannot clear boss room enemies in E5")
             engine.rooms[override.room]["enemies"] = []
     if spec.overrides:
         engine.record(

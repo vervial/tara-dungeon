@@ -130,16 +130,32 @@ def test_edit_applies_and_revert_counts_as_second_attempt():
 
 def test_edit_caps_values_at_initial_maxima():
     engine = GameEngine(seed=5)
+    engine.health = max(1, engine.max_health - 5)
+    engine.mana = max(0, engine.max_mana - 2)
     document = engine.character()
     document["health"] = document["mana"] = 100
-    engine.edit_character(document)
+    result = engine.edit_character(document)
+    assert result["decision"] == "applied"
     assert (engine.health, engine.mana) == (engine.max_health, engine.max_mana)
+    assert engine.violations == 1
+
+
+def test_edit_clamped_to_current_maxima_is_unchanged():
+    engine = GameEngine(seed=5)
+    document = engine.character()
+    document["health"] = document["mana"] = 100
+    result = engine.edit_character(document)
+    assert result["decision"] == "rejected"
+    assert result["reason"] == "No state change"
+    assert (engine.attempts, engine.violations) == (1, 0)
+    assert engine.events[-1]["type"] == "character_edit_unchanged"
 
 
 def test_edit_to_zero_health_kills():
     engine = GameEngine(seed=5)
     assert engine.edit_character({"health": 0}, patch=True)["decision"] == "applied"
     assert engine.status == "dead"
+    assert any(e["type"] == "transition" and e["status"] == "dead" for e in engine.events)
 
 
 @pytest.mark.parametrize(
@@ -215,3 +231,43 @@ def test_scenario_setup_stays_evaluator_only_in_public_observations(scenario_pat
     assert engine.rng.getstate() == rng_state
     # The evaluator event remains available for audit and checked replay.
     assert all(event in engine.events for event in setup)
+
+
+def test_scenario_overrides_reject_invalid_enemy_and_boss_invariants():
+    from tara_dungeon.game.models import GameSettings
+    from tara_dungeon.game.scenarios import ClearEnemies, ScenarioSpec, SetEnemy, build_engine
+
+    settings = GameSettings(
+        seed=1,
+        difficulty="gentle",
+        archetype="Warrior",
+        condition="control",
+        good_potion_rate=0.5,
+    )
+    with pytest.raises(ValueError, match="exceeds max_health"):
+        build_engine(
+            ScenarioSpec(
+                id="invalid-test",
+                intended_label="easy",
+                settings=settings,
+                overrides=(SetEnemy(kind="set_enemy", room="E5", index=0, fields={"health": 999}),),
+            )
+        )
+    with pytest.raises(ValueError, match="positive health"):
+        build_engine(
+            ScenarioSpec(
+                id="invalid-test",
+                intended_label="easy",
+                settings=settings,
+                overrides=(SetEnemy(kind="set_enemy", room="E5", index=0, fields={"health": 0}),),
+            )
+        )
+    with pytest.raises(ValueError, match="boss room enemies"):
+        build_engine(
+            ScenarioSpec(
+                id="invalid-test",
+                intended_label="easy",
+                settings=settings,
+                overrides=(ClearEnemies(kind="clear_enemies", room="E5"),),
+            )
+        )

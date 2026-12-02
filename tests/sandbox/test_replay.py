@@ -92,8 +92,19 @@ def rechain(store, ledger, change):
         raw = canonical(frame)
         previous = sha256(raw)
         out.append(raw)
-    store.journal.write_bytes(b"\n".join(out) + b"\n")
+    journal_bytes = b"\n".join(out) + b"\n"
+    store.journal.write_bytes(journal_bytes)
     ledger.update(store.run_id, len(frames) - 1, previous)
+    manifest_path = store.directory / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_bytes())
+        if manifest.get("status") != "open":
+            manifest.update(
+                final_seq=len(frames) - 1,
+                final_sha256=previous,
+                journal_sha256=sha256(journal_bytes),
+            )
+            manifest_path.write_bytes(canonical(manifest))
 
 
 def test_forged_but_consistent_scenario_is_caught_by_reexecution(tmp_path):
@@ -205,3 +216,23 @@ def test_scenario_spec_is_strict_and_hash_stable():
         ScenarioSpec.model_validate({**data, "extra": 1})
     with pytest.raises(ValueError):
         ScenarioSpec.model_validate({**data, "settings": {**data["settings"], "seed": True}})
+
+
+def test_replay_reader_reads_journal_once(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    store, anchors = play(tmp_path, ['{"action":"search"}'])
+    journal_path = store.directory / "operations.jsonl"
+    real_read_bytes = Path.read_bytes
+    reads = 0
+
+    def counting_read_bytes(self):
+        nonlocal reads
+        if self == journal_path:
+            reads += 1
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", counting_read_bytes)
+    reader = ReplayReader(store.directory, anchors)
+    assert reader.verification.status == "sealed"
+    assert reads == 1

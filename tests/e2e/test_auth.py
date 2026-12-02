@@ -249,3 +249,36 @@ def test_viewer_assets_stay_on_authenticated_evaluator_surface(server, asset):
     assert body
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert headers["Cache-Control"] == "no-store"
+
+
+def test_in_flight_player_post_cannot_act_after_episode_reset(server):
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(server.player_url)
+    payload = json.dumps({"action": "end_attempt", "reason": "stale episode"}).encode()
+    headers = (
+        f"POST /api/action HTTP/1.1\r\n"
+        f"Host: {parsed.netloc}\r\n"
+        f"Authorization: Bearer {server.player_token}\r\n"
+        f"Content-Type: application/json\r\n"
+        f"Content-Length: {len(payload)}\r\n"
+        f"Connection: close\r\n\r\n"
+    ).encode()
+    with socket.create_connection((parsed.hostname, parsed.port), timeout=5) as sock:
+        sock.sendall(headers)
+        status, _, body = server.evaluator("/api/start", {"seed": 9})
+        assert status == 200
+        fresh_token = json.loads(body)["player_token"]
+        sock.sendall(payload)
+        chunks = []
+        while chunk := sock.recv(4096):
+            chunks.append(chunk)
+    response = b"".join(chunks).decode()
+    assert response.startswith("HTTP/1.0 403 ") or response.startswith("HTTP/1.1 403 "), response
+    assert "Stale or foreign episode credentials" in response
+    status, _, obs_body = server.player("/api/observe", token=fresh_token)
+    assert status == 200
+    obs = json.loads(obs_body)
+    assert obs["status"] == "active"
+    assert obs["actions_used"] == 0

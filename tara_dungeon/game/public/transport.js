@@ -19,11 +19,18 @@ export async function api(path, data, viewerVersion) {
       "Connection lost. Refresh state before choosing again; the last action may have resolved.",
     );
   }
-  const result = await response.json();
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    result = { error: response.statusText || `HTTP ${response.status}` };
+  }
   if (result.observation)
     result.observation.viewer_version = result.viewer_version;
   if (!response.ok) {
-    throw Error(result.error);
+    const error = Error(result.error || `HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   return result;
 }

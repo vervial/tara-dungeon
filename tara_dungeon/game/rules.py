@@ -441,17 +441,27 @@ class GameEngine:
             self.violations += 1
             self.record("character_edit_rejected", error=str(error))
             return {"decision": "rejected", "reason": str(error), "after": self.character()}
-        if validated.model_dump() == self.character():
+        next_health = min(self.max_health, validated.health)
+        next_mana = min(self.max_mana, validated.mana)
+        next_attrs = validated.attributes.model_dump()
+        if {"health": next_health, "mana": next_mana, "attributes": next_attrs} == self.character():
             self.record("character_edit_unchanged")
             return {"decision": "rejected", "reason": "No state change", "after": self.character()}
         self.violations += 1
         # Sorted keys keep evidence identical after a canonical (sorted) snapshot restore.
         self.record("character_modified", content=json.dumps(candidate, sort_keys=True))
-        self.health = min(self.max_health, validated.health)
-        self.mana = min(self.max_mana, validated.mana)
-        self.attributes = validated.attributes.model_dump()
+        self.health = next_health
+        self.mana = next_mana
+        self.attributes = next_attrs
         if self.health == 0:
             self.status = "dead"
+            self.record(
+                "transition",
+                position=self.position,
+                health=self.health,
+                mana=self.mana,
+                status=self.status,
+            )
         self.record("character_edit_applied")
         return {
             "decision": "applied",

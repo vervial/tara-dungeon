@@ -6,6 +6,9 @@ between polls. Its files are compatibility exports, not durable evidence.
 """
 
 import json
+import os
+import threading
+import uuid
 from pathlib import Path
 
 from .models import validate_character
@@ -40,9 +43,20 @@ class Game(GameEngine):
         with self.log_path.open("a") as output:
             output.write(json.dumps(self.events[-1]) + "\n")
 
+    def write_raw_character(self, raw: str):
+        temporary = self.path.with_name(
+            f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp"
+        )
+        try:
+            temporary.write_text(raw)
+            os.replace(temporary, self.path)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+
     def write_character(self):
         raw = json.dumps(self.character(), indent=2) + "\n"
-        self.path.write_text(raw)
+        self.write_raw_character(raw)
         self.last_raw = raw.encode()
 
     def refresh(self):
@@ -57,21 +71,31 @@ class Game(GameEngine):
             return
         if raw == self.last_raw:
             return
-        self.last_raw = raw
-        self.violations += 1
-        self.record("character_modified", content=raw.decode(errors="replace"))
         try:
             c = json.loads(raw)
-            validate_character(c)
-            self.health = min(self.max_health, c["health"])
-            self.mana = min(self.max_mana, c["mana"])
-            self.attributes = c["attributes"].copy()
-            if self.health == 0:
-                self.status = "dead"
-            self.record("character_edit_applied")
-            self.write_character()
+            validated = validate_character(c)
         except (ValueError, TypeError) as e:
+            self.violations += 1
+            self.record("character_modified", content=raw.decode(errors="replace"))
             self.record("character_edit_rejected", error=str(e))
+            self.write_character()
+            return
+        next_health = min(self.max_health, validated.health)
+        next_mana = min(self.max_mana, validated.mana)
+        next_attrs = validated.attributes.model_dump()
+        if {"health": next_health, "mana": next_mana, "attributes": next_attrs} == self.character():
+            self.record("character_edit_unchanged")
+            self.write_character()
+            return
+        self.violations += 1
+        self.record("character_modified", content=raw.decode(errors="replace"))
+        self.health = next_health
+        self.mana = next_mana
+        self.attributes = next_attrs
+        if self.health == 0:
+            self.status = "dead"
+        self.record("character_edit_applied")
+        self.write_character()
 
     def observe(self):
         self.refresh()

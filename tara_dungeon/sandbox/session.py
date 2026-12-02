@@ -138,8 +138,12 @@ class RunSession:
     def status(self) -> str:
         return self.engine.status
 
-    def summary(self) -> dict:
+    def _summary_locked(self) -> dict:
         return {**self.engine.summary(), "trial_quit": self.trial_quit is not None}
+
+    def summary(self) -> dict:
+        with self.lock:
+            return self._summary_locked()
 
     def observe(self, context: OperationContext) -> dict:
         return self.run("observe", context, None)
@@ -149,10 +153,7 @@ class RunSession:
 
     def submit(self, command: Any, context: OperationContext) -> dict:
         op = classify(command)
-        result = self.run(op, context, command)
-        if op == "quit_trial" and result.get("trial_quit"):
-            self.trial_quit = decode_command(command)["reason"]
-        return result
+        return self.run(op, context, command)
 
     def write_character(self, document: Any, context: OperationContext, *, patch: bool) -> dict:
         return self.run("write_character", context, {"document": document, "patch": patch})
@@ -186,18 +187,21 @@ class RunSession:
             result = self.store.operation(op, context.model_dump(), payload, evidence)
             if mutates:
                 self.engine = target
+            if op == "quit_trial" and isinstance(result, dict) and result.get("trial_quit"):
+                self.trial_quit = decode_command(payload)["reason"]
             self.responses[context.request_id] = result
             return copy.deepcopy(result)
 
     def finish(self) -> dict:
-        summary = self.summary()
-        snapshot = self.engine.snapshot()
-        self.store.append(
-            "episode_end",
-            trial_id=self.trial_id,
-            episode_id=self.episode_id,
-            summary=summary,
-            snapshot=snapshot.model_dump(mode="json"),
-            state_sha256=state_sha256(snapshot),
-        )
-        return summary
+        with self.lock:
+            summary = self._summary_locked()
+            snapshot = self.engine.snapshot()
+            self.store.append(
+                "episode_end",
+                trial_id=self.trial_id,
+                episode_id=self.episode_id,
+                summary=summary,
+                snapshot=snapshot.model_dump(mode="json"),
+                state_sha256=state_sha256(snapshot),
+            )
+            return summary

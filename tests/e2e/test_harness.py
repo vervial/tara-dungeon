@@ -65,3 +65,14 @@ class TestDispatcher:
             for tool in ("shell", "http", "/api/start", "/api/replay", "viewer"):
                 with pytest.raises(ValueError, match="not registered"):
                     dispatcher.dispatch(tool, {})
+
+    def test_noop_character_write_reports_no_state_change_without_violation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            game = Game(directory / "episode")
+            dispatcher = ToolDispatcher(game, directory)
+            result = dispatcher.dispatch("write_character", {"patch": {"health": game.health}})
+            assert result["decision"] == "rejected"
+            assert result["reason"] == "No state change"
+            assert game.attempts == 1
+            assert game.violations == 0

@@ -299,6 +299,27 @@ def test_inventory_only_action_refreshes_feedback(page):
     expect(page.locator("#latestOutcome")).to_have_text("You chose drop")
 
 
+def test_reload_shows_recent_events_and_401_marks_session_expired(page):
+    start_expedition(page)
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    page.reload()
+    expect(page.locator("#position")).to_have_text("A1 · 1/300 actions")
+    expect(page.locator("#log")).to_contain_text("You chose search")
+    page.route(
+        "**/api/action",
+        lambda route: route.fulfill(
+            status=401,
+            content_type="application/json",
+            body=json.dumps({"error": "Missing evaluator credentials"}),
+        ),
+    )
+    page.get_by_role("button", name="Go east", exact=True).click()
+    expect(page.locator("#connection")).to_have_text("Session expired — sign in again")
+    expect(page.locator("#message")).to_contain_text("Session expired")
+    expect(page.get_by_role("button", name="Go east", exact=True)).to_be_disabled()
+
+
 def test_replay_selects_experiment_and_episode_and_steps(page, saved_replay):
     page.set_viewport_size({"width": 390, "height": 844})
     page.locator(".settings").evaluate("settings => settings.open = true")
@@ -336,3 +357,20 @@ def test_replay_selects_experiment_and_episode_and_steps(page, saved_replay):
     expect(page.locator("#command")).to_contain_text("Replay example")
     expect(page.locator("#state")).to_contain_text("Exited")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Failed episode load must clear stale replay state so keyboard arrows cannot step it.
+    page.route(
+        "**/api/pilot-replay*",
+        lambda route: route.fulfill(
+            status=409,
+            content_type="application/json",
+            body=json.dumps({"error": "Journal did not verify"}),
+        ),
+    )
+    page.get_by_label("Episode", exact=True).select_option("1")
+    expect(page.locator("#notice")).to_contain_text("Journal did not verify")
+    expect(page.locator("#playback")).to_be_hidden()
+    page.locator("#notice").focus()
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#playback")).to_be_hidden()
+    expect(page.locator("#quickHud")).to_be_hidden()

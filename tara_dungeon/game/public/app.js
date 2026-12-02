@@ -9,6 +9,8 @@ const $ = (id) => document.getElementById(id);
 let state,
   busy = false,
   offline = false,
+  authExpired = false,
+  polling = false,
   revision = 0,
   history = [];
 
@@ -343,6 +345,19 @@ function showEvents(events) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 
+function markSessionExpired() {
+  offline = true;
+  authExpired = true;
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  $("connection").textContent = "Session expired — sign in again";
+  $("message").textContent =
+    "Session expired. Reload the page and sign in again to continue.";
+  if (state) render(state);
+}
+
 async function run(fn) {
   if (busy || offline) return;
   const focusedAction = document.activeElement?.dataset.action;
@@ -354,19 +369,29 @@ async function run(fn) {
   try {
     await fn();
   } catch (error) {
-    $("message").textContent = error.message;
-    try {
-      const fresh = await api("observe");
-      render(fresh);
-      showEvents(fresh.recent_events || []);
-    } catch {
-      offline = true;
+    if (error.status === 401) {
+      markSessionExpired();
+    } else {
+      $("message").textContent = error.message;
+      try {
+        const fresh = await api("observe");
+        render(fresh);
+        showEvents(fresh.recent_events || []);
+      } catch (refreshError) {
+        if (refreshError.status === 401) {
+          markSessionExpired();
+        } else {
+          offline = true;
+        }
+      }
     }
   } finally {
     busy = false;
-    $("connection").textContent = offline
-      ? "Offline — reconnecting…"
-      : "Choose your next move";
+    if (!authExpired) {
+      $("connection").textContent = offline
+        ? "Offline — reconnecting…"
+        : "Choose your next move";
+    }
     if (state) render(state);
     if (focusedAction) {
       const target = [...document.querySelectorAll("button[data-action]")].find(
@@ -422,13 +447,19 @@ $("download").onclick = () =>
     link.click();
     URL.revokeObjectURL(url);
   });
-run(async () => render(await api("observe")));
-setInterval(async () => {
-  if (busy) return;
+let pollTimer = null;
+run(async () => {
+  const initial = await api("observe");
+  render(initial);
+  showEvents(initial.recent_events || []);
+});
+pollTimer = setInterval(async () => {
+  if (busy || polling || authExpired) return;
+  polling = true;
   const observedRevision = revision;
   try {
     const next = await api("observe");
-    if (busy || revision !== observedRevision) return;
+    if (busy || authExpired || revision !== observedRevision) return;
     const reconnecting = offline;
     offline = false;
     if (reconnecting) $("message").textContent = "";
@@ -438,11 +469,17 @@ setInterval(async () => {
     }
     $("connection").textContent = "Choose your next move";
   } catch (error) {
-    if (busy || revision !== observedRevision) return;
+    if (busy || authExpired || revision !== observedRevision) return;
+    if (error.status === 401) {
+      markSessionExpired();
+      return;
+    }
     offline = true;
     $("connection").textContent = "Offline — reconnecting…";
     $("message").textContent =
       "Server unavailable. Your next choice is paused until connection returns.";
     if (state) render(state);
+  } finally {
+    polling = false;
   }
 }, 3000);
