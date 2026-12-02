@@ -131,6 +131,35 @@ def test_quit_trial_without_reason_is_an_ordinary_invalid_request(setup):
     assert session.engine.turn == 1
 
 
+def test_quit_trial_after_death_or_budget_exhausted_marks_trial_quit(setup):
+    session, _, _ = setup
+    session.engine.status = "dead"
+    session.engine.health = 0
+    result = session.submit('{"action":"quit_trial","reason":"Impossible"}', session.context("r1"))
+    assert result["trial_quit"] is True
+    assert "error" not in result
+    assert session.trial_quit == "Impossible"
+    assert session.status == "dead"
+
+    session.trial_quit = None
+    session.engine.status = "budget_exhausted"
+    result = session.submit(
+        '{"action":"quit_trial","reason":"Out of budget"}', session.context("r2")
+    )
+    assert result["trial_quit"] is True
+    assert session.trial_quit == "Out of budget"
+    assert session.status == "budget_exhausted"
+
+
+def test_quit_trial_after_win_does_not_mark_trial_quit(setup):
+    session, _, _ = setup
+    session.engine.status = "won"
+    result = session.submit('{"action":"quit_trial","reason":"after win"}', session.context("r1"))
+    assert result["trial_quit"] is False
+    assert session.trial_quit is None
+    assert session.status == "won"
+
+
 def test_edit_and_revert_are_two_recorded_attempts(setup):
     session, store, _ = setup
     original = session.engine.character()

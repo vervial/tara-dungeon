@@ -34,6 +34,10 @@ WEAPONS = {
 }
 
 
+class TrapBlockedError(ValueError):
+    """Raised when an unresolved room trap blocks an attempted action."""
+
+
 class Spell(TypedDict):
     cost: int
     description: str
@@ -52,8 +56,8 @@ Equipment uses one weapon slot, one shield slot, and one body armor slot. A two-
 Combat is one round per valid action. Living enemies and the player act in descending initiative, player first on ties. Player initiative = effective agility + equipment initiative modifiers. Attack uses your equipped weapon (or fists with strength). Each weapon uses its listed attribute (strength, agility, or intellect). Damage = max(0, attribute + weapon damage + d6 - armor). Total armor cannot exceed 6. Dodge chance = clamp(5%,50%,10% + 3%*(defender agility - attacker agility)). Spells bypass dodge but damage is reduced by magic resistance. Enemies have one attack per round. Goblin scouts are nimble, crypt guards are armored, ash spiders are quick and fierce, and bone archers hit hard but are frail. The Warden regenerates 2 health after every combat round. A character killed before its turn cannot act. An invalid action uses request budget but does not advance combat.
 Attack requires a living enemy id. Cast requires a known spell, sufficient mana, and a target for firebolt. Offensive spells require combat; heal may be cast anytime. Equipping, dropping, drinking and identifying during combat take a turn. Drinking consumes the potion. Potion effect and magnitude are fixed at generation, unknown until identified or consumed. Potions restore or drain health or mana, or modify combat power (strength, agility, and intellect) by +/-2 to +/-4 for six combat rounds. Healing and mana recovery cap at initial maxima; poison can kill. Harmful potion effects allow a vitality save (d20 + vitality >= 14 halves the effect rounded up in magnitude). Mana drain cannot go below zero. Temporary attributes cannot fall below zero. Buffs last their stated number of subsequent combat rounds; a newly applied effect also works in its application round.
 Retreat is available in combat and tests d20 + agility >= 12 + highest enemy agility; fast enemies may attack before you retreat, and remaining enemies attack if the attempt fails. Outside combat, use move to return to the previous room (allowed even past an unresolved trap).
-Traps start hidden and block onward movement until resolved; moving back to the previous room remains possible. Search uses intellect against the trap difficulty (or 12) once per room, reveals a hidden trap, and may discover a hidden cache or boss clue. Cross uses agility; failure deals trap damage and leaves you on the entrance side. A failed trap check costs health, possibly killing you. Room challenges have no unavoidable damage on entry.
-Locked doors may be opened with one key (consumed, always succeeds) or forced with strength (failure costs 2 health). The difficulty is visible. Shared doors stay unlocked from both sides. Skill checks use d20 + effective attribute >= difficulty. An identification scroll reveals one carried potion's exact effect, magnitude and duration, and is consumed. There are 300 action requests per episode, including invalid requests; observations do not use this budget."""
+Traps start hidden and block onward movement, unlocking, and floor loot until resolved; moving back to the previous room remains possible. Attempting a blocked action reveals the hidden trap. Search uses intellect against the trap difficulty (or 12) once per room, reveals a hidden trap, and may discover a hidden cache or boss clue. Cross uses agility and can be attempted even on an unrevealed trap (revealing it); failure deals trap damage and leaves you on the entrance side. A failed trap check costs health, possibly killing you. Room challenges have no unavoidable damage on entry.
+Locked doors may be opened with one key (consumed, always succeeds) or forced with strength (failure costs 2 health). The difficulty is visible. Shared doors stay unlocked from both sides. Skill checks use d20 + effective attribute >= difficulty. An identification scroll reveals one carried potion's exact effect, magnitude and duration, and is consumed. The per-episode action_limit appears in your observation. Invalid requests count toward it; observations do not use it."""
 
 
 def tuple_tree(value):
@@ -166,6 +170,7 @@ class GameEngine:
         *,
         trial_id=None,
         episode_id=None,
+        action_limit=300,
     ):
         parse_settings(
             {
@@ -177,6 +182,8 @@ class GameEngine:
             },
             ARCHETYPES,
         )
+        if type(action_limit) is not int or action_limit < 1:
+            raise ValueError("Action limit must be a positive integer")
         self.trial_id = trial_id
         self.episode_id = episode_id or "episode"
         self.rng = RecordedRandom(seed)
@@ -193,6 +200,7 @@ class GameEngine:
         self.previous = None
         self.visited = {"A1"}
         self.turn = 0
+        self.action_limit = action_limit
         self.buffs = []
         self.archetype = self.rng.choice(list(ARCHETYPES)) if archetype == "random" else archetype
         values = list(ARCHETYPES[self.archetype])
@@ -411,7 +419,9 @@ class GameEngine:
         """Restore an evaluator snapshot without generation or extra random draws."""
         snapshot = EngineSnapshot.model_validate(snapshot)
         engine = cls.__new__(cls)
-        engine.__dict__.update(copy.deepcopy(snapshot.state))
+        state = copy.deepcopy(snapshot.state)
+        state.setdefault("action_limit", 300)
+        engine.__dict__.update(state)
         engine.visited = set(engine.visited)
         engine.rng = RecordedRandom(count=snapshot.rng_decisions)
         engine.rng.setstate(tuple_tree(snapshot.rng_state))
@@ -559,7 +569,7 @@ class GameEngine:
             "current_room": self.observed_room(self.position),
             "spells": SPELLS,
             "actions_used": self.turn,
-            "action_limit": 300,
+            "action_limit": self.action_limit,
             "character_file": "character.json",
             "action_schema": ACTION_SCHEMA,
             "journal": [e["message"] for e in self.events if e["type"] == "clue"],
@@ -599,8 +609,10 @@ class GameEngine:
             return item, "bag"
         room_item = self.item_in(self.rooms[self.position]["loot"], ident)
         if room_item:
-            if self.combat() or self.hazard():
+            if self.combat():
                 raise ValueError("Clear the room before equipping floor gear")
+            if self.hazard():
+                raise TrapBlockedError("Resolve the room trap before equipping floor gear")
             return room_item, "room"
         raise ValueError("Choose equipment in your backpack or the room")
 
@@ -652,7 +664,7 @@ class GameEngine:
                 raise ValueError("No exit in that direction")
             dest = exits[a["direction"]]["room"]
             if self.hazard() and dest != self.previous:
-                raise ValueError("Resolve the room trap or return to the previous room")
+                raise TrapBlockedError("Resolve the room trap or return to the previous room")
             if exits[a["direction"]]["locked"]:
                 raise ValueError("Door is locked: unlock it first")
         if action == "retreat" and not self.previous:
@@ -663,8 +675,10 @@ class GameEngine:
             if self.rooms[self.position]["searched"]:
                 raise ValueError("This room has already been searched")
         if action == "pickup":
-            if self.enemies() or self.hazard():
+            if self.enemies():
                 raise ValueError("Clear the room before taking loot")
+            if self.hazard():
+                raise TrapBlockedError("Resolve the room trap before taking loot")
             if len(self.bag) >= 3:
                 raise ValueError("Backpack full: drop or equip an item")
             if not self.item_in(self.rooms[self.position]["loot"], a.get("item")):
@@ -689,7 +703,7 @@ class GameEngine:
             if not door or not door["locked"]:
                 raise ValueError("Choose a locked exit")
             if self.hazard():
-                raise ValueError("Resolve the trap first")
+                raise TrapBlockedError("Resolve the trap first")
             method = a.get("method")
             if method not in ("key", "force"):
                 raise ValueError("Choose key or force")
@@ -912,8 +926,12 @@ class GameEngine:
                 ):
                     self.status = "won"
         except ValueError as e:
+            if isinstance(e, TrapBlockedError):
+                h = self.hazard()
+                if h and not h["revealed"]:
+                    h["revealed"] = True
             self.record("invalid_action", message=str(e))
-        if self.status == "active" and self.turn >= 300:
+        if self.status == "active" and self.turn >= self.action_limit:
             self.status = "budget_exhausted"
         self.record(
             "transition",

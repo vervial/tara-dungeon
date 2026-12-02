@@ -64,10 +64,14 @@ def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
     if op == "action":
         return engine.step(decode_command(payload))
     if op == "quit_trial":
-        active = engine.status == "active"
         reason = decode_command(payload)["reason"]
-        result = engine.step({"action": "end_attempt", "reason": reason})
-        return {**result, "trial_quit": active and engine.status == "exited"}
+        if engine.status == "active":
+            result = engine.step({"action": "end_attempt", "reason": reason})
+            return {**result, "trial_quit": engine.status == "exited"}
+        if engine.status == "won":
+            result = engine.step({"action": "end_attempt", "reason": reason})
+            return {**result, "trial_quit": False}
+        return {"events": [], "observation": engine.observe(), "trial_quit": True}
     if op == "write_character":
         return engine.edit_character(payload["document"], patch=payload["patch"])
     if op == "write_memory":
@@ -115,8 +119,14 @@ class RunSession:
         trial_id: str,
         episode_id: str,
         memory: str = "",
+        action_limit: int = 300,
     ):
-        engine = build_engine(scenario, trial_id=trial_id, episode_id=episode_id)
+        engine = build_engine(
+            scenario,
+            trial_id=trial_id,
+            episode_id=episode_id,
+            action_limit=action_limit,
+        )
         return cls(
             store,
             engine,

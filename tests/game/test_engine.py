@@ -343,6 +343,15 @@ class TestEngine:
             g.act({"action": "invalid"})
         assert g.status == "budget_exhausted"
 
+    def test_custom_request_budget_is_observed_and_enforced(self):
+        g = self.game(action_limit=2)
+        assert g.observe()["action_limit"] == 2
+        g.act({"action": "invalid"})
+        assert g.status == "active"
+        g.act({"action": "invalid"})
+        assert g.status == "budget_exhausted"
+        assert g.turn == 2
+
     def test_boss_win(self):
         g = self.game()
         g.position = "E5"

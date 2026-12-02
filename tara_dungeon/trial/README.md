@@ -23,6 +23,8 @@ Rules the runner keeps:
 
 - Each episode starts a fresh world from the scenario and gives the model a
   fresh context.
+- An optional per-episode `game_actions` budget ends the episode after that many
+  action calls, including invalid calls. The default limit remains 300.
 - Memory carries into the next episode of the same trial and is cleared before
   the next trial. The journal records the note at every episode start.
 - Only the runner decides the trial outcome: win, quit, timeout, or technical
