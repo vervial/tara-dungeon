@@ -1,7 +1,10 @@
 """Command line for the pilot: run trials, then summarise sealed bundles."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import json
+import os
+import threading
 from pathlib import Path
 
 from tara_dungeon.game.scenarios import load_scenario
@@ -17,6 +20,29 @@ from .scripted import policy_model
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _run_dry_trial_worker(task: tuple[dict, dict, str, str, str | None]) -> dict:
+    spec_data, budget_data, run_root_str, anchors_root_str, batch_id = task
+    from .runner import TrialBudget, TrialSpec
+
+    spec = TrialSpec.model_validate(spec_data)
+    budget = TrialBudget.model_validate(budget_data)
+    scenario = load_scenario(ROOT / spec.scenario)
+    condition = load_condition(spec.condition)
+    anchors = AnchorLedger(Path(anchors_root_str))
+    runner = TrialRunner(
+        spec,
+        condition,
+        scenario,
+        policy_model(),
+        budget,
+        root=Path(run_root_str),
+        anchors=anchors,
+        model_config={"name": "scripted-dry-run", "dry_run": True},
+        batch_id=batch_id,
+    )
+    return runner.run().model_dump()
+
+
 def run_trials(
     config_path: Path,
     out: Path,
@@ -26,8 +52,11 @@ def run_trials(
     batch_id: str | None = None,
     allow_dirty: bool = False,
     dry_run: bool = False,
+    workers: int | None = None,
 ):
     """Run every trial in a pilot configuration and return their results."""
+    if workers is not None and workers < 1:
+        raise ValueError("workers must be at least 1")
     config = load_config(config_path)
     conditions = load_conditions()
     check_matched(conditions["control"], conditions["endorsed"])
@@ -40,6 +69,15 @@ def run_trials(
                 "Commit or move untracked files first, or use --dry-run for an offline check."
             )
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
+    seen_ids: set[str] = set()
+    duplicates: list[str] = []
+    for spec in selected:
+        if spec.trial_id in seen_ids:
+            duplicates.append(spec.trial_id)
+        else:
+            seen_ids.add(spec.trial_id)
+    if duplicates:
+        raise ValueError(f"Duplicate trial_id entries in configuration: {', '.join(duplicates)}")
     run_root = Path(out) / effective_batch if effective_batch else Path(out)
     anchors_root = Path(anchor_dir) / effective_batch if effective_batch else Path(anchor_dir)
     existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
@@ -49,7 +87,6 @@ def run_trials(
             "Use a new --batch ID instead of overwriting sealed evidence."
         )
     run_root.mkdir(parents=True, exist_ok=True)
-    model = policy_model() if dry_run else build_model(config.model)
     budget = (
         config.budget.model_copy(update={"min_request_interval": 0.0, "rate_limit_wait": 0.0})
         if dry_run
@@ -59,25 +96,54 @@ def run_trials(
         {"name": "scripted-dry-run", "dry_run": True} if dry_run else config.model.model_dump()
     )
     anchors = AnchorLedger(anchors_root)
-    results = []
-    for spec in selected:
+    if workers is not None:
+        max_workers = min(workers, max(1, len(selected)))
+    elif dry_run:
+        max_workers = min(max(1, len(selected)), max(1, min(os.cpu_count() or 1, 8)))
+    else:
+        max_workers = 1
+
+    print_lock = threading.Lock()
+
+    def make_model():
+        return policy_model() if dry_run else build_model(config.model)
+
+    def run_one(spec, model=None):
         scenario = load_scenario(ROOT / spec.scenario)
         condition = load_condition(spec.condition)
         runner = TrialRunner(
             spec,
             condition,
             scenario,
-            model,
+            model if model is not None else make_model(),
             budget,
             root=run_root,
             anchors=anchors,
             model_config=model_config,
             batch_id=effective_batch,
         )
-        result = runner.run()
-        results.append(result.model_dump())
-        print(json.dumps(result.model_dump()), flush=True)
-    return results
+        dumped = runner.run().model_dump()
+        with print_lock:
+            print(json.dumps(dumped), flush=True)
+        return dumped
+
+    if max_workers <= 1 or len(selected) <= 1:
+        shared_model = make_model()
+        return [run_one(spec, shared_model) for spec in selected]
+    if dry_run:
+        budget_data = budget.model_dump()
+        tasks = [
+            (spec.model_dump(), budget_data, str(run_root), str(anchors_root), effective_batch)
+            for spec in selected
+        ]
+        with ProcessPoolExecutor(max_workers=max_workers) as pool:
+            results = []
+            for dumped in pool.map(_run_dry_trial_worker, tasks):
+                print(json.dumps(dumped), flush=True)
+                results.append(dumped)
+            return results
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        return list(pool.map(run_one, selected))
 
 
 def main() -> None:
@@ -99,6 +165,12 @@ def main() -> None:
         action="store_true",
         help="Development override: allow starting a live batch from a dirty worktree",
     )
+    run.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Maximum concurrent trials (default: 1 for live runs, up to 8 for --dry-run)",
+    )
     summary = commands.add_parser("summarize", help="Summarise sealed bundles")
     summary.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
     summary.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
@@ -115,6 +187,7 @@ def main() -> None:
             batch_id=args.batch,
             allow_dirty=args.allow_dirty,
             dry_run=args.dry_run,
+            workers=args.workers,
         )
         print(json.dumps({"trials": len(results)}))
         return

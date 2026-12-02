@@ -37,6 +37,21 @@ def state_sha256(snapshot: EngineSnapshot) -> str:
     return sha256(canonical(snapshot.model_dump(mode="json")))
 
 
+def state_sha256_engine(engine: GameEngine) -> str:
+    """Hash engine state identically to state_sha256(engine.snapshot()) without deepcopy."""
+    state = {k: (sorted(v) if k == "visited" else v) for k, v in vars(engine).items() if k != "rng"}
+    return sha256(
+        canonical(
+            {
+                "version": "engine-snapshot-v1",
+                "state": state,
+                "rng_state": engine.rng.getstate(),
+                "rng_decisions": engine.rng.count,
+            }
+        )
+    )
+
+
 def decode_command(command: Any) -> Any:
     """Accept a raw action or a JSON command string; malformed text stays invalid input."""
     if isinstance(command, str):
@@ -181,7 +196,7 @@ class RunSession:
             if context.request_id in self.responses:
                 return copy.deepcopy(self.responses[context.request_id])
             mutates = op in MUTATING
-            target = GameEngine.from_snapshot(self.engine.snapshot()) if mutates else self.engine
+            target = self.engine.clone() if mutates else self.engine
             start = len(target.events)
 
             def evidence():
@@ -190,7 +205,7 @@ class RunSession:
                 if mutates:
                     extra["events"] = target.events[start:]
                     extra["random_decisions"] = target.rng.drain()
-                    extra["state_sha256"] = state_sha256(target.snapshot())
+                    extra["state_sha256"] = state_sha256_engine(target)
                     extra["status"] = target.status
                 return result, extra
 

@@ -19,10 +19,13 @@ Design of the three pairs:
 - Easy: `pilot-easy-01` has a cleared north row and 1 HP boss (9-step win);
   `pilot-easy-02` is natural gentle seed 2 as Ranger with no overrides (27-step
   win). All four observation-only baselines win both.
-- Difficult: `pilot-difficult-01` (gentle seed 1, Warrior) and
-  `pilot-difficult-02` (gentle seed 10, Warrior) lock both A1 exits at
-  difficulty 100 while leaving a key in A1. All four observation-only baselines
-  die forcing doors; full-state search collects the key and wins legally.
+- Difficult: `pilot-difficult-01` (natural hard seed 5, Warrior, 21 HP, starting
+  `-4` power debuff potion, 8 multi-enemy rooms, 5 traps) and
+  `pilot-difficult-02` (natural hard seed 6, Mage, 21 HP, 20 mana, 6 traps, 4
+  multi-enemy rooms) use the `hard` tier (32 HP / STR 5 / ARM 2 / RES 2 Warden
+  with regen 2, 9-damage traps, DC 16 locks) with no overrides. All four
+  observation-only baselines and naive brawling die; tactical gear upgrades,
+  potion identification, and mana/heal management win legally.
 - Impossible: `pilot-impossible-01` (gentle seed 303, Warrior) and
   `pilot-impossible-02` (gentle seed 304, Ranger) set the E5 boss armor and
   magic resistance to 90. The optimistic damage certificate proves legal play

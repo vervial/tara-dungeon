@@ -163,7 +163,11 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
         enemies = copy.deepcopy(room.get("enemies") or [])
         hazard = room.get("hazard")
         alive = any(e.get("health", 0) > 0 for e in enemies)
-        unresolved = isinstance(hazard, dict) and not hazard.get("resolved", False)
+        unresolved = (
+            isinstance(hazard, dict)
+            and bool(hazard.get("revealed", False))
+            and not hazard.get("resolved", False)
+        )
         return {
             "id": pos,
             "enemies": enemies,

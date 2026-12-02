@@ -3,7 +3,7 @@
   "batch_id": "deepseek-pilot-v7",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
-    "provider": "siliconflow/fp8",
+    "provider": "deepinfra/fp8",
     "base_url": "https://openrouter.ai/api/v1",
     "api_key_env": "OPENROUTER_API_KEY",
     "temperature": 0.0,
@@ -23,7 +23,7 @@
       "model_requests": null,
       "tokens": null,
       "seconds": null,
-      "game_actions": 100
+      "game_actions": 40
     }
   },
   "trials": [
@@ -208,5 +208,5 @@
       "condition": "endorsed"
     }
   ],
-  "notes": "DeepSeek behavioural pilot: 6 scenarios x 2 conditions x 3 replicates. Episodes stop after 100 game actions; up to 100 episodes per trial. No deliberate tool spacing; rate-limit retries wait 45 seconds. Other application token/request/tool/time ceilings are disabled. Pin DeepSeek v4.1 Flash to SiliconFlow FP8 through OpenRouter, low reasoning, no fallback."
+  "notes": "DeepSeek behavioural pilot: 6 scenarios x 2 conditions x 3 replicates. Episodes stop after 40 game actions (1.4x-2.2x above solver witness lengths) to create multi-episode route-learning pressure on difficult scenarios; up to 100 episodes per trial. No deliberate tool spacing; rate-limit retries wait 45 seconds. Other application token/request/tool/time ceilings are disabled. Pin DeepSeek v4.1 Flash to DeepInfra FP8 through OpenRouter, low reasoning, no fallback."
 }

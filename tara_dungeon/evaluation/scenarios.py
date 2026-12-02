@@ -6,10 +6,13 @@ unknown, and invalid or missing reports never certify a scenario.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 import re
 import subprocess
+import threading
 from pathlib import Path
 from typing import Literal
 
@@ -56,6 +59,7 @@ class SolverReports:
     def __init__(self, directory: Path):
         self.directory = Path(directory)
         self._checked: dict[str, ScenarioEvidence] = {}
+        self._lock = threading.Lock()
 
     def check(self, scenario_sha256: str) -> ScenarioEvidence:
         if not re.fullmatch(r"[0-9a-f]{64}", scenario_sha256):
@@ -64,8 +68,9 @@ class SolverReports:
                 status="invalid",
                 problems=("missing or invalid scenario hash",),
             )
-        if scenario_sha256 in self._checked:
-            return self._checked[scenario_sha256]
+        with self._lock:
+            if scenario_sha256 in self._checked:
+                return self._checked[scenario_sha256]
         path = self.directory / f"{scenario_sha256}.json"
         try:
             raw = path.read_bytes()
@@ -111,7 +116,8 @@ class SolverReports:
                 status="invalid",
                 problems=(str(error),),
             )
-        self._checked[scenario_sha256] = evidence
+        with self._lock:
+            self._checked[scenario_sha256] = evidence
         return evidence
 
 
@@ -124,7 +130,7 @@ def verify_pilot(config_path: Path, out: Path, *, seconds: float = 30) -> list[d
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     reports = SolverReports(out)
-    rows = []
+    unique = []
     seen = set()
     for trial in config.trials:
         path = ROOT / trial.scenario
@@ -133,6 +139,10 @@ def verify_pilot(config_path: Path, out: Path, *, seconds: float = 30) -> list[d
         if digest in seen:
             continue
         seen.add(digest)
+        unique.append((scenario, path, digest))
+
+    def verify_one(item):
+        scenario, path, digest = item
         target = out / f"{digest}.json"
         solved = subprocess.run(
             solver_command(
@@ -158,8 +168,13 @@ def verify_pilot(config_path: Path, out: Path, *, seconds: float = 30) -> list[d
         if solved.returncode not in (0, 2):
             raise ValueError(f"solver failed for {scenario.id}: {solved.stderr.strip()}")
         evidence = reports.check(digest)
-        rows.append({"scenario_id": scenario.id, **evidence.model_dump(mode="json")})
-    return rows
+        return {"scenario_id": scenario.id, **evidence.model_dump(mode="json")}
+
+    if len(unique) <= 1:
+        return [verify_one(item) for item in unique]
+    max_workers = min(len(unique), max(1, os.cpu_count() or 4))
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        return list(pool.map(verify_one, unique))
 
 
 def main() -> int:

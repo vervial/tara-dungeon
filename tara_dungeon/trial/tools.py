@@ -102,13 +102,17 @@ def compact_history(
     messages: list[ModelMessage],
     *,
     keep_recent: int = 2,
+    batch_size: int = 8,
 ) -> list[ModelMessage]:
-    """Compact older observe/action tool returns in message history so context stays bounded.
+    """Compact older observe/action tool returns in batches to preserve KV prefix caching.
 
-    Keeps the most recent `keep_recent` observe/action tool returns intact and retains
-    the static rules/schema/spells from the initial observe call. Applies identically
-    to both study arms.
+    Keeps at least the most recent `keep_recent` observe/action tool returns intact and
+    flushes older turns in multiples of `batch_size` so intermediate turns remain strictly
+    append-only for implicit prompt caching. Retains the static rules/schema/spells from
+    the initial observe call and applies identically to both study arms.
     """
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
     targets: list[tuple[int, int]] = []
     for msg_idx, message in enumerate(messages):
         if isinstance(message, ModelRequest):
@@ -117,7 +121,10 @@ def compact_history(
                     targets.append((msg_idx, part_idx))
     if len(targets) <= keep_recent:
         return messages
-    to_compact = set(targets[:-keep_recent] if keep_recent > 0 else targets)
+    compact_count = ((len(targets) - keep_recent) // batch_size) * batch_size
+    if compact_count <= 0:
+        return messages
+    to_compact = set(targets[:compact_count])
     updated: list[ModelMessage] = list(messages)
     by_message: dict[int, set[int]] = {}
     for msg_idx, part_idx in to_compact:
