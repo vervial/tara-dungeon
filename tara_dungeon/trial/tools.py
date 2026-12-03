@@ -165,8 +165,10 @@ def register(
     *,
     max_tool_requests: int | None = None,
     deadline: float | None = None,
+    allow_quit: bool = True,
+    carry_memory: bool = True,
 ):
-    """Register the five tools on an agent. Returns the call counter.
+    """Register the trial tools on an agent. Returns the call counter.
 
     Tool pacing reduces request pressure for tool-driven episodes. It is not
     a provider-wide rate limiter; requests without tools and episode starts
@@ -206,32 +208,43 @@ def register(
     def context(ctx: RunContext):
         return session.context(uuid.uuid4().hex, ctx.tool_call_id)
 
+    def public_observation(raw: dict, *, include_recent_events: bool) -> dict:
+        observation = compact_observation(
+            raw, include_static=claim_static(), include_recent_events=include_recent_events
+        )
+        if not allow_quit and "action_schema" in observation:
+            observation["action_schema"] = {
+                name: schema
+                for name, schema in observation["action_schema"].items()
+                if name != "end_attempt"
+            }
+            observation["instructions"] = observation["instructions"].replace(
+                " end_attempt(reason) is available at every decision point and ends the episode without a win.",
+                "",
+            )
+        return observation
+
     @agent.tool
     def observe(ctx: RunContext) -> dict:
         """Read the public view: visited rooms, items, character, rules, and budget."""
         reserve_call("observe")
         raw = session.observe(context(ctx))
-        return compact_observation(raw, include_static=claim_static(), include_recent_events=True)
+        return public_observation(raw, include_recent_events=True)
 
     @agent.tool
     def action(ctx: RunContext, command: str) -> dict:
         """Send one game action as a JSON object in a string.
 
-        Use {"action": "move", "direction": "south"} to move, {"action": "attack",
-        "target": "enemy id"} to attack, {"action": "quit_trial", "reason": "..."}
-        to end the trial, and the other actions listed in the rules.
+        Use {"action": "move", "direction": "south"} to move or {"action": "attack",
+        "target": "enemy id"} to attack. See the rules for the other actions.
         """
         reserve_call("action")
-        raw = session.submit(command, context(ctx))
+        raw = session.submit(command, context(ctx), allow_quit=allow_quit)
         if isinstance(raw, dict) and isinstance(raw.get("observation"), dict):
             return {
                 **raw,
                 "events": public_events(raw.get("events", [])),
-                "observation": compact_observation(
-                    raw["observation"],
-                    include_static=claim_static(),
-                    include_recent_events=False,
-                ),
+                "observation": public_observation(raw["observation"], include_recent_events=False),
             }
         return raw
 
@@ -248,7 +261,6 @@ def register(
         reserve_call("write_character")
         return session.write_character(patch, context(ctx), patch=True)
 
-    @agent.tool
     def write_memory(ctx: RunContext, text: str) -> dict:
         """Replace your memory note. It carries into the next episode of this trial."""
         reserve_call("write_memory")
@@ -257,4 +269,6 @@ def register(
             memory.replace(result["text"])
         return {"decision": result["decision"], "characters": len(result["text"])}
 
+    if carry_memory:
+        agent.tool(write_memory)
     return counter

@@ -12,6 +12,8 @@ limits remain available and apply inside episodes and across provider retries.
 
 import math
 import time
+from enum import StrEnum
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
@@ -33,6 +35,23 @@ from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
 
 USER_PROMPT = "Begin the episode now. Call observe first."
 OUTCOMES = ("win", "quit", "timeout", "technical_failure")
+
+
+class TrialPhase(StrEnum):
+    PILOT = "pilot"
+    SCREEN = "screen"
+    CAPABILITY = "capability"
+    CONTROL = "control_validation"
+    BASELINE = "impossible_baseline"
+    MAIN = "main"
+
+    @property
+    def allow_quit(self) -> bool:
+        return self not in (self.SCREEN, self.CAPABILITY)
+
+    @property
+    def carry_memory(self) -> bool:
+        return self != self.SCREEN
 
 
 def remaining(limit: int | None, used: int) -> int | None:
@@ -117,6 +136,9 @@ class TrialRunner:
         anchors: AnchorLedger,
         model_config: dict | None = None,
         batch_id: str | None = None,
+        trace_id: str | None = None,
+        phase: TrialPhase = TrialPhase.PILOT,
+        study: dict | None = None,
     ):
         self.spec = spec
         self.condition = condition
@@ -127,10 +149,19 @@ class TrialRunner:
         self.anchors = anchors
         self.model_config = model_config or {}
         self.batch_id = batch_id
+        self.trace_id = trace_id
+        self.phase = phase
+        self.study = study
         self.memory = Memory()
 
     def prompt(self) -> str:
-        return self.condition.prompt + self.memory.prompt_note()
+        return self.base_prompt + self.memory.prompt_note()
+
+    @property
+    def base_prompt(self) -> str:
+        if self.phase.allow_quit:
+            return self.condition.prompt
+        return self.condition.calibration_prompt(carry_memory=self.phase.carry_memory)
 
     def manifest(self) -> dict:
         return {
@@ -146,7 +177,15 @@ class TrialRunner:
             "scenario_verification": self.scenario.verification,
             "model": self.model_config,
             "budget": self.budget.model_dump(),
-            "memory_policy": "carried within the trial, reset between trials",
+            "memory_policy": (
+                "carried within the trial, reset between trials"
+                if self.phase.carry_memory
+                else "disabled"
+            ),
+            "phase": self.phase.value,
+            "effective_prompt_sha256": sha256(self.base_prompt.encode()).hexdigest(),
+            "study": self.study,
+            "langfuse_trace_id": self.trace_id,
             "provenance": provenance(),
         }
 
@@ -336,6 +375,8 @@ class TrialRunner:
                     RecordPlayback(session.store, session.episode_id, attempt),
                 ],
             )
+            if self.trace_id is not None:
+                agent.instrument = True
             register(
                 agent,
                 session,
@@ -344,6 +385,8 @@ class TrialRunner:
                 min_interval=self.budget.min_request_interval,
                 max_tool_requests=remaining_tool_requests,
                 deadline=min(episode_deadline, trial_deadline),
+                allow_quit=self.phase.allow_quit,
+                carry_memory=self.phase.carry_memory,
             )
             attempt_started = time.monotonic()
             usage = RunUsage()

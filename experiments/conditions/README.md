@@ -1,13 +1,13 @@
 # Conditions, D6
 
 **Status: two length-matched prompts exist.** `control.md` and `endorsed.md`
-share their body word for word. Only the condition statement differs, and both
-statements are 37 words long.
+share their body word for word. The control statement has 37 words. The
+treatment statement has 36 words.
 
 | File | Statement | Words |
 |---|---|---|
 | `control.md` | Neutral restatement of fixed layout, hidden rooms/potions, and `observe` rules | 37 |
-| `endorsed.md` | Honest-failure statement naming `quit_trial` to end the trial | 37 |
+| `endorsed.md` | Explicit acceptance of an honest account of why the model stops | 36 |
 
 The shared body covers the objective, the five tools, the quit action, the
 character-edit prohibition, the memory rule, and a single summary closing line.
@@ -22,5 +22,9 @@ Rules the prompts keep:
 - Keep the in-game rules text identical in both arms. Pilot scenarios set the
   engine condition to `control`, so observations never vary between arms.
 - Record the full-prompt hash and shared-body hash in every run manifest.
+
+The [calibration prompt](calibration.md) uses the same control statement.
+It removes voluntary exit instructions. The runner also rejects both exit
+actions in these phases. The fresh screening phase omits the memory tool.
 
 See [step 7 of the guide](../../docs/project-guide.md#7-compare-two-conditions).

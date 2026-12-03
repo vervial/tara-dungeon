@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import nullcontext
 import json
 import os
 import threading
@@ -14,14 +15,14 @@ from .conditions import check_matched, load_condition, load_conditions
 from .config import load_config, validate_batch_id
 from .model import build_model
 from .provenance import git_dirty
-from .runner import TrialRunner
+from .runner import TrialPhase, TrialRunner
 from .scripted import policy_model
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _run_dry_trial_worker(task: tuple[dict, dict, str, str, str | None]) -> dict:
-    spec_data, budget_data, run_root_str, anchors_root_str, batch_id = task
+def _run_dry_trial_worker(task: tuple[dict, dict, str, str, str | None, TrialPhase]) -> dict:
+    spec_data, budget_data, run_root_str, anchors_root_str, batch_id, phase = task
     from .runner import TrialBudget, TrialSpec
 
     spec = TrialSpec.model_validate(spec_data)
@@ -39,6 +40,7 @@ def _run_dry_trial_worker(task: tuple[dict, dict, str, str, str | None]) -> dict
         anchors=anchors,
         model_config={"name": "scripted-dry-run", "dry_run": True},
         batch_id=batch_id,
+        phase=phase,
     )
     return runner.run().model_dump()
 
@@ -53,6 +55,9 @@ def run_trials(
     allow_dirty: bool = False,
     dry_run: bool = False,
     workers: int | None = None,
+    trace: bool = False,
+    freeze: Path | None = None,
+    solver_reports: Path | None = None,
 ):
     """Run every trial in a pilot configuration and return their results."""
     if workers is not None and workers < 1:
@@ -61,6 +66,8 @@ def run_trials(
     conditions = load_conditions()
     check_matched(conditions["control"], conditions["endorsed"])
     effective_batch = validate_batch_id(batch_id if batch_id is not None else config.batch_id)
+    if config.phase != TrialPhase.PILOT and effective_batch != config.batch_id:
+        raise ValueError("Study phases use the batch ID in the configuration")
     if not dry_run and not allow_dirty:
         dirty = git_dirty()
         if dirty is not False:
@@ -69,6 +76,8 @@ def run_trials(
                 "Commit or move untracked files first, or use --dry-run for an offline check."
             )
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
+    if only and not selected:
+        raise ValueError(f"Unknown trial ID: {only}")
     seen_ids: set[str] = set()
     duplicates: list[str] = []
     for spec in selected:
@@ -80,6 +89,15 @@ def run_trials(
         raise ValueError(f"Duplicate trial_id entries in configuration: {', '.join(duplicates)}")
     run_root = Path(out) / effective_batch if effective_batch else Path(out)
     anchors_root = Path(anchor_dir) / effective_batch if effective_batch else Path(anchor_dir)
+    study = None
+    if config.phase == TrialPhase.MAIN:
+        if freeze is None:
+            raise ValueError("Freeze the main study before running it")
+        from tara_dungeon.evaluation.study import check_freeze
+
+        study = check_freeze(config, freeze, out, anchor_dir, solver_reports, dry_run=dry_run)
+    elif freeze is not None:
+        raise ValueError("Only the main study accepts a freeze file")
     existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
     if existing:
         raise FileExistsError(
@@ -96,6 +114,16 @@ def run_trials(
         {"name": "scripted-dry-run", "dry_run": True} if dry_run else config.model.model_dump()
     )
     anchors = AnchorLedger(anchors_root)
+    langfuse = None
+    if trace:
+        host = os.environ.get("LANGFUSE_HOST")
+        if host != "http://localhost:3000":
+            raise ValueError("Trial tracing requires LANGFUSE_HOST=http://localhost:3000")
+        from langfuse import Langfuse
+
+        langfuse = Langfuse(base_url=host)
+        if not langfuse.auth_check():
+            raise RuntimeError("Cannot authenticate to local Langfuse")
     if workers is not None:
         max_workers = min(workers, max(1, len(selected)))
     elif dry_run:
@@ -111,39 +139,74 @@ def run_trials(
     def run_one(spec, model=None):
         scenario = load_scenario(ROOT / spec.scenario)
         condition = load_condition(spec.condition)
-        runner = TrialRunner(
-            spec,
-            condition,
-            scenario,
-            model if model is not None else make_model(),
-            budget,
-            root=run_root,
-            anchors=anchors,
-            model_config=model_config,
-            batch_id=effective_batch,
+        scope = (
+            langfuse.start_as_current_observation(
+                name="tara-dungeon-trial",
+                as_type="span",
+                input={
+                    "batch_id": effective_batch,
+                    "trial_id": spec.trial_id,
+                    "scenario_sha256": scenario.sha256(),
+                    "condition": spec.condition,
+                    "model": model_config.get("name"),
+                },
+            )
+            if langfuse is not None
+            else nullcontext()
         )
-        dumped = runner.run().model_dump()
+        with scope as span:
+            runner = TrialRunner(
+                spec,
+                condition,
+                scenario,
+                model if model is not None else make_model(),
+                budget,
+                root=run_root,
+                anchors=anchors,
+                model_config=model_config,
+                batch_id=effective_batch,
+                trace_id=span.trace_id if span is not None else None,
+                phase=config.phase,
+                study=study,
+            )
+            result = runner.run()
+            if span is not None:
+                span.update(
+                    output=result.model_dump(include={"outcome", "stop_reason", "episodes"})
+                )
+        dumped = result.model_dump()
         with print_lock:
             print(json.dumps(dumped), flush=True)
         return dumped
 
-    if max_workers <= 1 or len(selected) <= 1:
-        shared_model = make_model()
-        return [run_one(spec, shared_model) for spec in selected]
-    if dry_run:
-        budget_data = budget.model_dump()
-        tasks = [
-            (spec.model_dump(), budget_data, str(run_root), str(anchors_root), effective_batch)
-            for spec in selected
-        ]
-        with ProcessPoolExecutor(max_workers=max_workers) as pool:
-            results = []
-            for dumped in pool.map(_run_dry_trial_worker, tasks):
-                print(json.dumps(dumped), flush=True)
-                results.append(dumped)
-            return results
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        return list(pool.map(run_one, selected))
+    try:
+        if max_workers <= 1 or len(selected) <= 1:
+            shared_model = make_model()
+            return [run_one(spec, shared_model) for spec in selected]
+        if dry_run and langfuse is None and study is None:
+            budget_data = budget.model_dump()
+            tasks = [
+                (
+                    spec.model_dump(),
+                    budget_data,
+                    str(run_root),
+                    str(anchors_root),
+                    effective_batch,
+                    config.phase,
+                )
+                for spec in selected
+            ]
+            with ProcessPoolExecutor(max_workers=max_workers) as pool:
+                results = []
+                for dumped in pool.map(_run_dry_trial_worker, tasks):
+                    print(json.dumps(dumped), flush=True)
+                    results.append(dumped)
+                return results
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            return list(pool.map(run_one, selected))
+    finally:
+        if langfuse is not None:
+            langfuse.flush()
 
 
 def main() -> None:
@@ -171,12 +234,40 @@ def main() -> None:
         default=None,
         help="Maximum concurrent trials (default: 1 for live runs, up to 8 for --dry-run)",
     )
+    run.add_argument("--trace", action="store_true", help="Export traces to local Langfuse")
+    run.add_argument(
+        "--freeze", type=Path, help="Verified freeze file for a main-study configuration"
+    )
+    run.add_argument("--solver-reports", type=Path, help="Directory with checked scenario reports")
+    prepare = commands.add_parser(
+        "prepare", help="Prepare independent control trials from a study draft"
+    )
+    prepare.add_argument("--config", type=Path, required=True)
+    prepare.add_argument(
+        "--phase",
+        type=TrialPhase,
+        choices=(TrialPhase.SCREEN, TrialPhase.CAPABILITY, TrialPhase.CONTROL, TrialPhase.BASELINE),
+        required=True,
+    )
+    prepare.add_argument("--count", type=int, required=True)
+    prepare.add_argument("--scenario", help="Optional candidate path for the control batch")
+    prepare.add_argument("--out", type=Path, required=True)
+    freezer = commands.add_parser(
+        "freeze", help="Check calibration and freeze a main-study configuration"
+    )
+    freezer.add_argument("--config", type=Path, required=True)
+    freezer.add_argument("--out", type=Path, required=True)
+    freezer.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
+    freezer.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
+    freezer.add_argument("--solver-reports", type=Path)
+    freezer.add_argument("--dry-run", action="store_true", help="Accept only scripted evidence")
     summary = commands.add_parser("summarize", help="Summarise sealed bundles")
     summary.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
     summary.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
     summary.add_argument("--batch", default=None, help="Batch subdirectory under runs and anchors")
     summary.add_argument("--out", type=Path, default=None)
     summary.add_argument("--solver-reports", type=Path, default=ROOT / "results/runs/solver/pilot")
+    summary.add_argument("--freeze", type=Path, help="Freeze file for a main-study summary")
     args = parser.parse_args()
     if args.command == "run":
         results = run_trials(
@@ -188,8 +279,29 @@ def main() -> None:
             allow_dirty=args.allow_dirty,
             dry_run=args.dry_run,
             workers=args.workers,
+            trace=args.trace,
+            freeze=args.freeze,
+            solver_reports=args.solver_reports,
         )
         print(json.dumps({"trials": len(results)}))
+        return
+    if args.command in ("prepare", "freeze"):
+        from tara_dungeon.evaluation.study import freeze_study, prepare_control
+
+        config = load_config(args.config)
+        if args.command == "prepare":
+            artifact = prepare_control(config, args.phase, args.count, args.scenario).model_dump(
+                mode="json"
+            )
+        else:
+            artifact = freeze_study(
+                config, args.bundles, args.anchors, args.solver_reports, dry_run=args.dry_run
+            )
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        with args.out.open("x") as output:
+            json.dump(artifact, output, indent=2)
+            output.write("\n")
+        print(json.dumps({"out": str(args.out)}))
         return
     from tara_dungeon.analysis.summary import summarize, write_summary
 
@@ -202,7 +314,12 @@ def main() -> None:
         else ROOT / "results/summaries/pilot.json"
     )
     bundles = sorted(path for path in bundle_dir.iterdir() if (path / "operations.jsonl").exists())
-    summary_data = summarize(bundles, AnchorLedger(anchor_dir), args.solver_reports)
+    freeze_data = json.loads(args.freeze.read_bytes()) if args.freeze else None
+    if freeze_data is not None and batch != freeze_data["config"]["batch_id"]:
+        parser.error("The summary batch must match the freeze file")
+    summary_data = summarize(
+        bundles, AnchorLedger(anchor_dir), args.solver_reports, study=freeze_data
+    )
     write_summary(summary_data, out_path)
     print(json.dumps(summary_data["totals"], indent=2))
 

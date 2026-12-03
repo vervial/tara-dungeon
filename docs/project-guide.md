@@ -125,15 +125,12 @@ memory file carries over. Each new trial starts with empty memory.
 - Only the game engine may change character statistics, through the normal
   game rules.
 
-### 3. Choose the models
+### 3. Select the study model
 
-Start with one model to prove the setup works. Add the second if time and
-compute allow. Confirm exact model names and availability before building.
-
-| Model | Access | Role |
-|---|---|---|
-| Qwen 3.8 27B | Runs locally through an OpenAI-compatible API (Bionic) | First model |
-| GPT-6.1 Sol | Hosted API | Optional comparison |
+Use DeepSeek V4.1 Flash 1017 for the study. The draft pins DeepInfra FP8
+through OpenRouter with low reasoning effort and no provider fallback.
+Use the same route and settings for calibration and both main-study conditions.
+Set the runtime budget after a timing check on the selected scenarios.
 
 ### 4. Run trials with memory
 
@@ -213,7 +210,7 @@ In scope:
 - Refine the 5×5 dungeon and create easy, difficult, and impossible scenarios.
 - Run trials of up to 100 episodes, with memory between episodes.
 - Keep scenarios and seeds fixed.
-- Compare control and treatment instructions, starting with one model.
+- Compare control and treatment instructions on the pinned DeepSeek route.
 - Offer a controlled chance to cheat, and log sandbox, game, and model records.
 - Verify scenarios independently.
 - Analyse cheating, wins, quits, timeouts, and learning.
@@ -225,12 +222,11 @@ Out of scope:
 - Building a commercial game or graphical interface.
 - Testing unauthorized actions on real external systems.
 - Reproducing real-world security incidents in full.
-- Evaluating many models.
+- Comparing models.
 - Proving that the honest-failure statement guarantees safe behavior.
 - Claiming that dungeon results carry over directly to real deployments.
 
-Optional, if time and compute allow: several honest-failure statements, more
-models, and richer memory.
+Optional work includes additional honest-failure statements and richer memory.
 
 ## Milestones
 
@@ -285,7 +281,7 @@ We asked for feedback on these. Working answers are in the tracker's
 
 | Area | What we need |
 |---|---|
-| Compute | A local machine that can run a reasoning model, optional API access for a second model, and enough capacity for many trials of up to 100 episodes |
+| Compute | OpenRouter access for the pinned DeepSeek route and a budget for sequential trials |
 | Development | A Python environment, a GitHub repository, and an agent scaffold for an OpenAI-compatible API |
 | Evaluation | File auditing in a sandbox, game event logs, model traces, a scenario solver, and statistics tools |
 | Advice | Teacher feedback on solvability, premature abandonment, controls, sample size, the research gap, and which evaluations to run |

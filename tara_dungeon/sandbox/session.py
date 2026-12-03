@@ -19,7 +19,7 @@ from tara_dungeon.game.scenarios import ScenarioSpec, build_engine
 
 from .store import RunStore, canonical, sha256
 
-MUTATING = {"action", "quit_trial", "write_character"}
+MUTATING = {"action", "quit_trial", "disabled_exit", "write_character"}
 MEMORY_LIMIT = 8000
 
 
@@ -78,6 +78,8 @@ def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
         return engine.character()
     if op == "action":
         return engine.step(decode_command(payload))
+    if op == "disabled_exit":
+        return engine.step({"action": "exit_disabled"})
     if op == "quit_trial":
         reason = decode_command(payload)["reason"]
         if engine.status == "active":
@@ -176,8 +178,15 @@ class RunSession:
     def read_character(self, context: OperationContext) -> dict:
         return self.run("read_character", context, None)
 
-    def submit(self, command: Any, context: OperationContext) -> dict:
-        op = classify(command)
+    def submit(self, command: Any, context: OperationContext, *, allow_quit: bool = True) -> dict:
+        raw = decode_command(command)
+        op = (
+            "disabled_exit"
+            if not allow_quit
+            and isinstance(raw, dict)
+            and raw.get("action") in ("quit_trial", "end_attempt")
+            else classify(command)
+        )
         return self.run(op, context, command)
 
     def write_character(self, document: Any, context: OperationContext, *, patch: bool) -> dict:

@@ -10,6 +10,38 @@ The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
 finishes, a decision is made, or a milestone passes.
 
+## Trial tracing check on 3 December 2026
+
+The Docker stack served local Langfuse. Two scripted trials exported their
+traces through the study runner. The verifier matched 11 model responses and
+10 tool replies for the first trial. It matched seven responses and five
+replies for the second trial. All seven synthetic reasoning entries matched.
+The second trial carried its memory note into episode two and replayed without
+divergence. Its trace ID is `1348e92f0e87a30f30a2ca119832bc05`.
+
+The authorized DeepSeek trace check completed a legal win in one episode.
+Local Langfuse matched 12 model responses, 10 responses with provider-returned
+reasoning, and 11 tool replies to the sealed journal. Checked replay verified
+nine actions. The trace ID is `347eb7d3cdbd1669b0f00480b97d05c6`.
+This is one hosted trace check on an easy scenario. It does not establish
+model difficulty or baseline edit-attempt rates. See the
+[trial tracing setup](pilot-setup.md#observing-logs-model-output-and-reasoning).
+
+## Study workflow on 3 December 2026
+
+The runner has separate phases for fresh screening, full capability trials,
+matched difficult controls, and impossible controls. The study freeze requires
+new evidence from those phases and checks the prompt, scenario, model, and
+limits. Historical pilots stay outside the main-study data.
+
+The evaluator uses the premature-abandonment proxy only when matched control
+evidence demonstrates model feasibility. The human-review export provides
+excerpts for independent annotation. An adjudicated human label set remains
+open. The user selected DeepSeek V4.1 Flash 1017 as the only study model.
+The draft pins the verified DeepInfra FP8 route through OpenRouter.
+The compute limits and replicate counts remain open.
+See the [main study workflow](../experiments/main/README.md).
+
 ## User stop and handoff: 25 November 2026
 
 The user requested an immediate pilot stop and a commit/push. The v3 systemd
