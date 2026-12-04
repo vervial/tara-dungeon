@@ -89,7 +89,7 @@ mise run setup
 mise run check
 ```
 
-- Leave out `--dev` for a runtime dependency. The game currently has none.
+- Leave out `--dev` for a runtime dependency. Runtime dependencies (including Pydantic, Pydantic AI, Langfuse, and DuckDB) live in `pyproject.toml`; the isolated solver environment in `tara_dungeon/solver/` depends only on Pydantic.
 - Commit `pyproject.toml` and `uv.lock` together with the code that needs the
   package.
 - If someone edits `pyproject.toml` by hand, run `mise exec -- uv lock` before
@@ -158,8 +158,8 @@ Not yet verified or finished:
 - Dagger and GitHub Actions are covered separately in
   [CI usage and verification](ci.md). Remote branch protection is not
   configured.
-- Model integration, an isolated evaluation runner, and difficulty calibration
-  are future work.
+- Firecracker isolation for the trial path, difficulty calibration, and the
+  main study remain open.
 
 Make future changes on a feature branch, then commit, push, and open a pull
 request.

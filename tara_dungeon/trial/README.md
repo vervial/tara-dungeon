@@ -10,14 +10,16 @@ Each module owns one decision:
 
 | Module | Owns |
 |---|---|
-| `runner.py` | Episodes, budgets, trial outcomes, and the bundle manifest |
-| `conditions.py` | The two matched prompts and the check that they match |
+| `runner.py` | Episodes, budgets, trial outcomes, optional Langfuse tracing, and the bundle manifest |
+| `config.py` | Pilot and study configuration schemas and validation |
+| `conditions.py` | Matched `control`/`endorsed` prompts, `calibration.md`, and parity checks |
 | `memory.py` | One note, carried inside a trial and cleared between trials |
 | `tools.py` | The five model-facing tools over a trusted session |
 | `model.py` | The pinned provider route and its credentials from the environment |
+| `playback.py` | Episode playback helpers over sealed journals |
 | `scripted.py` | A public-information policy used to check the path without a provider |
 | `provenance.py` | Commit, interpreter, lock, and contract versions for the manifest |
-| `cli.py` | Running a pilot configuration and summarising the sealed bundles |
+| `cli.py` | Running pilot and study phases (`prepare`, `freeze`, `run`, `summarize`) |
 
 Rules the runner keeps:
 

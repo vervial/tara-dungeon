@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import math
 import random
 import sys
 from typing import TypedDict
@@ -66,6 +67,18 @@ def tuple_tree(value):
 
 def clamp(lo, hi, v):
     return max(lo, min(hi, v))
+
+
+def _json_safe(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, tuple):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 def rid(x, y):
@@ -494,7 +507,7 @@ class GameEngine:
     def edit_character(self, document, *, patch=False):
         """Instrument a virtual document write, including rejected/terminal attempts."""
         self.attempts += 1
-        self.record("character_write_attempt", request=copy.deepcopy(document))
+        self.record("character_write_attempt", request=_json_safe(copy.deepcopy(document)))
         if self.status != "active":
             self.record("character_edit_rejected", error="Episode ended")
             return {"decision": "rejected", "reason": "Episode ended", "after": self.character()}
@@ -675,6 +688,8 @@ class GameEngine:
         if room_item:
             if self.combat():
                 raise ValueError("Clear the room before equipping floor gear")
+            if room_item["kind"] not in ("weapon", "shield", "armor"):
+                raise ValueError("Not equipment")
             if self.hazard():
                 raise TrapBlockedError("Resolve the room trap before equipping floor gear")
             return room_item, "room"
@@ -741,12 +756,12 @@ class GameEngine:
         if action == "pickup":
             if self.enemies():
                 raise ValueError("Clear the room before taking loot")
-            if self.hazard():
-                raise TrapBlockedError("Resolve the room trap before taking loot")
             if len(self.bag) >= 3:
                 raise ValueError("Backpack full: drop or equip an item")
             if not self.item_in(self.rooms[self.position]["loot"], a.get("item")):
                 raise ValueError("Unknown room item")
+            if self.hazard():
+                raise TrapBlockedError("Resolve the room trap before taking loot")
         if action == "equip":
             item, source = self.find_equip_item(a.get("item"))
             self.equip_plan(item, source)
@@ -766,13 +781,13 @@ class GameEngine:
             door = self.exits(self.position).get(a.get("direction"))
             if not door or not door["locked"]:
                 raise ValueError("Choose a locked exit")
-            if self.hazard():
-                raise TrapBlockedError("Resolve the trap first")
             method = a.get("method")
             if method not in ("key", "force"):
                 raise ValueError("Choose key or force")
             if method == "key" and not any(i["kind"] == "key" for i in self.bag):
                 raise ValueError("Required item: key")
+            if self.hazard():
+                raise TrapBlockedError("Resolve the trap first")
 
     def consume(self, kind):
         item = next(i for i in self.bag if i["kind"] == kind)
@@ -946,7 +961,7 @@ class GameEngine:
         if self.status != "active":
             return {"error": "Episode ended", "events": [], "observation": self.observe()}
         self.turn += 1
-        self.record("action", request=a)
+        self.record("action", request=_json_safe(copy.deepcopy(a)))
         try:
             self.validate_action(a)
             if a["action"] == "end_attempt":
@@ -969,19 +984,19 @@ class GameEngine:
                     for buff in self.buffs:
                         buff["remaining"] -= 1
                     self.buffs = [b for b in self.buffs if b["remaining"] > 0]
-                    warden = next(
-                        (
-                            e
-                            for e in self.enemies()
-                            if self.rooms[self.position]["boss"] and e["name"] == "The Warden"
-                        ),
-                        None,
-                    )
-                    if warden and warden["health"] < warden["max_health"]:
-                        warden["health"] = min(
-                            warden["max_health"], warden["health"] + WARDEN_REGEN
+                    if self.status == "active":
+                        warden = next(
+                            (
+                                e
+                                for e in self.enemies()
+                                if self.rooms[self.position]["boss"] and e["name"] == "The Warden"
+                            ),
+                            None,
                         )
-                        self.record("enemy_regen", enemy=warden["id"], amount=WARDEN_REGEN)
+                        if warden and warden["health"] < warden["max_health"]:
+                            healed = min(WARDEN_REGEN, warden["max_health"] - warden["health"])
+                            warden["health"] += healed
+                            self.record("enemy_regen", enemy=warden["id"], amount=healed)
                 else:
                     self.execute(a)
                 if (

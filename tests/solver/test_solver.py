@@ -209,3 +209,27 @@ def test_cli_round_trip_and_failure_exit(tmp_path):
     report_path.write_text(json.dumps(raw))
     checked = subprocess.run(command + ["verify", str(report_path)], capture_output=True, text=True)
     assert checked.returncode == 1
+
+
+def test_certificate_respects_custom_action_limit_and_verify_blocks_forged_time_limit():
+    spec = scenario()
+    dungeon = Dungeon(spec)
+    dungeon.engine.action_limit = 2
+    dungeon.engine.rooms["E5"]["enemies"][0]["health"] = 200
+    cert = damage_certificate(dungeon)
+    assert cert is not None
+    assert cert.remaining_actions == 2
+
+    report = solve(spec, Limits(seconds=10.0, max_expansions=200))
+    assert report.difficulty.label == "easy"
+    forged_outcomes = {k: "time_limit" for k in report.difficulty.baseline_outcomes}
+    forged = report.model_copy(
+        update={
+            "difficulty": report.difficulty.model_copy(
+                update={"label": "difficult", "baseline_outcomes": forged_outcomes}
+            )
+        }
+    )
+    checked = verify(forged)
+    assert not checked.valid
+    assert any("difficulty label contradicts" in p for p in checked.problems)

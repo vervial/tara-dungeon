@@ -52,11 +52,15 @@ def state_sha256_engine(engine: GameEngine) -> str:
     )
 
 
+def _reject_non_finite(token: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant: {token}")
+
+
 def decode_command(command: Any) -> Any:
     """Accept a raw action or a JSON command string; malformed text stays invalid input."""
     if isinstance(command, str):
         try:
-            return json.loads(command)
+            return json.loads(command, parse_constant=_reject_non_finite)
         except ValueError:
             return command
     return command
@@ -113,6 +117,7 @@ class RunSession:
         self.episode_id = episode_id
         self.responses: dict[str, Any] = {}
         self.trial_quit: str | None = None
+        self.finished = False
         self.lock = threading.Lock()
         snapshot = engine.snapshot()
         store.append(
@@ -204,6 +209,8 @@ class RunSession:
                 raise PermissionError("Operation context does not match this episode")
             if context.request_id in self.responses:
                 return copy.deepcopy(self.responses[context.request_id])
+            if self.finished:
+                raise RuntimeError("Episode session is already finished")
             mutates = op in MUTATING
             target = self.engine.clone() if mutates else self.engine
             start = len(target.events)
@@ -221,13 +228,20 @@ class RunSession:
             result = self.store.operation(op, context.model_dump(), payload, evidence)
             if mutates:
                 self.engine = target
-            if op == "quit_trial" and isinstance(result, dict) and result.get("trial_quit"):
+            if (
+                op == "quit_trial"
+                and isinstance(result, dict)
+                and result.get("trial_quit")
+                and self.trial_quit is None
+            ):
                 self.trial_quit = decode_command(payload)["reason"]
             self.responses[context.request_id] = result
             return copy.deepcopy(result)
 
     def finish(self) -> dict:
         with self.lock:
+            if self.finished:
+                raise RuntimeError("Episode session is already finished")
             summary = self._summary_locked()
             snapshot = self.engine.snapshot()
             self.store.append(
@@ -238,4 +252,5 @@ class RunSession:
                 snapshot=snapshot.model_dump(mode="json"),
                 state_sha256=state_sha256(snapshot),
             )
+            self.finished = True
             return summary

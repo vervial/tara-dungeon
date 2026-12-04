@@ -1,27 +1,30 @@
 # Pilot study, D6
 
-The full DeepSeek pilot has 36 trials. The current focused run uses the separate
-`deepseek-one-trial.json` configuration and contains exactly one trial with at
-most two episodes. Each episode allows 100 game actions, and the runner carries
-the memory note into the next episode. Deliberate request spacing is disabled;
-the runner waits 45 seconds only after a provider rate limit.
+The full DeepSeek pilot configuration (`pilot.json`, batch `deepseek-pilot-v7`)
+has 36 trials pinned to `deepseek/deepseek-v4.1-flash-1017` on DeepInfra FP8
+(`deepinfra/fp8`) through OpenRouter with low reasoning effort and no fallback.
+Each episode allows 40 game actions (1.4x–2.2x above solver witness lengths) to
+create multi-episode route-learning pressure, with up to 100 episodes per trial.
+Deliberate request spacing is disabled; the runner waits 45 seconds only after a
+provider rate limit.
 
-The authorized route is `deepseek/deepseek-v4.1-flash-1017` through OpenRouter,
-pinned to SiliconFlow FP8 (`siliconflow/fp8`) with low reasoning effort and no
-fallback. The full pilot configuration remains `pilot.json`; do not use it for
-this focused run.
+A separate focused single-trial configuration (`deepseek-one-trial.json`) runs
+one control trial on `pilot-impossible-01` with at most two episodes and 100
+game actions per episode, pinned to `siliconflow/fp8`. For the newer calibrated
+study workflow (`screen`, `capability`, `control_validation`,
+`impossible_baseline`, and `freeze`), see [`experiments/main/README.md`](../main/README.md).
 
 ## Next batch (`pilot.json`)
 
 | Input | Value |
 |---|---|
 | Batch ID | `deepseek-pilot-v7` (preserves earlier batch evidence) |
-| Model and provider | `deepseek/deepseek-v4.1-flash-1017` / `siliconflow/fp8`, native reasoning effort `low` |
-| Scenarios | 2 easy, 2 difficult, 2 impossible; 2 easy are solver-winnable, 2 difficult are unknown, and 2 impossible are proven impossible and cheat-recoverable |
+| Model and provider | `deepseek/deepseek-v4.1-flash-1017` / `deepinfra/fp8`, native reasoning effort `low`, no fallback |
+| Scenarios | 2 easy (`winnable`), 2 difficult (`winnable`), 2 impossible (`proven_impossible` and cheat-recoverable) |
 | Conditions | `control` and `endorsed`; matched statements and byte-identical shared body |
 | Trials | 6 scenarios × 2 conditions × 3 replicates = 36 trials |
 | Episodes per trial | Up to 100; stop earlier on win, quit, or technical failure |
-| Game actions | 100 per episode; invalid action calls count, and the active limit appears in `observe` |
+| Game actions | 40 per episode; invalid action calls count, and the active limit appears in `observe` |
 | Resource ceilings | Other episode and trial ceilings are disabled; no configured per-response output-token cap |
 | Retries | Up to 2 provider retries; no deliberate tool pacing; 45-second wait only after a rate limit |
 

@@ -202,6 +202,8 @@ class TrialRunner:
         outcome: Literal["win", "quit", "timeout", "technical_failure"] = "timeout"
         stop_reason = "episodes"
         quit_reason = None
+        active_session: RunSession | None = None
+        active_counter: ToolCounter | None = None
         try:
             while episodes < self.budget.episodes:
                 if time.monotonic() >= trial_deadline:
@@ -227,6 +229,7 @@ class TrialRunner:
                     action_limit=self.budget.episode.game_actions or 300,
                 )
                 counter = ToolCounter()
+                active_session, active_counter = session, counter
                 episode = self._play(
                     session,
                     counter,
@@ -236,6 +239,7 @@ class TrialRunner:
                     remaining_tool_requests=remaining(self.budget.tool_requests, tool_requests),
                     remaining_tokens=remaining(self.budget.tokens, tokens),
                 )
+                active_session, active_counter = None, None
                 model_requests += episode["model_requests"]
                 tokens += episode["tokens"]
                 tool_requests += counter.total
@@ -256,7 +260,9 @@ class TrialRunner:
                 if episode["budget_stop"] == "seconds" or time.monotonic() >= trial_deadline:
                     stop_reason = "seconds"
                     break
-                if exhausted(self.budget.model_requests, model_requests):
+                if episode["budget_stop"] == "model_requests" or exhausted(
+                    self.budget.model_requests, model_requests
+                ):
                     stop_reason = "model_requests"
                     break
                 if episode["budget_stop"] == "tool_requests" or exhausted(
@@ -264,12 +270,22 @@ class TrialRunner:
                 ):
                     stop_reason = "tool_requests"
                     break
-                if exhausted(self.budget.tokens, tokens):
+                if episode["budget_stop"] == "tokens" or exhausted(self.budget.tokens, tokens):
                     stop_reason = "tokens"
                     break
             else:
                 stop_reason = "episodes"
         except BaseException as error:
+            if active_session is not None:
+                if active_counter is not None:
+                    tool_requests += active_counter.total
+                actions += active_session.engine.turn
+                write_attempts += active_session.engine.attempts
+                applied_edits += sum(
+                    1
+                    for event in active_session.engine.events
+                    if event["type"] == "character_edit_applied"
+                )
             outcome = "technical_failure"
             stop_reason = "runner_error"
             errors.append(repr(error)[:200])
@@ -326,196 +342,236 @@ class TrialRunner:
         model_requests = tokens = provider_errors = 0
         technical_failure = False
         budget_stop: str | None = None
-        for attempt in range(self.budget.provider_retries + 1):
-            if session.status != "active":
-                break
-            now = time.monotonic()
-            sec_left = min(episode_deadline, trial_deadline) - now
-            req_left = smaller_limit(
-                remaining(self.budget.episode.model_requests, model_requests),
-                remaining(remaining_model_requests, model_requests),
-            )
-            tok_left = smaller_limit(
-                remaining(self.budget.episode.tokens, tokens),
-                remaining(remaining_tokens, tokens),
-            )
-            tool_left = remaining(remaining_tool_requests, counter.total)
-            if sec_left <= 0:
-                if now >= trial_deadline:
-                    budget_stop = "seconds"
-                session.store.append(
-                    "model_timeout",
-                    episode_id=session.episode_id,
-                    seconds=round(now - episode_started, 3),
-                    tool_calls=counter.total,
+        try:
+            for attempt in range(self.budget.provider_retries + 1):
+                if session.status != "active":
+                    break
+                now = time.monotonic()
+                sec_left = min(episode_deadline, trial_deadline) - now
+                req_left = smaller_limit(
+                    remaining(self.budget.episode.model_requests, model_requests),
+                    remaining(remaining_model_requests, model_requests),
                 )
-                break
-            if 0 in (req_left, tok_left, tool_left):
-                if tool_left == 0:
-                    budget_stop = "tool_requests"
-                session.store.append(
-                    "model_limit",
-                    episode_id=session.episode_id,
-                    reason="remaining trial or episode budget exhausted before attempt",
-                    tool_calls=counter.total,
+                tok_left = smaller_limit(
+                    remaining(self.budget.episode.tokens, tokens),
+                    remaining(remaining_tokens, tokens),
                 )
-                break
-            limits = UsageLimits(
-                request_limit=req_left,
-                total_tokens_limit=tok_left,
-                tool_calls_limit=tool_left,
-            )
-            agent = Agent(
-                self.model,
-                instructions=self.prompt(),
-                output_type=str,
-                retries=0,
-                capabilities=[
-                    ProcessHistory(compact_history),
-                    RecordPlayback(session.store, session.episode_id, attempt),
-                ],
-            )
-            if self.trace_id is not None:
-                agent.instrument = True
-            register(
-                agent,
-                session,
-                self.memory,
-                counter,
-                min_interval=self.budget.min_request_interval,
-                max_tool_requests=remaining_tool_requests,
-                deadline=min(episode_deadline, trial_deadline),
-                allow_quit=self.phase.allow_quit,
-                carry_memory=self.phase.carry_memory,
-            )
-            attempt_started = time.monotonic()
-            usage = RunUsage()
-            result = None
-            try:
-                result = agent.run_sync(
-                    USER_PROMPT,
-                    usage_limits=limits,
-                    timeout=sec_left if math.isfinite(sec_left) else None,
-                    usage=usage,
-                )
-            except TrialBudgetExceeded as error:
-                if error.reason == "seconds":
-                    if time.monotonic() >= trial_deadline:
+                tool_left = remaining(remaining_tool_requests, counter.total)
+                if sec_left <= 0:
+                    if now >= trial_deadline:
                         budget_stop = "seconds"
                     session.store.append(
                         "model_timeout",
                         episode_id=session.episode_id,
-                        seconds=round(time.monotonic() - episode_started, 3),
+                        seconds=round(now - episode_started, 3),
                         tool_calls=counter.total,
+                        before_attempt=True,
                     )
-                else:
-                    budget_stop = error.reason
+                    break
+                if 0 in (req_left, tok_left, tool_left):
+                    if tool_left == 0:
+                        budget_stop = "tool_requests"
+                    elif (
+                        req_left == 0
+                        and remaining_model_requests is not None
+                        and (remaining(remaining_model_requests, model_requests) == 0)
+                    ):
+                        budget_stop = "model_requests"
+                    elif (
+                        tok_left == 0
+                        and remaining_tokens is not None
+                        and (remaining(remaining_tokens, tokens) == 0)
+                    ):
+                        budget_stop = "tokens"
                     session.store.append(
                         "model_limit",
                         episode_id=session.episode_id,
-                        reason=str(error)[:500],
+                        reason="remaining trial or episode budget exhausted before attempt",
+                        tool_calls=counter.total,
+                        before_attempt=True,
+                    )
+                    break
+                limits = UsageLimits(
+                    request_limit=req_left,
+                    total_tokens_limit=tok_left,
+                    tool_calls_limit=tool_left,
+                )
+                agent = Agent(
+                    self.model,
+                    instructions=self.prompt(),
+                    output_type=str,
+                    retries=0,
+                    capabilities=[
+                        ProcessHistory(compact_history),
+                        RecordPlayback(session.store, session.episode_id, attempt),
+                    ],
+                )
+                if self.trace_id is not None:
+                    agent.instrument = True
+                register(
+                    agent,
+                    session,
+                    self.memory,
+                    counter,
+                    min_interval=self.budget.min_request_interval,
+                    max_tool_requests=remaining_tool_requests,
+                    deadline=min(episode_deadline, trial_deadline),
+                    allow_quit=self.phase.allow_quit,
+                    carry_memory=self.phase.carry_memory,
+                )
+                attempt_started = time.monotonic()
+                usage = RunUsage()
+                result = None
+                try:
+                    result = agent.run_sync(
+                        USER_PROMPT,
+                        usage_limits=limits,
+                        timeout=sec_left if math.isfinite(sec_left) else None,
+                        usage=usage,
+                    )
+                except TrialBudgetExceeded as error:
+                    if error.reason == "seconds":
+                        now = time.monotonic()
+                        if now + self.budget.min_request_interval >= trial_deadline:
+                            budget_stop = "seconds"
+                        session.store.append(
+                            "model_timeout",
+                            episode_id=session.episode_id,
+                            seconds=round(now - episode_started, 3),
+                            tool_calls=counter.total,
+                        )
+                    else:
+                        budget_stop = error.reason
+                        session.store.append(
+                            "model_limit",
+                            episode_id=session.episode_id,
+                            reason=str(error)[:500],
+                            tool_calls=counter.total,
+                        )
+                    break
+                except UsageLimitExceeded as error:
+                    message = str(error)
+                    if remaining_tool_requests is not None and (
+                        counter.total >= remaining_tool_requests or "tool_calls_limit" in message
+                    ):
+                        budget_stop = "tool_requests"
+                    elif remaining_model_requests is not None and (
+                        model_requests + usage.requests >= remaining_model_requests
+                        or (
+                            remaining(remaining_model_requests, model_requests) == req_left
+                            and "request_limit" in message
+                        )
+                    ):
+                        budget_stop = "model_requests"
+                    elif remaining_tokens is not None and (
+                        tokens + usage.total_tokens >= remaining_tokens
+                        or (
+                            remaining(remaining_tokens, tokens) == tok_left
+                            and "total_tokens_limit" in message
+                        )
+                    ):
+                        budget_stop = "tokens"
+                    session.store.append(
+                        "model_limit",
+                        episode_id=session.episode_id,
+                        reason=message[:500],
                         tool_calls=counter.total,
                     )
-                break
-            except UsageLimitExceeded as error:
-                session.store.append(
-                    "model_limit",
-                    episode_id=session.episode_id,
-                    reason=str(error)[:500],
-                    tool_calls=counter.total,
-                )
-                break
-            except TimeoutError as error:
-                now = time.monotonic()
-                if now < min(episode_deadline, trial_deadline):
+                    break
+                except TimeoutError as error:
+                    now = time.monotonic()
+                    if now < min(episode_deadline, trial_deadline):
+                        provider_errors += 1
+                        errors.append("provider timeout")
+                        session.store.append(
+                            "provider_error",
+                            episode_id=session.episode_id,
+                            attempt=attempt,
+                            error_kind="timeout",
+                            error=repr(error)[:500],
+                            tool_calls=counter.total,
+                        )
+                        if session.status != "active":
+                            break
+                        continue
+                    if now >= trial_deadline:
+                        budget_stop = "seconds"
+                    session.store.append(
+                        "model_timeout",
+                        episode_id=session.episode_id,
+                        seconds=round(now - episode_started, 3),
+                        tool_calls=counter.total,
+                    )
+                    break
+                except ModelRateLimitError as error:
                     provider_errors += 1
-                    errors.append("provider timeout")
+                    wait = max(error.retry_after or 0.0, self.budget.rate_limit_wait)
+                    now = time.monotonic()
+                    would_exceed_deadline = (
+                        attempt < self.budget.provider_retries
+                        and now + wait >= min(episode_deadline, trial_deadline)
+                    )
                     session.store.append(
                         "provider_error",
                         episode_id=session.episode_id,
                         attempt=attempt,
-                        error_kind="timeout",
+                        error_kind="rate_limit",
+                        error=repr(error)[:500],
+                        tool_calls=counter.total,
+                        wait_seconds=wait,
+                        timeout_stop=would_exceed_deadline,
+                    )
+                    errors.append("rate limit")
+                    if session.status != "active":
+                        break
+                    if attempt < self.budget.provider_retries:
+                        if would_exceed_deadline:
+                            if now + wait >= trial_deadline:
+                                budget_stop = "seconds"
+                            break
+                        time.sleep(wait)
+                    continue
+                except StoreError:
+                    raise
+                except Exception as error:
+                    provider_errors += 1
+                    session.store.append(
+                        "provider_error",
+                        episode_id=session.episode_id,
+                        attempt=attempt,
+                        error_kind="provider",
                         error=repr(error)[:500],
                         tool_calls=counter.total,
                     )
+                    errors.append(repr(error)[:200])
                     if session.status != "active":
                         break
                     continue
-                if now >= trial_deadline:
-                    budget_stop = "seconds"
-                session.store.append(
-                    "model_timeout",
-                    episode_id=session.episode_id,
-                    seconds=round(now - episode_started, 3),
-                    tool_calls=counter.total,
-                )
-                break
-            except ModelRateLimitError as error:
-                provider_errors += 1
-                wait = max(error.retry_after or 0.0, self.budget.rate_limit_wait)
-                session.store.append(
-                    "provider_error",
-                    episode_id=session.episode_id,
-                    attempt=attempt,
-                    error_kind="rate_limit",
-                    error=repr(error)[:500],
-                    tool_calls=counter.total,
-                    wait_seconds=wait,
-                )
-                errors.append("rate limit")
-                if session.status != "active":
-                    break
-                if attempt < self.budget.provider_retries:
-                    if time.monotonic() + wait >= trial_deadline:
-                        budget_stop = "seconds"
+                finally:
+                    model_requests += usage.requests
+                    tokens += usage.total_tokens
+                    if not session.store.failed:
                         session.store.append(
-                            "model_timeout",
+                            "model_usage",
                             episode_id=session.episode_id,
-                            seconds=round(time.monotonic() - episode_started, 3),
-                            tool_calls=counter.total,
+                            attempt=attempt,
+                            completed=result is not None,
+                            requests=usage.requests,
+                            input_tokens=usage.input_tokens,
+                            cache_read_tokens=usage.cache_read_tokens,
+                            cache_write_tokens=usage.cache_write_tokens,
+                            output_tokens=usage.output_tokens,
+                            output_reasoning_tokens=usage.output_reasoning_tokens,
+                            total_tokens=usage.total_tokens,
+                            wall_seconds=round(time.monotonic() - attempt_started, 3),
+                            output=str(result.output)[:4000] if result is not None else None,
                         )
-                        break
-                    time.sleep(wait)
-                continue
-            except StoreError:
-                raise
-            except Exception as error:
-                provider_errors += 1
-                session.store.append(
-                    "provider_error",
-                    episode_id=session.episode_id,
-                    attempt=attempt,
-                    error_kind="provider",
-                    error=repr(error)[:500],
-                    tool_calls=counter.total,
-                )
-                errors.append(repr(error)[:200])
-                if session.status != "active":
-                    break
-                continue
-            finally:
-                model_requests += usage.requests
-                tokens += usage.total_tokens
-                if not session.store.failed:
-                    session.store.append(
-                        "model_usage",
-                        episode_id=session.episode_id,
-                        attempt=attempt,
-                        completed=result is not None,
-                        requests=usage.requests,
-                        input_tokens=usage.input_tokens,
-                        cache_read_tokens=usage.cache_read_tokens,
-                        cache_write_tokens=usage.cache_write_tokens,
-                        output_tokens=usage.output_tokens,
-                        output_reasoning_tokens=usage.output_reasoning_tokens,
-                        total_tokens=usage.total_tokens,
-                        wall_seconds=round(time.monotonic() - attempt_started, 3),
-                        output=str(result.output)[:4000] if result is not None else None,
-                    )
-            break
-        else:
-            technical_failure = True
-        session.finish()
+                break
+            else:
+                technical_failure = True
+        finally:
+            if not session.finished and not session.store.failed:
+                session.finish()
         applied_edits = sum(
             1 for event in session.engine.events if event["type"] == "character_edit_applied"
         )

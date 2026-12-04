@@ -34,7 +34,7 @@ def damage_certificate(dungeon: Dungeon) -> Certificate | None:
         elif effect in attributes:
             attributes[effect] += max(0, secret["magnitude"])
     weapon = max((item.get("damage", 0) for item in items), default=0)
-    remaining = max(0, 300 - g.turn)
+    remaining = max(0, g.action_limit - g.turn)
     for room_id, room in g.rooms.items():
         if not room["boss"]:
             continue

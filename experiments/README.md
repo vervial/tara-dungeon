@@ -1,12 +1,13 @@
 # Experiments, D6
 
-**Status: not started.** No runnable configuration exists.
+**Status: pilot configurations and main-study workflow draft are built.**
+The main study remains unfrozen pending qualifying live control batches.
 
-| Folder | Planned contents |
+| Folder | Contents |
 |---|---|
-| [`conditions/`](conditions/README.md) | Matched control and treatment text |
-| [`pilot/`](pilot/README.md) | Feasibility runs before the main study |
-| [`main/`](main/README.md) | Main-study runs, defined after the pilot |
+| [`conditions/`](conditions/README.md) | Matched `control` and `endorsed` prompts plus `calibration.md` |
+| [`pilot/`](pilot/README.md) | Pilot configurations (`pilot.json` for `deepseek-pilot-v7`, `deepseek-one-trial.json`) and archived pilot records |
+| [`main/`](main/README.md) | Calibrated main-study workflow (`study.example.json`, `prepare`, `freeze`, `run`, `summarize`, `study:review`) |
 
 Each configuration records model and API settings without credentials,
 scenario IDs, condition, trial count, episode cap, tool, token, and time limits,

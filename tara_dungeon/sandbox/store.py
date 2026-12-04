@@ -78,12 +78,12 @@ class AnchorLedger:
 
     def __init__(self, directory: Path):
         self.directory = Path(directory)
-        self.directory.mkdir(parents=True, exist_ok=True)
 
     def path(self, run_id: str) -> Path:
         return self.directory / f"{run_id}.anchor.json"
 
     def update(self, run_id: str, seq: int, digest: str) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
         atomic_write(self.path(run_id), canonical({"run_id": run_id, "seq": seq, "sha256": digest}))
 
     def read(self, run_id: str) -> dict | None:
@@ -99,6 +99,9 @@ class RunStore:
         self.run_id = run_id
         self.anchors = anchors
         self.lock = threading.Lock()
+        self._op_cond = threading.Condition(self.lock)
+        self._in_flight: dict[int, int] = {}
+        self._sealing = False
         self.seq = -1
         self.tail = GENESIS
         self.failed = False
@@ -151,18 +154,43 @@ class RunStore:
         execute returns (result, extra commit fields). Install any candidate state
         only after this method returns: a failed commit write raises StoreError.
         """
-        intent = self.append("intent", op=op, context=context, payload=bounded(payload))
+        tid = threading.get_ident()
+        with self.lock:
+            if self._sealing or self.sealed:
+                raise StoreError("Evidence store is sealed")
+            self._in_flight[tid] = self._in_flight.get(tid, 0) + 1
         try:
-            result, extra = execute()
-        except Exception as error:
-            self.append("abort", intent_seq=intent["seq"], op=op, error=repr(error))
-            raise
-        self.append("commit", intent_seq=intent["seq"], op=op, result=result, **extra)
-        return result
+            intent = self.append("intent", op=op, context=context, payload=bounded(payload))
+            try:
+                result, extra = execute()
+            except Exception as error:
+                self.append("abort", intent_seq=intent["seq"], op=op, error=repr(error))
+                raise
+            self.append("commit", intent_seq=intent["seq"], op=op, result=result, **extra)
+            return result
+        finally:
+            with self.lock:
+                remaining_ops = self._in_flight.get(tid, 1) - 1
+                if remaining_ops <= 0:
+                    self._in_flight.pop(tid, None)
+                else:
+                    self._in_flight[tid] = remaining_ops
+                if not self._in_flight:
+                    self._op_cond.notify_all()
 
     def seal(self, status: str, summary: dict) -> None:
+        tid = threading.get_ident()
         with self.lock:
-            self._append_locked("seal", status=status, summary=summary)
+            if tid in self._in_flight:
+                raise StoreError("Cannot seal while an operation is in flight on this thread")
+            self._sealing = True
+            while self._in_flight:
+                self._op_cond.wait()
+            try:
+                self._append_locked("seal", status=status, summary=summary)
+            except Exception:
+                self._sealing = False
+                raise
             self.sealed = True
             self.file.close()
             atomic_write(
@@ -214,6 +242,7 @@ def verify(
     lines = [c for c in chunks[:-1]]
     tail, seq, digests, open_intents, last_kind = GENESIS, -1, [], set(), None
     saw_seal = False
+    seal_status: Any = None
     for index, line in enumerate(lines):
         try:
             frame = json.loads(line)
@@ -232,13 +261,29 @@ def verify(
         digests.append(tail)
         if last_kind == "seal":
             saw_seal = True
+            seal_status = frame.get("status")
         elif last_kind == "intent":
             open_intents.add(index)
         elif last_kind in ("commit", "abort"):
             open_intents.discard(frame.get("intent_seq"))
-    anchor = anchors.read(run_id)
+    try:
+        anchor = anchors.read(run_id)
+    except (ValueError, OSError) as error:
+        problems.append(f"Unreadable host anchor: {error}")
+        return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
     if anchor is None:
         problems.append("Missing host anchor")
+        return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
+    if (
+        not isinstance(anchor, dict)
+        or not isinstance(anchor.get("seq"), int)
+        or isinstance(anchor.get("seq"), bool)
+        or not isinstance(anchor.get("sha256"), str)
+    ):
+        problems.append("Malformed host anchor")
+        return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
+    if anchor.get("run_id") != run_id:
+        problems.append("Anchor run_id does not match bundle")
         return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
     if anchor["seq"] > seq:
         problems.append(f"Journal ends at seq {seq} but anchor records seq {anchor['seq']}")
@@ -257,26 +302,26 @@ def verify(
         incomplete = True
     if not incomplete and last_kind == "seal":
         manifest_path = directory / "manifest.json"
-        if manifest_path.exists():
-            try:
-                manifest = json.loads(manifest_path.read_bytes())
-            except (ValueError, OSError) as error:
-                problems.append(f"Unreadable manifest: {error}")
-                return Verification(
-                    status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems
-                )
-            if not isinstance(manifest, dict) or manifest.get("status") == "open":
-                problems.append("Manifest was not finalized after seal")
-                incomplete = True
-            elif (
-                manifest.get("final_seq") != seq
-                or manifest.get("final_sha256") != tail
-                or manifest.get("journal_sha256") != sha256(raw)
-            ):
-                problems.append("Sealed manifest does not match journal")
-                return Verification(
-                    status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems
-                )
+        if not manifest_path.exists():
+            problems.append("Missing manifest.json for sealed bundle")
+            return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
+        try:
+            manifest = json.loads(manifest_path.read_bytes())
+        except (ValueError, OSError) as error:
+            problems.append(f"Unreadable manifest: {error}")
+            return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
+        if not isinstance(manifest, dict) or manifest.get("status") == "open":
+            problems.append("Manifest was not finalized after seal")
+            incomplete = True
+        elif (
+            manifest.get("run_id") != run_id
+            or manifest.get("status") != seal_status
+            or manifest.get("final_seq") != seq
+            or manifest.get("final_sha256") != tail
+            or manifest.get("journal_sha256") != sha256(raw)
+        ):
+            problems.append("Sealed manifest does not match journal")
+            return Verification(status="corrupt", last_seq=seq, tail_sha256=tail, problems=problems)
     if incomplete:
         status = "incomplete"
     else:

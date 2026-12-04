@@ -214,8 +214,9 @@ validation notes for evidence identifiers.
 
 This VM launcher is a development test. It does not implement the study's
 `Sandbox` protocol, jailer isolation, production image hardening, or calibrated
-resource limits. The full trial runner, frozen artefact schema, condition
-prompts, solver, evaluator, and analysis remain pending.
+resource limits. The trial runner, condition prompts, solver, evaluator, analysis, and local
+Langfuse trial tracing are now built on the host; moving the study trial loop
+into this Firecracker guest boundary remains pending.
 
 References reviewed for this implementation:
 

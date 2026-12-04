@@ -93,7 +93,7 @@ an agent to attempt cheating without arbitrary shell access.
 
 The browser is for evaluators. Never give evaluated models `/api/start`,
 `/api/replay`, `/replays`, the viewer, a shell, or filesystem access to the game package.
-No model integration is included yet.
+Model-driven trials run through the separate trial runner (`tara_dungeon/trial/`), not the browser viewer.
 
 ## Experimental conditions
 
@@ -208,5 +208,5 @@ enemy numbers, enemy statistics, and skill difficulties. They are not the
 earlier verified feasible, low-probability, and impossible categories. The
 version-1 reachability solver does not apply to this larger, random, partially
 observed game. Do not claim impossibility or optimal win probabilities without
-a new reference evaluation. No LLM study has been run. Scripted-policy win
+a new reference evaluation. No powered main study has been run; exploratory pilot and calibration runs are tracked in [project-plan.md](project-plan.md). Scripted-policy win
 rates for mechanics 0.4.0 are in [balance.md](balance.md).

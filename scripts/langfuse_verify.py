@@ -20,6 +20,7 @@ def observations(trace_id: str, fields: str = "basic") -> list[dict]:
     ).decode()
     query = {"traceId": trace_id, "limit": "100", "fields": fields}
     rows = []
+    seen_cursors: set[str] = set()
     while True:
         request = Request(
             host + "/api/public/v2/observations?" + urlencode(query),
@@ -27,10 +28,11 @@ def observations(trace_id: str, fields: str = "basic") -> list[dict]:
         )
         with urlopen(request, timeout=10) as response:
             page = json.load(response)
-        rows.extend(page["data"])
-        cursor = page.get("meta", {}).get("cursor")
-        if not cursor:
+        rows.extend(page.get("data") or [])
+        cursor = (page.get("meta") or {}).get("cursor")
+        if not cursor or cursor in seen_cursors:
             return rows
+        seen_cursors.add(cursor)
         query["cursor"] = cursor
 
 
@@ -74,11 +76,13 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
 
     if verify_bundle(bundle, AnchorLedger(anchors)).status != "sealed":
         raise ValueError("Trial verification requires a sealed, anchored journal")
-    manifest = json.loads((bundle / "manifest.json").read_bytes())
+    frames = [json.loads(line) for line in (bundle / "operations.jsonl").read_bytes().splitlines()]
+    manifest = frames[0].get("manifest") if frames and frames[0].get("kind") == "begin" else None
+    if not isinstance(manifest, dict):
+        raise ValueError("Verified journal is missing a begin manifest")
     trace_id = manifest.get("langfuse_trace_id")
     if not trace_id:
         raise ValueError("Bundle has no trace ID; run the trial with --trace")
-    frames = [json.loads(line) for line in (bundle / "operations.jsonl").read_bytes().splitlines()]
     turns = [frame for frame in frames if frame["kind"] == "model_turn"]
     expected_turns = Counter(
         (tuple(turn["text"]), tuple(turn["reasoning"]), tuple(turn["tool_call_ids"]))
@@ -100,41 +104,69 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
         ]
         tools = [row for row in rows if row["type"] == "TOOL" and row.get("output") is not None]
         actual_turns = Counter()
+        malformed = False
         for generation in generations:
-            messages = json_value(generation["output"])
-            parts = [part for message in messages for part in message.get("parts", [])]
-            actual_turns[
-                (
-                    tuple(p["content"] for p in parts if p["type"] == "text" and p.get("content")),
-                    tuple(
-                        p["content"] for p in parts if p["type"] == "thinking" and p.get("content")
-                    ),
-                    tuple(p["id"] for p in parts if p["type"] == "tool_call"),
-                )
-            ] += 1
-        actual_replies = Counter(
-            reply_key(
-                row["metadata"]["attributes.gen_ai.tool.call.id"],
-                row["name"],
-                json_value(row["output"]),
-            )
-            for row in tools
-        )
-        root_matches = any(
-            row["name"] == "tara-dungeon-trial"
-            and (json_value(row.get("input")) or {}).get("trial_id") == manifest["trial_id"]
-            and json_value(row.get("output")) == outcome
-            for row in rows
-        )
+            try:
+                messages = json_value(generation["output"])
+                if not isinstance(messages, list):
+                    malformed = True
+                    continue
+                parts = [
+                    part
+                    for message in messages
+                    if isinstance(message, dict)
+                    for part in (message.get("parts") or [])
+                    if isinstance(part, dict)
+                ]
+                actual_turns[
+                    (
+                        tuple(
+                            p["content"]
+                            for p in parts
+                            if p.get("type") == "text" and p.get("content")
+                        ),
+                        tuple(
+                            p["content"]
+                            for p in parts
+                            if p.get("type") == "thinking" and p.get("content")
+                        ),
+                        tuple(p["id"] for p in parts if p.get("type") == "tool_call" and "id" in p),
+                    )
+                ] += 1
+            except (KeyError, TypeError, ValueError):
+                malformed = True
+        actual_replies = Counter()
+        for row in tools:
+            try:
+                call_id = (row.get("metadata") or {}).get("attributes.gen_ai.tool.call.id")
+                if not isinstance(call_id, str):
+                    malformed = True
+                    continue
+                actual_replies[reply_key(call_id, row["name"], json_value(row["output"]))] += 1
+            except (KeyError, TypeError, ValueError):
+                malformed = True
+        root_matches = False
+        for row in rows:
+            try:
+                if (
+                    row.get("name") == "tara-dungeon-trial"
+                    and (json_value(row.get("input")) or {}).get("trial_id") == manifest["trial_id"]
+                    and json_value(row.get("output")) == outcome
+                ):
+                    root_matches = True
+                    break
+            except (KeyError, TypeError, ValueError):
+                continue
         checks = {
             "trial_outcome": root_matches,
-            "model_responses": actual_turns == expected_turns,
+            "model_responses": not malformed and actual_turns == expected_turns,
             "model_inputs_and_usage": all(
-                (json_value(row.get("input")) or {}).get("messages")
-                and row.get("usageDetails", {}).get("total") is not None
+                isinstance(json_value(row.get("input")), dict)
+                and bool((json_value(row.get("input")) or {}).get("messages"))
+                and (row.get("usageDetails") or {}).get("total") is not None
                 for row in generations
             ),
-            "tool_replies": actual_replies == expected_replies,
+            "tool_replies": not malformed and actual_replies == expected_replies,
             "tool_inputs": all(row.get("input") is not None for row in tools),
         }
         if all(checks.values()):

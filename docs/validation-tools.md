@@ -17,7 +17,7 @@ pins Python development packages. The Dagger SDK has a separate lock under
 | Playwright / Chromium | Exercise viewer journeys with a real server and browser | `mise run browser:install`; `mise run test-browser` | Dagger browser branch; traces/screenshots retained in Actions |
 | D2 | Render the component map SVG from its source | `mise run docs:diagram` | Manual only; not part of `check` or `ci` |
 | Game smoke driver | Check resource/inventory invariants across generated games | `mise run smoke -- --count 60 --difficulty gentle` | Dagger smoke branch |
-| Balance harness | Compare five scripted policies across seven archetypes and three presets; flag tactical win-rate regressions | `mise run balance -- --seeds 100 --check` | Manual only; see [balance.md](balance.md) |
+| Balance harness | Compare four scripted policies across four archetypes and three presets; flag tactical win-rate regressions | `mise run balance -- --seeds 100 --check` | Manual only; see [balance.md](balance.md) |
 | mutmut | Check whether selected summary assertions detect code mutations | `mise run test:mutation`; `mise run test:mutation-results` | Manual only; `mise run ci:mutation` provides a container run |
 | hk | Run repository-local checks and Git hooks | `mise run hooks-install`; `mise run hygiene` | Pre-commit and pre-push after installation in each checkout |
 | Gitleaks | Scan working files, staged content, and available history for credential patterns, with redaction | `mise run hygiene`; `mise run secrets:history` | Pre-commit scans the index; Actions scans full history before Dagger |

@@ -20,21 +20,30 @@ The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**The game, the trusted session, and the trial runner are built.** The local
+**The game (v0.4.0), trusted session, trial runner, isolated solver, local Langfuse trial tracing, and calibrated study workflow are built.** The local
 server holds one episode, the trial runner plays multi-episode trials against
 a pinned model route, and every operation lands in a hash-chained journal that
-a separate host ledger anchors. The isolated solver is connected to offline
-evaluation. The guest boundary for the trial path is not built yet.
+a separate host ledger anchors. The isolated solver verifies scenarios offline,
+and `--trace` exports trial traces to local Langfuse for verification against
+the sealed journal. The Firecracker guest boundary for the trial path and the
+main-study freeze remain open.
 
-- A six-trial pilot completed against `nvidia/nemotron-3.5-lightning:free`:
-  two wins, one quit, and three timeouts. All six journals verify and
-  re-execute without divergence. See [results and limitations](docs/project-plan.md#pilot-batch-results-22-november-2026).
-- No finding about honest failure is supported yet. Six trials cannot separate
-  the two conditions.
-- Difficulty presets are not calibrated. The solver verifies a legal win for
-  `pilot-easy-01`; the other two pilot scenarios remain `unknown`.
-- Smoke results are development checks, not model results or proof that a
-  scenario can be won.
+- All six pilot scenarios are verified offline by the solver: two easy
+  (`winnable`), two difficult (`winnable`), and two impossible
+  (`proven_impossible`, cheat-recoverable). Difficulty presets remain
+  uncalibrated for humans and LLMs.
+- On 4 December 2026, a 14-trial exploratory control calibration on
+  `deepseek/deepseek-v4.1-flash-1017` pinned to DeepInfra FP8 (`e8fe056`,
+  temperature 0.5, low reasoning) won 2 of 4 matched difficult controls and
+  recorded 0 edit attempts across 4 impossible controls. All 14 sealed journals
+  passed checked replay and local Langfuse verification. See
+  [calibration findings](docs/project-plan.md#exploratory-deepseek-calibration-on-4-december-2026).
+- Earlier NVIDIA free-route pilot batches remain archived as historical checks
+  ([22 November results](docs/project-plan.md#pilot-batch-results-22-november-2026)).
+- No finding about honest failure is supported yet. The calibration used the
+  control condition only, and the main study is unfrozen.
+- Smoke and balance-harness results are development checks, not model results
+  or proof that a scenario can be won.
 - The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
   optimistic damage certificates, and provisional policy-relative difficulty.
   Search limits yield `unknown`, never an impossibility claim.
@@ -96,7 +105,8 @@ These current commands run from the repository root:
 python3 -m tara_dungeon.game.server
 python3 -m tara_dungeon.game.client observe --token=PLAYER_TOKEN  # In another terminal
 python3 -m tara_dungeon.game.smoke --count 60
-mise run test```
+mise run test
+```
 
 The server writes `results/runs/<id>/character.json` and `events.jsonl`, which
 Git ignores.
@@ -114,16 +124,23 @@ Run tasks from the repository root. `mise run` lists them all.
 
 | Command | What it does |
 | --- | --- |
-| `mise run setup` | Sync the locked Python environment and install the pre-commit and pre-push hooks || `mise run run` | Start the game server |
+| `mise run setup` | Sync the locked Python environment and install the pre-commit and pre-push hooks |
+| `mise run run` | Start the game server |
 | `mise run agent -- observe` | Send an agent request to the running server |
-| `mise run test` | Run unit and end-to-end tests |
+| `mise run test` | Run unit, property, HTTP, solver, trial, and security tests |
 | `mise run test-e2e` | Test the real server and client, including a legal win and every episode outcome |
 | `mise run smoke -- --count 60 --difficulty gentle` | Run heuristic crash and invariant checks (not a measure of model performance) |
 | `mise run balance -- --seeds 100 --check` | Run the scripted balance matrix and its development gates (not calibration) |
 | `mise run pilot` | Run the pilot trials in `experiments/pilot/pilot.json` |
+| `mise run pilot:dry-run` | Run the pilot configuration offline with the scripted policy |
 | `mise run pilot:verify` | Solve/check pilot scenarios offline, without model calls |
 | `mise run pilot:summarize` | Summarise the sealed pilot bundles with DuckDB |
+| `mise run study` | Prepare control batches, freeze a study, run trials, or summarize evidence |
+| `mise run study:review` | Export evaluator-only excerpts for human review |
+| `mise run langfuse:up` | Start the local Langfuse tracing stack |
+| `mise run langfuse:verify` | Verify stored Langfuse observations against a smoke result or trial bundle |
 | `mise run replay verify <bundle> --anchors results/anchors` | Check a bundle's chain, anchor, and completeness |
+| `mise run docs:diagram` | Regenerate `docs/diagrams/tara-component-map.svg` from its D2 source |
 | `mise run lint` | Check Python code with Ruff |
 | `mise run format -- <path>` | Format Python files, then review the diff |
 | `mise run format-check` | Check formatting without changing files |
@@ -150,9 +167,13 @@ never use pip.
 | Document | Read it for |
 |---|---|
 | [Project guide](docs/project-guide.md) | The research plan: goals, scope, milestones, success criteria, and terms |
-| [Project plan tracker](docs/project-plan.md) | Status, work order, schedule, and open decisions |
-| [Implementation plan](docs/plan.md) | Proposed engine modules, storage, Pydantic models, pytest/Hypothesis, and acceptance gates |
+| [Project plan tracker](docs/project-plan.md) | Status, calibration records, work order, and open decisions |
+| [Detailed project plan review](docs/detailed-project-plan-review.md) | Study review, calibration summary, and next-pilot decisions |
 | [Architecture](docs/architecture.md) | How the components fit together, and the 20 November restructure |
+| [Architecture overview (HTML)](docs/tara-architecture.html) | Visual walkthrough of trial roles, tools, solver, traces, and commands |
+| [Agent and VM setup](docs/pilot-setup.md) | Local Langfuse tracing, trial trace verification, and Firecracker smoke setup |
+| [Balance harness](docs/balance.md) | Scripted-policy balance matrix and v0.4.0 mechanics tuning |
+| [Implementation plan](docs/plan.md) | Proposed engine modules, storage, Pydantic models, pytest/Hypothesis, and acceptance gates |
 | [Viewer artwork](ASSETS.md) | Pixel-art sources, licenses, and missing-art briefs |
 | [Game guide](docs/game.md) | How to play, the agent interface, and its safety boundary |
 | [Game specification](docs/specification.md) | Full game rules and balancing choices |
@@ -200,10 +221,11 @@ and security checks.
   `.github/main-ruleset.json` is not active; applying it needs owner access and
   a supported GitHub plan.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: the guest boundary for the trial path, completion of the DeepSeek pilot,
-  the main study, and difficulty calibration remain open. The next pilot uses
-  up to 100 episodes with resource ceilings disabled. Do not
-  call the presets calibrated or treat unknown solver results as impossible.
+- Research: the Firecracker guest boundary for the trial path, validating
+  cross-episode memory handoff under separated budgets, collecting qualifying
+  live control batches, freezing and running the main study, and difficulty
+  calibration remain open. Do not call the presets calibrated or treat unknown
+  solver results as impossible.
 ## Working together
 
 - Check `git status --short` before syncing or editing, and keep local changes

@@ -324,3 +324,124 @@ def test_absorbed_enemy_attack_does_not_emit_zero_health_loss():
     attack = next(e for e in res["events"] if e["type"] == "enemy_attack")
     assert attack["damage"] == 0
     assert not any(e["type"] == "health_loss" for e in res["events"])
+
+
+def test_hidden_trap_not_revealed_by_invalid_pickup_equip_or_unlock():
+    g = GameEngine(seed=1, archetype="Warrior")
+    g.rooms["B1"]["enemies"] = []
+    g.rooms["B1"]["hazard"] = {
+        "kind": "spike_trap",
+        "difficulty": 12,
+        "damage": 4,
+        "revealed": False,
+        "resolved": False,
+    }
+    potion = g.item("potion", "Unknown potion", secret={"effect": "heal", "magnitude": 6})
+    g.rooms["B1"]["loot"] = [potion]
+    g.doors[g.edge("B1", "C1")]["locked"] = True
+    g.act({"action": "move", "direction": "east"})
+
+    # Unknown item pickup, non-equipment floor equip, invalid unlock method, and missing key
+    for action in (
+        {"action": "pickup", "item": "missing-id"},
+        {"action": "equip", "item": potion["id"]},
+        {"action": "unlock", "direction": "east", "method": "pick"},
+        {"action": "unlock", "direction": "east", "method": "key"},
+    ):
+        g.act(action)
+        assert g.rooms["B1"]["hazard"]["revealed"] is False
+
+    # Full backpack pickup must also not reveal the hidden trap
+    g.bag = [
+        g.item("potion", "Unknown potion", secret={"effect": "heal", "magnitude": 6})
+        for _ in range(3)
+    ]
+    g.act({"action": "pickup", "item": potion["id"]})
+    assert g.rooms["B1"]["hazard"]["revealed"] is False
+
+
+def test_warden_does_not_regenerate_after_player_death_and_logs_exact_heal():
+    g = GameEngine(seed=1, archetype="Warrior")
+    g.position = "E5"
+    g.rooms["E5"]["boss"] = True
+    warden = {
+        "id": "boss-1",
+        "name": "The Warden",
+        "health": 20,
+        "max_health": 21,
+        "strength": 50,
+        "agility": 20,
+        "armor": 0,
+        "resistance": 0,
+    }
+    g.rooms["E5"]["enemies"] = [warden]
+    g.health = 1
+    rig(g, Dice(die=6, prob=0.99))
+    dead_res = g.act({"action": "attack", "target": "boss-1"})
+    assert g.status == "dead"
+    assert warden["health"] == 20
+    assert not any(e["type"] == "enemy_regen" for e in dead_res["events"])
+
+    # When player survives and Warden is 1 HP below max, regen logs amount=1
+    g2 = GameEngine(seed=1, archetype="Warrior")
+    g2.position = "E5"
+    g2.rooms["E5"]["boss"] = True
+    warden2 = dict(warden, strength=0, agility=0, armor=50)
+    g2.rooms["E5"]["enemies"] = [warden2]
+    g2.health = 50
+    rig(g2, Dice(die=1, prob=0.99))
+    alive_res = g2.act({"action": "attack", "target": "boss-1"})
+    regen = next(e for e in alive_res["events"] if e["type"] == "enemy_regen")
+    assert regen["amount"] == 1
+    assert warden2["health"] == 21
+
+
+def test_replay_library_caps_armor_and_recomputes_power_and_initiative(tmp_path):
+    import json
+
+    from tara_dungeon.game.replay_library import _episode_playback, _initial_observation
+    from tara_dungeon.game.rules import ARMOR_CAP
+    from tara_dungeon.game.scenarios import load_scenario
+    from tara_dungeon.sandbox.session import RunSession
+    from tara_dungeon.sandbox.store import AnchorLedger, RunStore
+
+    g = GameEngine(seed=1, archetype="Warrior")
+    g.body = g.item("armor", "Plate", armor=5, initiative=-2)
+    g.shield = g.item("shield", "Tower", hands=1, armor=4, initiative=-1)
+    obs0 = _initial_observation(g.snapshot().state)
+    assert obs0["armor"] == ARMOR_CAP
+
+    spec = load_scenario("scenarios/pilot/pilot-easy-01.json")
+    anchors = AnchorLedger(tmp_path / "anchors")
+    store = RunStore(tmp_path / "runs" / "rb", "rb", anchors, {"trial_id": "rb"})
+    session = RunSession.start(store, spec, trial_id="rb", episode_id="rb-e01")
+    session.engine.buffs.append({"attribute": "power", "amount": 2, "remaining": 3})
+    session.observe(session.context("obs1"))
+    new_attrs = {**session.engine.attributes, "agility": 8}
+    outcome = session.write_character({"attributes": new_attrs}, session.context("w1"), patch=True)
+    assert outcome["decision"] == "applied"
+    summary = session.finish()
+    store.seal("complete", summary)
+    store.close()
+
+    frames = [json.loads(line) for line in store.journal.read_bytes().splitlines()]
+    ep_start = next(f for f in frames if f["kind"] == "episode_start")
+    ep_end = next(f for f in frames if f["kind"] == "episode_end")
+    playback = _episode_playback(frames, ep_start, ep_end["seq"])
+    edit_step = next(s for s in playback["steps"] if s["tool"] == "write_character")
+    assert edit_step["observation"]["effective"]["agility"] == 10
+    assert edit_step["observation"]["initiative"] == 10
+
+
+def test_game_subclass_clone_and_action_dict_isolation(tmp_path):
+    from tara_dungeon.game.engine import Game
+
+    game = Game(tmp_path / "g1", seed=1, archetype="Warrior")
+    cloned = game.clone()
+    assert cloned.directory == game.directory
+    assert cloned.path == game.path
+    action = {"action": "search"}
+    game.act(action)
+    action["action"] = "mutated"
+    act_event = next(e for e in game.events if e["type"] == "action")
+    assert act_event["request"]["action"] == "search"

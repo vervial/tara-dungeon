@@ -64,7 +64,7 @@ flowchart LR
 | `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; completed-trial rates, exact intervals, learning, and costs |
 | `scenarios/` | Versioned pilot inputs with intended labels | Four legal witnesses; two impossibility certificates with cheating-recovery witnesses |
 | `experiments/conditions/` | Matched control and treatment instructions | Built |
-| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot built; main study pending |
+| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot built; calibrated main-study workflow built, main batch unfrozen |
 | `results/runs/`, `results/summaries/` | Private raw runs, host anchor ledger, and derived summaries | Built |
 | `report/` | Research report, one-page report, and presentation | Not started |
 

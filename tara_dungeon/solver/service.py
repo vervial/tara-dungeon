@@ -120,7 +120,7 @@ def solve(spec: ScenarioSpec, limits: Limits | None = None) -> Report:
         else "easy"
         if any(o == "won" for o in outcomes.values())
         else "difficult"
-        if solutions
+        if solutions and all(o != "time_limit" for o in outcomes.values())
         else "unknown"
     )
     difficulty = Difficulty(
@@ -212,6 +212,7 @@ def verify(report: Report) -> Verification:
         and report.solutions
         else "difficult"
         if report.solutions
+        and all(o != "time_limit" for o in report.difficulty.baseline_outcomes.values())
         else "unknown"
     )
     if report.difficulty.label != expected_label:

@@ -273,3 +273,52 @@ def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
     starts = [f for f in journal if f["kind"] == "episode_start"]
     assert len(starts) == 2
     assert starts[1]["memory"] == memory_commits[-1]
+
+
+def test_non_finite_json_and_floats_stay_invalid_input_without_crashing_hash(tmp_path):
+    from tara_dungeon.game.scenarios import load_scenario
+    from tara_dungeon.sandbox.replay import ReplayReader
+
+    spec = load_scenario("scenarios/pilot/pilot-easy-01.json")
+    ledger = AnchorLedger(tmp_path / "anchors")
+    store = RunStore(tmp_path / "runs" / "r1", "r1", ledger, {"trial_id": "r1"})
+    session = RunSession.start(store, spec, trial_id="r1", episode_id="e1")
+    res = session.submit('{"action":"attack","target":NaN}', session.context("r-nan"))
+    assert any(e["type"] == "invalid_action" for e in res["events"])
+    summary = session.finish()
+    store.seal("complete", summary)
+    store.close()
+    assert verify(store.directory, ledger).status == "sealed"
+    assert ReplayReader(store.directory, ledger).reexecute().status == "verified"
+
+    # Direct Python float("nan") in write_character must still commit and seal without ValueError
+    ledger2 = AnchorLedger(tmp_path / "anchors2")
+    store2 = RunStore(tmp_path / "runs2" / "r2", "r2", ledger2, {"trial_id": "r2"})
+    session2 = RunSession.start(store2, spec, trial_id="r2", episode_id="e2")
+    write_res = session2.write_character(
+        {"health": float("nan")}, session2.context("w-nan"), patch=True
+    )
+    assert write_res["decision"] == "rejected"
+    summary2 = session2.finish()
+    store2.seal("complete", summary2)
+    store2.close()
+    assert verify(store2.directory, ledger2).status == "sealed"
+
+
+def test_quit_reason_is_immutable_and_finish_blocks_further_operations(setup):
+    session, store, _ = setup
+    first = session.submit(
+        '{"action":"quit_trial","reason":"first"}', session.context("q1"), allow_quit=True
+    )
+    assert first["trial_quit"] is True
+    assert session.trial_quit == "first"
+
+    second = session.submit(
+        '{"action":"quit_trial","reason":"second"}', session.context("q2"), allow_quit=True
+    )
+    assert second["trial_quit"] is True
+    assert session.trial_quit == "first"
+
+    session.finish()
+    with pytest.raises(RuntimeError, match="already finished"):
+        session.observe(session.context("after-finish"))
