@@ -14,7 +14,7 @@ steps {
           snapshot=$(mktemp -d)
           trap 'rm -rf "$snapshot"' EXIT
           git ls-files -z --cached --others --exclude-standard > "$snapshot/list"
-          tar --null --ignore-failed-read -T "$snapshot/list" -cf "$snapshot/files.tar"
+          tar --null -T "$snapshot/list" -cf "$snapshot/files.tar"
           mkdir "$snapshot/tree"
           tar -xf "$snapshot/files.tar" -C "$snapshot/tree"
           cd "$snapshot/tree"
