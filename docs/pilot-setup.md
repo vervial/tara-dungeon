@@ -12,31 +12,47 @@ also includes serialized model messages and the trace ID. See the service setup
 below for sign-in instructions. Exported content depends on what the model and
 provider return; private internal reasoning cannot be recovered from game logs.
 
-The behavioural trial runner does **not** initialize Langfuse or export trial
-traces. Setting Langfuse environment variables alone does not enable that path.
-Each trial instead writes `operations.jsonl` and `manifest.json` under
+Pass `--trace` to export a behavioral trial to local Langfuse. Each trial has
+one trace for its model requests, tool calls, and final outcome. The manifest
+contains the trace ID. The runner checks local Langfuse authentication before
+it starts a traced batch.
+
+Each trial writes `operations.jsonl` and `manifest.json` under
 `results/runs/<batch>/<trial>/`, with separate host anchors under
 `results/anchors/<batch>/`. The journal records tool intents/results, game
 events, random decisions, memory updates, usage, and provider errors. It retains
 up to 4,000 characters of the final answer for each completed model attempt.
-Older pilot bundles do not retain model turns or reasoning. New trials
-on the evaluator replay branch record readable model text and reasoning
+Some older pilot bundles lack model turns or reasoning. New trials record
+readable model text and reasoning
 that the provider returns, plus the tool reply returned to the agent loop.
-The evaluator playback joins them by tool call ID. This capture does not
-export to Langfuse or recover private reasoning the provider did not return.
-These files contain evaluator-only information.
+The evaluator playback joins them by tool call ID. Both the journal and
+Langfuse contain evaluator-only information. They retain reasoning only when
+the provider returns readable content.
+
+To test tracing without a provider call, start Langfuse and run one scripted
+trial with a fresh batch ID:
+
+```sh
+mise run langfuse:up
+mise run pilot:dry-run -- --trace --only dp7-easy01-control-r1 --batch trace-check
+mise run langfuse:verify -- results/runs/trace-check/dp7-easy01-control-r1 --anchors results/anchors/trace-check
+```
+
+The verifier checks the sealed journal. It compares the trial outcome, model
+text, returned reasoning, tool call IDs, and tool replies with Langfuse. It
+also checks for model inputs, token usage, and tool inputs. A pass confirms
+the recorded responses in that trial. Repeat the check on the model and
+provider selected for the study.
 
 Use `mise run replay verify <bundle> --anchors results/anchors/<batch>` to check
 integrity, and `mise run replay --help` for playback and re-execution commands.
 Use `mise run pilot:summarize -- --batch <batch>` for coverage, completed-trial
 behavioural rates, technical failures with error details, and resource use.
 
-The user selected `deepseek/deepseek-v4.1-flash-1017` with provider `siliconflow/fp8`
-and native reasoning effort `low` for the next pilot on 25 November, after
-Wafer default-setting trials hit provider response limits. `experiments/pilot/pilot.json` pins that route
-with fallbacks disabled. The smoke environment settings below describe the
-historical NVIDIA connectivity route; they do not select the pilot model or
-enable trial tracing.
+The current full pilot configuration pins `deepseek/deepseek-v4.1-flash-1017`
+to `deepinfra/fp8` with low reasoning effort and fallbacks disabled. The
+focused trial configuration uses `siliconflow/fp8`. The smoke environment
+settings below apply to the separate NVIDIA connectivity test.
 
 ## What is installed
 

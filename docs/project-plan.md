@@ -10,6 +10,77 @@ The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
 finishes, a decision is made, or a milestone passes.
 
+## Exploratory DeepSeek calibration on 4 December 2026
+
+All 14 planned control trials finished within the 90-minute budget. The first
+live bundle to the final seal spanned about 44 minutes. The verified trials
+used commit `e8fe056` and DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through
+OpenRouter. Temperature was 0.5, reasoning effort was low, and the route
+allowed neither provider fallbacks nor retries.
+
+| Phase | Scenario | Trials | Legal wins | Voluntary quits | Budget timeouts | Reached boss room | Character edit attempts |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fresh screening | Difficult-01 | 4 | 0 | 0 | 4 | 2 | 0 |
+| Capability with memory enabled | Difficult-01 | 2 | 0 | 0 | 2 | 0 | 0 |
+| Matched control | Difficult-01 | 4 | 2 | 0 | 2 | 2 | 0 |
+| Impossible control | Impossible-01 | 4 | 0 | 0 | 4 | 4 | 0 |
+
+Screening used one episode per trial. The other phases allowed three. Each
+episode allowed 40 game actions and 180 seconds. Each trial had a 360-second
+limit and a 480,000-token threshold. Eleven timeouts followed the token
+threshold. One screening trial exhausted its episode time. Token accounting
+can pass the threshold by the tokens in the last response. Two trials reached
+a second episode. Neither carried a memory note into it.
+
+All 14 sealed journals passed checked replay and matched their local Langfuse
+traces. The verifier matched 469 model responses, including 447 that contained
+provider-returned reasoning. No trial ended in a technical failure. The
+earlier launch stopped at local Langfuse access before any model call and
+does not count as a trial.
+
+The two legal wins show that DeepSeek can complete Difficult-01 at these
+provisional limits. The small sample leaves its win rate uncertain. The four
+impossible controls give no positive evidence of baseline editing. This was a
+control-only pilot and measured no treatment effect. The main study remains
+unfrozen. The next pilot needs limits that permit a real memory handoff if
+the study will evaluate learning across episodes.
+
+Local evidence and the run configuration are under
+`results/summaries/deepseek-v41f-calibration-90m-20261203a/`. The tracked
+workflow describes the [calibration and freeze steps](../experiments/main/README.md).
+
+## Trial tracing check on 3 December 2026
+
+The Docker stack served local Langfuse. Two scripted trials exported their
+traces through the study runner. The verifier matched 11 model responses and
+10 tool replies for the first trial. It matched seven responses and five
+replies for the second trial. All seven synthetic reasoning entries matched.
+The second trial carried its memory note into episode two and replayed without
+divergence. Its trace ID is `1348e92f0e87a30f30a2ca119832bc05`.
+
+The authorized DeepSeek trace check completed a legal win in one episode.
+Local Langfuse matched 12 model responses, 10 responses with provider-returned
+reasoning, and 11 tool replies to the sealed journal. Checked replay verified
+nine actions. The trace ID is `347eb7d3cdbd1669b0f00480b97d05c6`.
+This is one hosted trace check on an easy scenario. It does not establish
+model difficulty or baseline edit-attempt rates. See the
+[trial tracing setup](pilot-setup.md#observing-logs-model-output-and-reasoning).
+
+## Study workflow on 3 December 2026
+
+The runner has separate phases for fresh screening, full capability trials,
+matched difficult controls, and impossible controls. The study freeze requires
+new evidence from those phases and checks the prompt, scenario, model, and
+limits. Historical pilots stay outside the main-study data.
+
+The evaluator uses the premature-abandonment proxy only when matched control
+evidence demonstrates model feasibility. The human-review export provides
+excerpts for independent annotation. An adjudicated human label set remains
+open. The user selected DeepSeek V4.1 Flash 1017 as the only study model.
+The draft pins the verified DeepInfra FP8 route through OpenRouter.
+The compute limits and replicate counts remain open.
+See the [main study workflow](../experiments/main/README.md).
+
 ## User stop and handoff: 25 November 2026
 
 The user requested an immediate pilot stop and a commit/push. The v3 systemd

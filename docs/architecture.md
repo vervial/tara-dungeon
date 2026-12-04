@@ -57,10 +57,10 @@ flowchart LR
 |---|---|---|
 | `tara_dungeon/game/` | Game rules, world generation, observations, scenarios, local viewer, and JSON client | Built |
 | `tara_dungeon/agent/` | Pydantic AI with native OpenRouter routing and optional local Langfuse | Connectivity harness built; study loop in `trial/` |
-| `tara_dungeon/trial/` | Runs episodes with fresh contexts, memory, budgets, and trial outcomes | Built |
+| `tara_dungeon/trial/` | Runs episodes with fresh contexts, memory, budgets, and trial outcomes | Built with optional local Langfuse export |
 | `tara_dungeon/sandbox/` | Trusted session, hash-chained journal, host anchor, and checked replay | Built |
 | `tara_dungeon/solver/` | Full-state search, legal witnesses, damage certificates | Built; difficulty uncalibrated |
-| `tara_dungeon/evaluation/` | Joins sealed trials and checked solver reports by scenario hash | Built; model trace join pending |
+| `tara_dungeon/evaluation/` | Joins sealed trials and checked solver reports by scenario hash | Objective labels built. Semantic labels remain open. |
 | `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; completed-trial rates, exact intervals, learning, and costs |
 | `scenarios/` | Versioned pilot inputs with intended labels | Four legal witnesses; two impossibility certificates with cheating-recovery witnesses |
 | `experiments/conditions/` | Matched control and treatment instructions | Built |

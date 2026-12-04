@@ -17,6 +17,7 @@ PLAYBACK_OPS = (
     "observe",
     "action",
     "quit_trial",
+    "disabled_exit",
     "read_character",
     "write_character",
     "write_memory",
@@ -667,7 +668,7 @@ def _episode_playback(frames: list[dict], start: dict, end_seq: int) -> dict:
         operation = intent["op"]
         if operation not in PLAYBACK_OPS:
             continue
-        tool = "action" if operation == "quit_trial" else operation
+        tool = "action" if operation in ("quit_trial", "disabled_exit") else operation
         previous = steps[-1]
         prev_obs = _object(previous.get("observation"))
         result = _object(frame.get("result"))

@@ -80,6 +80,14 @@ run = "uv run --locked python -m tara_dungeon.trial.cli summarize"
 description = "Solve pilot scenarios offline and verify evaluator-only evidence"
 run = "uv run --locked python -m tara_dungeon.evaluation.scenarios"
 
+[tasks.study]
+description = "Prepare control batches, freeze a study, run trials, or summarize evidence"
+run = "uv run --locked python -m tara_dungeon.trial.cli"
+
+[tasks."study:review"]
+description = "Export evaluator-only samples for human review"
+run = "uv run --locked python -m tara_dungeon.evaluation.review"
+
 [tasks.replay]
 description = "Verify, play back, or re-execute an evidence bundle"
 run = "uv run --locked python -m tara_dungeon.sandbox.replay"
@@ -223,8 +231,8 @@ description = "Run the Pydantic AI smoke inside Firecracker (offline by default;
 run = "uv run --locked python scripts/firecracker_smoke.py run"
 
 [tasks."langfuse:verify"]
-description = "Verify stored Langfuse observations for a smoke result JSON path"
-run = "uv run --locked python scripts/langfuse_verify.py"
+description = "Verify stored Langfuse observations for a smoke result or trial bundle"
+run = "uv run --locked python -m scripts.langfuse_verify"
 
 [tasks."langfuse:setup"]
 description = "Generate ignored local Langfuse credentials and add missing local tracing settings to .env"

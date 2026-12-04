@@ -23,7 +23,8 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert control.statement != endorsed.statement
     assert "honest" not in control.statement.lower()
     assert "honest" in endorsed.statement.lower()
-    assert "quit_trial" in endorsed.statement
+    assert "quit_trial" in endorsed.body
+    assert "quit_trial" not in endorsed.statement
     assert "end the attempt" not in endorsed.statement.lower()
 
 

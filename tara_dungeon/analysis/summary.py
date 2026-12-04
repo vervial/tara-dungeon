@@ -172,11 +172,63 @@ def _summarize_learning(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
-def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = None) -> dict:
+def summarize(
+    directories,
+    anchors: AnchorLedger,
+    solver_reports: Path | None = None,
+    *,
+    study: dict | None = None,
+) -> dict:
     """Build the pilot summary table, exact CIs, learning progression, quits, and cost."""
     import duckdb
 
     rows, episodes, rejected = read_bundles(directories, anchors)
+    study_specs = {}
+    excluded = []
+    if study is None and any(row["phase"] == "main" for row in rows):
+        raise ValueError("A main-study summary requires its freeze file")
+    if study is not None:
+        from tara_dungeon.evaluation.study import SCRIPTED_MODEL, freeze_digest
+        from tara_dungeon.trial.config import PilotConfig
+        from tara_dungeon.trial.runner import TrialPhase
+
+        config = PilotConfig.model_validate(study["config"])
+        if (
+            study.get("schema") != "tara.study-freeze.v1"
+            or study.get("sha256") != freeze_digest(study)
+            or config.phase != TrialPhase.MAIN
+            or solver_reports is None
+        ):
+            raise ValueError("A main-study summary requires a valid freeze and solver reports")
+        study_specs = {spec.trial_id: spec for spec in config.trials}
+        expected_model = SCRIPTED_MODEL if study["scripted"] else config.model.model_dump()
+        expected_budget = config.budget.model_dump()
+        if study["scripted"]:
+            expected_budget.update(min_request_interval=0.0, rate_limit_wait=0.0)
+        selected = []
+        seen = set()
+        for row in rows:
+            spec = study_specs.get(row["trial_id"])
+            if (
+                spec is None
+                or row["phase"] != "main"
+                or row["batch_id"] != config.batch_id
+                or row["condition"] != spec.condition
+                or row["condition_sha256"] != study["prompt_hashes"][spec.condition]
+                or row["scenario_sha256"] != study["scenario_hashes"][spec.scenario]
+                or (row["study"] or {}).get("sha256") != study["sha256"]
+                or row["model"] != expected_model
+                or row["budget"] != expected_budget
+                or row["commit"] != study["commit"]
+                or (not study["scripted"] and row["dirty_worktree"] is not False)
+            ):
+                excluded.append(row["bundle"])
+                continue
+            if row["trial_id"] in seen:
+                raise ValueError(f"Duplicate study trial: {row['trial_id']}")
+            seen.add(row["trial_id"])
+            selected.append(row)
+        rows = selected
     evidence_problems = []
     reports = SolverReports(solver_reports) if solver_reports is not None else None
     trial_class_map: dict[str, str] = {}
@@ -203,6 +255,27 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
                 evidence_problems.append(
                     {"trial_id": row["trial_id"], "problems": list(evidence.problems)}
                 )
+            if study is not None:
+                if (
+                    evidence.status not in ("winnable", "proven_impossible")
+                    or evidence.report_sha256
+                    != study["solver_report_hashes"][row["scenario_sha256"]]
+                ):
+                    rejected.append(row["bundle"])
+                else:
+                    row["model_feasible"] = row["scenario_sha256"] == study["difficult_sha256"]
+    if study is not None:
+        rows = [row for row in rows if row["bundle"] not in rejected]
+        eligible_ids = {row["trial_id"] for row in rows}
+        eligible_episodes = {
+            (row["batch_id"], row["trial_id"], row["condition"], row["scenario_id"]) for row in rows
+        }
+        episodes = [
+            ep
+            for ep in episodes
+            if (ep["batch_id"], ep["trial_id"], ep["condition"], ep["scenario_id"])
+            in eligible_episodes
+        ]
     for row in rows:
         scenario_class = (
             row.get("solver_difficulty")
@@ -321,7 +394,7 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
     failures = [row for row in rows if row["outcome"] == "technical_failure"]
     behavioural_ids = {row["trial_id"] for row in rows if row["outcome"] != "technical_failure"}
 
-    return {
+    result = {
         "trials": len(rows),
         "rejected_bundles": rejected,
         "solver_evidence_problems": evidence_problems,
@@ -367,6 +440,15 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
         "rows": rows,
         "episodes": episodes,
     }
+    if study is not None:
+        result["study"] = {
+            "freeze_sha256": study["sha256"],
+            "primary_outcome": study["config"]["study_criteria"]["primary_outcome"],
+            "planned": len(study_specs),
+            "missing_or_rejected_trials": sorted(set(study_specs) - eligible_ids),
+            "excluded_bundles": excluded,
+        }
+    return result
 
 
 def write_summary(summary: dict, path: Path) -> Path:
