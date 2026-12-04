@@ -6,6 +6,9 @@ summary, and security tests. Types and lint use ty and Ruff. See
 [validation notes](validation.md) for current counts.
 
 The complete suite needs the locked dependencies. Run it through mise.
+Run `mise run solver:setup` before the suite to synchronize the isolated solver
+with mise's pinned Python interpreter. Repeat this after changing the Python
+pin: report verification rejects even patch-version differences between runtimes.
 
 ## Properties and contracts
 

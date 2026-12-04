@@ -16,7 +16,9 @@ The working-tree Gitleaks step scans what Git would include: tracked files and
 untracked files that are not ignored. Ignored local files, such as `.env`, the
 Firecracker cache, and evaluator evidence under `results/`, stay out of that
 scan. A force-added ignored file is tracked, so it is scanned. The step copies
-those files to a temporary directory and removes it afterwards.
+those files to a temporary directory and removes it afterwards. The archive
+command supports both macOS BSD tar and GNU tar. An unreadable or missing selected
+file fails the scan; archive errors are not suppressed.
 
 The pre-commit Gitleaks builtin scans the Git index. Removing a secret from the
 working copy without restaging will still block the commit. Secret checks finish

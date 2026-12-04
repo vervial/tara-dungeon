@@ -38,7 +38,7 @@ run = "uv run --locked python -m tara_dungeon.game.client"
 
 [tasks."solver:setup"]
 description = "Sync the solver's isolated locked environment (no model SDKs)"
-run = "uv sync --locked --project tara_dungeon/solver"
+run = 'uv sync --locked --project tara_dungeon/solver --python "$(mise which python)"'
 
 [tasks.solver]
 description = "Solve, verify, or show evaluator-only game solutions"
@@ -106,7 +106,10 @@ run = "uv run --locked ruff format --check tara_dungeon tests scripts infra .dag
 
 [tasks.typecheck]
 description = "Check Python types with ty"
-run = "uv run --locked ty check tara_dungeon tests scripts infra"
+run = [
+  "uv run --locked ty check tara_dungeon tests scripts infra --exclude infra/firecracker/guest_init.py",
+  "uv run --locked ty check --python-platform linux infra/firecracker/guest_init.py",
+]
 
 [tasks.lock-check]
 description = "Verify uv.lock matches pyproject.toml"

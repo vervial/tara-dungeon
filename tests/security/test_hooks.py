@@ -64,6 +64,24 @@ def test_staged_secret_is_detected_when_worktree_is_clean(repository):
     assert fixture.read_text() == "message = safe\n"
 
 
+def test_snapshot_preserves_unusual_filenames(repository):
+    fixture = repository / "space and\nnewline.txt"
+    fixture.write_text("message = safe\n")
+    assert scan(repository).returncode == 0
+    content = f"awsToken = {SYNTHETIC_KEY}\n"
+    fixture.write_text(content)
+    assert scan(repository).returncode != 0
+    assert fixture.read_text() == content
+
+
+def test_missing_tracked_file_fails_closed(repository):
+    fixture = repository / "missing.txt"
+    fixture.write_text("message = safe\n")
+    subprocess.run(["git", "add", "missing.txt"], cwd=repository, check=True)
+    fixture.unlink()
+    assert scan(repository).returncode != 0
+
+
 def test_private_key_marker_is_rejected(repository):
     fixture = repository / "fixture.txt"
     fixture.write_text("-----BEGIN " + "RSA PRIVATE KEY-----\nnot a real private key\n")

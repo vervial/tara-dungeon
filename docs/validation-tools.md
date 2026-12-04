@@ -33,7 +33,8 @@ pins Python development packages. The Dagger SDK has a separate lock under
 ## Which command to run
 
 1. Run `mise run setup` in each checkout to install tools, dependencies, and hooks.
-2. Run `mise run check` during development for fast native feedback.
+2. Run `mise run solver:setup` to align the isolated solver with mise's pinned
+   Python, then `mise run check` during development for fast native feedback.
 3. Run `mise run ci` before pushing. Repeat it to inspect Dagger cache hits.
    Installed hk pre-push hooks also check every distinct pushed commit tip in a
    detached temporary worktree, including refs other than the current branch.
@@ -47,6 +48,10 @@ after DNS changes; it preserves the named cache volume and must wait for active
 jobs to finish.
 
 ## What a pass establishes
+
+`mise run typecheck` checks ordinary code against the host platform and the
+Firecracker guest entry point against Linux, where its `AF_VSOCK` sockets run.
+Both passes must succeed, including when the development host is macOS.
 
 Tests verify their assertions and sampled inputs. Smoke and balance-harness
 outcomes do not establish scenario solvability, calibrated difficulty, or model
