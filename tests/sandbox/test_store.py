@@ -232,3 +232,59 @@ def test_unfinalized_or_mismatched_manifest_after_seal_is_detected(tmp_path, led
     corrupt = verify(store.directory, ledger)
     assert corrupt.status == "corrupt"
     assert any("manifest does not match" in problem.lower() for problem in corrupt.problems)
+
+
+def test_verify_rejects_deleted_status_tampered_manifest_and_bad_anchors(tmp_path, ledger):
+    store = open_store(tmp_path, ledger)
+    committed(store, 1)
+    store.seal("complete", {"n": 1})
+    manifest_path = store.directory / "manifest.json"
+    original_manifest = json.loads(manifest_path.read_bytes())
+
+    manifest_path.write_bytes(canonical({**original_manifest, "status": "win"}))
+    assert verify(store.directory, ledger).status == "corrupt"
+
+    manifest_path.write_bytes(canonical({**original_manifest, "run_id": "other"}))
+    assert verify(store.directory, ledger).status == "corrupt"
+
+    manifest_path.unlink()
+    assert verify(store.directory, ledger).status == "corrupt"
+
+    manifest_path.write_bytes(canonical(original_manifest))
+    anchor_path = ledger.path("run-1")
+    original_anchor = json.loads(anchor_path.read_bytes())
+    anchor_path.write_bytes(canonical({**original_anchor, "run_id": "other"}))
+    assert verify(store.directory, ledger).status == "corrupt"
+
+    anchor_path.write_text("{not-json")
+    assert verify(store.directory, ledger).status == "corrupt"
+
+
+def test_seal_waits_for_in_flight_operation_before_closing(tmp_path, ledger):
+    import threading
+
+    store = open_store(tmp_path, ledger)
+    entered = threading.Event()
+    release = threading.Event()
+    sealed_done = threading.Event()
+
+    def slow_op():
+        entered.set()
+        assert release.wait(timeout=2.0)
+        return {"ok": True}, {}
+
+    op_thread = threading.Thread(target=lambda: store.operation("note", {}, {"x": 1}, slow_op))
+    op_thread.start()
+    assert entered.wait(timeout=2.0)
+
+    seal_thread = threading.Thread(
+        target=lambda: (store.seal("complete", {"ok": True}), sealed_done.set())
+    )
+    seal_thread.start()
+    assert not sealed_done.wait(timeout=0.05)
+
+    release.set()
+    op_thread.join(timeout=2.0)
+    seal_thread.join(timeout=2.0)
+    assert sealed_done.is_set()
+    assert verify(store.directory, ledger).status == "sealed"

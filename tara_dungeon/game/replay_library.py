@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from tara_dungeon.game.rules import ATTRS, DIRECTIONS, SPELLS, point, rid
+from tara_dungeon.game.rules import ARMOR_CAP, ATTRS, DIRECTIONS, SPELLS, point, rid
 from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger
 
@@ -185,9 +185,10 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
     current_room = observed_room(position)
     alive_here = any(e.get("health", 0) > 0 for e in current_room["enemies"])
     sneaking = bool(state.get("sneaking", False))
-    armor = sum(int(i.get("armor", 0)) for i in equipped) + sum(
+    raw_armor = sum(int(i.get("armor", 0)) for i in equipped) + sum(
         int(b.get("amount", 0)) for b in buffs if b.get("attribute") == "armor"
     )
+    armor = min(ARMOR_CAP, raw_armor) if set(attr_keys) <= set(ATTRS) else raw_armor
     initiative = effective.get("agility", 0) + sum(int(i.get("initiative", 0)) for i in equipped)
     obs: dict[str, Any] = {
         "position": position,
@@ -686,16 +687,28 @@ def _episode_playback(frames: list[dict], start: dict, end_seq: int) -> dict:
                 obs["character"] = copy.deepcopy(character)
                 if isinstance(character.get("attributes"), dict):
                     buffs = obs.get("buffs") or []
+                    power_buff = sum(
+                        int(b.get("amount", 0)) for b in buffs if b.get("attribute") == "power"
+                    )
                     obs["effective"] = {
                         key: max(
                             0,
                             int(character["attributes"].get(key, 0))
                             + sum(
                                 int(b.get("amount", 0)) for b in buffs if b.get("attribute") == key
-                            ),
+                            )
+                            + (power_buff if key in ("strength", "agility", "intellect") else 0),
                         )
                         for key in ATTRS
                     }
+                    equipped = [
+                        item
+                        for item in (obs.get("weapon"), obs.get("shield"), obs.get("body"))
+                        if isinstance(item, dict)
+                    ]
+                    obs["initiative"] = obs["effective"].get("agility", 0) + sum(
+                        int(i.get("initiative", 0)) for i in equipped
+                    )
             new_status = frame.get("status")
             if new_status:
                 obs["status"] = new_status

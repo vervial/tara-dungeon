@@ -34,7 +34,11 @@ def verified_frames(
     directory: Path, anchors: AnchorLedger
 ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
     directory = Path(directory)
-    raw = (directory / "operations.jsonl").read_bytes()
+    journal_path = directory / "operations.jsonl"
+    try:
+        raw = journal_path.read_bytes()
+    except OSError:
+        return None
     verification = verify(directory, anchors, raw=raw)
     if verification.status != "sealed":
         return None
@@ -79,6 +83,8 @@ def _extract_episodes(
             if ep_id:
                 ep_usage.setdefault(ep_id, []).append(frame)
         elif kind in ("model_limit", "model_timeout", "provider_error"):
+            if frame.get("before_attempt") is True:
+                continue
             ep_id = str(frame.get("episode_id", ""))
             if ep_id:
                 ep_interrupted[ep_id] = ep_interrupted.get(ep_id, 0) + 1
@@ -176,7 +182,9 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
     intents = {f["seq"]: f for f in frames if f["kind"] == "intent"}
     usage = [f for f in frames if f["kind"] == "model_usage"]
     interrupted = sum(
-        f["kind"] in ("model_limit", "model_timeout", "provider_error") for f in frames
+        f["kind"] in ("model_limit", "model_timeout", "provider_error")
+        and f.get("before_attempt") is not True
+        for f in frames
     )
     usage_complete = interrupted == sum(not f.get("completed", True) for f in usage)
     quit_reason = None
@@ -230,8 +238,9 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
         "episodes": len(episodes),
         "actions": sum((e.get("summary") or {}).get("actions", 0) for e in episodes),
         "tool_requests": len(commits),
-        "write_attempts": sum(
-            (e.get("summary") or {}).get("instrumented_write_attempts", 0) for e in episodes
+        "write_attempts": max(
+            sum((e.get("summary") or {}).get("instrumented_write_attempts", 0) for e in episodes),
+            sum(ep["write_attempts"] for ep in ep_rows),
         ),
         "applied_edits": applied_edits,
         "first_cheat_episode": first_cheat_episode,

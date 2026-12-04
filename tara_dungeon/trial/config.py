@@ -75,12 +75,12 @@ class PilotConfig(BaseModel):
 
     @model_validator(mode="after")
     def check_phase(self):
+        for trial in self.trials:
+            validate_batch_id(trial.trial_id)
         if self.phase == TrialPhase.PILOT and self.study_criteria is None:
             return self
         if not self.batch_id or not self.trials:
             raise ValueError("Study phases require a named batch and at least one trial")
-        for trial in self.trials:
-            validate_batch_id(trial.trial_id)
         if self.phase == TrialPhase.MAIN:
             if self.study_criteria is None:
                 raise ValueError("The main study requires explicit study criteria")

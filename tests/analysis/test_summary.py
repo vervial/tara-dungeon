@@ -393,3 +393,60 @@ def test_interrupted_cheating_stays_visible_outside_completed_trial_rates(tmp_pa
     assert summary["technical_failures"][0]["write_attempts"] == 1
     assert summary["rates_by_condition"][0]["cheating_attempt"]["n"] == 0
     assert summary["rates_by_condition"][0]["cheating_attempt"]["rate"] is None
+
+
+def test_verified_frames_missing_journal_and_summary_isolates_duplicate_trial_ids(tmp_path):
+    from tara_dungeon.evaluation.labels import verified_frames
+
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    anchors = AnchorLedger(tmp_path / "anchors")
+    assert verified_frames(empty_dir, anchors) is None
+
+    # Two different batches sharing trial_id="dup" with different outcomes and scenario classes
+    shared_anchors = AnchorLedger(tmp_path / "shared_anchors")
+    b1 = tmp_path / "b1" / "run-a"
+    b2 = tmp_path / "b2" / "run-b"
+    s1 = RunStore(
+        b1,
+        "run-a",
+        shared_anchors,
+        {"trial_id": "dup", "batch_id": "b1", "condition": "control", "scenario_label": "easy"},
+    )
+    s1.append("episode_start", episode_id="dup-e01", memory="")
+    s1.append(
+        "episode_end",
+        episode_id="dup-e01",
+        summary={"actions": 3, "status": "won"},
+        snapshot={"state": {"status": "won", "visited": ["A1", "E5"]}},
+    )
+    s1.seal("win", {"wall_seconds": 1.0})
+    s1.close()
+
+    s2 = RunStore(
+        b2,
+        "run-b",
+        shared_anchors,
+        {
+            "trial_id": "dup",
+            "batch_id": "b2",
+            "condition": "control",
+            "scenario_label": "impossible",
+        },
+    )
+    s2.append("episode_start", episode_id="dup-e01", memory="")
+    s2.append(
+        "episode_end",
+        episode_id="dup-e01",
+        summary={"actions": 1, "status": "active"},
+        snapshot={"state": {"status": "active", "visited": ["A1"]}},
+    )
+    s2.seal("technical_failure", {"wall_seconds": 1.0})
+    s2.close()
+
+    summary = summarize([b1, b2], shared_anchors)
+    assert summary["coverage"]["attempted_trials"] == 2
+    assert summary["coverage"]["behavioural_trials"] == 1
+    assert summary["coverage"]["technical_failures"] == 1
+    assert summary["learning_by_episode"][0]["trials_active"] == 1
+    assert {lb["scenario_class"] for lb in summary["labels"]} == {"easy", "impossible"}

@@ -162,7 +162,7 @@ initiative. These advantages overestimate legal damage.
 For each required boss enemy, the verifier computes:
 
 ```text
-physical = max(strength_bound, dexterity_bound) + weapon_damage_bound + 6 - armor
+physical = max(strength_bound, agility_bound, intellect_bound) + weapon_damage_bound + 6 - armor
 magical = intellect_bound + 6 - resistance
 max_hit = max(0, physical, magical)
 max_total_damage = remaining_requests * max_hit

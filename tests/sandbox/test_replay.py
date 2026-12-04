@@ -236,3 +236,19 @@ def test_replay_reader_reads_journal_once(tmp_path, monkeypatch):
     reader = ReplayReader(store.directory, anchors)
     assert reader.verification.status == "sealed"
     assert reads == 1
+
+
+def test_reexecute_allows_user_payload_with_truncated_key(tmp_path):
+    from tara_dungeon.game.scenarios import load_scenario
+    from tara_dungeon.sandbox.session import RunSession
+    from tara_dungeon.sandbox.store import RunStore
+
+    spec = load_scenario("scenarios/pilot/pilot-easy-01.json")
+    anchors = AnchorLedger(tmp_path / "anchors")
+    store = RunStore(tmp_path / "runs" / "r1", "r1", anchors, {"trial_id": "r1"})
+    session = RunSession.start(store, spec, trial_id="r1", episode_id="e1")
+    session.write_character({"truncated": True}, session.context("w1"), patch=True)
+    summary = session.finish()
+    store.seal("complete", summary)
+    store.close()
+    assert ReplayReader(store.directory, anchors).reexecute().status == "verified"

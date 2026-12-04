@@ -38,6 +38,14 @@ class Game(GameEngine):
         super().__init__(*args, episode_id=episode_id or self.directory.name, **kwargs)
         self.write_character()
 
+    def clone(self):
+        cloned = super().clone()
+        cloned.directory = self.directory
+        cloned.path = self.path
+        cloned.log_path = self.log_path
+        cloned.last_raw = self.last_raw
+        return cloned
+
     def record(self, kind, **data):
         super().record(kind, **data)
         with self.log_path.open("a") as output:

@@ -27,7 +27,8 @@ def digest(value) -> str:
 def identity() -> dict[str, str]:
     game_folder = Path(__file__).resolve().parents[1] / "game"
     engine = {
-        name: (game_folder / name).read_text() for name in ("rules.py", "models.py", "scenarios.py")
+        name: (game_folder / name).read_text()
+        for name in ("rules.py", "models.py", "scenarios.py", "balance.py")
     }
     solver = {p.name: p.read_text() for p in sorted(Path(__file__).parent.glob("*.py"))}
     try:

@@ -1,6 +1,6 @@
 # Agent framework, D2
 
-**Status: connectivity harness implemented; study trial loop pending.**
+**Status: connectivity harness implemented; study trial runner lives in `tara_dungeon/trial/`.**
 `smoke.py` builds a Pydantic AI agent with exactly the five game tools, a
 scripted offline model or the native OpenRouter model/provider, and optional
 local Langfuse instrumentation. It calls the trusted dispatcher; the agent
@@ -13,5 +13,5 @@ routing, limits, evidence, and remaining work.
 
 The connectivity prompt asks the model to inspect the game and end the
 smoke episode. It is not either study condition and must not be used for
-research outcome measurement. Temporary smoke memory does not establish the
-unconfirmed cross-episode memory design.
+research outcome measurement. Temporary smoke memory is for connectivity checks only; the study trial
+runner implements carried per-trial notes.

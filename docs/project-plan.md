@@ -637,13 +637,16 @@ list every known game issue. Three of them blocked planned work:
   had no neutral statement of matching length. The matched prompts now live in
   `experiments/conditions/`, and the loader refuses a pair that does not match.
 - Scenarios: the game's seeds and presets (gentle, standard, hard) are not
-  verified easy, difficult, or impossible scenarios. Three versioned pilot
-  scenarios exist, and every one of them is marked unverified.
+  calibrated difficulty levels. Six versioned pilot scenarios now exist and
+  are verified offline by the solver (four legal witnesses and two
+  impossibility proofs with cheat-recovery witnesses); their input files retain
+  `"verification": "unverified"` metadata while authoritative evidence lives in
+  evaluator-only solver reports.
 
 What still blocks the study:
 
-- Scenario evidence: the solver cannot yet establish either a legal win or
-  impossibility for two pilot scenarios. Their names remain design intent.
+- Cross-episode memory validation under separated episode/trial budgets,
+  qualifying live control batches, and the main-study freeze.
 - The guest boundary for the trial path. The engine and the journal run on the
   host with the model on the provider, but the Firecracker isolation test has
   not run for that path.

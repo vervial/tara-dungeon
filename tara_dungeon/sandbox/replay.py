@@ -134,7 +134,14 @@ class ReplayReader:
                     return diverged(frame["seq"], "operation before episode start")
                 payload = intent["payload"]
                 if isinstance(payload, dict) and (
-                    payload.get("truncated") or payload.get("unencodable")
+                    (
+                        set(payload) == {"truncated", "bytes", "sha256"}
+                        and payload["truncated"] is True
+                    )
+                    or (
+                        set(payload) == {"unencodable", "bytes", "sha256"}
+                        and payload["unencodable"] is True
+                    )
                 ):
                     return Reexecution(
                         status="unreplayable",

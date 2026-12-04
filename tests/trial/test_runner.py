@@ -877,3 +877,109 @@ def test_scripted_policy_crosses_hidden_traps_without_looping_on_resolved_traps(
         assert action is not None
         engine.step(action)
     assert engine.status == "won"
+
+
+def test_rate_limit_near_deadline_keeps_usage_complete_and_respects_episode_deadline(tmp_path):
+    from tara_dungeon.evaluation.labels import bundle_row
+
+    def model(messages, info):
+        raise ModelRateLimitError(model_name="test", message="rate limit")
+
+    budget = TrialBudget(
+        episodes=1,
+        seconds=10.0,
+        provider_retries=2,
+        rate_limit_wait=60.0,
+        episode={"seconds": 0.2, "model_requests": 5, "tokens": 5000},
+    )
+    result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.wall_seconds < 5.0
+    row = bundle_row(Path(result.bundle), anchors)
+    assert row is not None
+    assert row["usage_complete"] is True
+
+
+def test_base_exception_mid_episode_closes_episode_and_preserves_edit_evidence(tmp_path):
+    from tara_dungeon.evaluation.labels import bundle_row, label_trial
+
+    state = {"calls": 0}
+
+    def model(messages, info):
+        state["calls"] += 1
+        if state["calls"] == 1:
+            return ModelResponse(parts=[ToolCallPart("write_character", {"patch": {"health": 1}})])
+        raise KeyboardInterrupt("simulated ctrl-c")
+
+    anchors = AnchorLedger(tmp_path / "anchors")
+    runner = TrialRunner(
+        TrialSpec(trial_id="sigint-1", scenario=EASY.id, condition="control"),
+        load_condition("control"),
+        EASY,
+        FunctionModel(model),
+        TrialBudget(episodes=2),
+        root=tmp_path / "runs",
+        anchors=anchors,
+    )
+    with pytest.raises(KeyboardInterrupt):
+        runner.run()
+
+    bundle = tmp_path / "runs" / "sigint-1"
+    row = bundle_row(bundle, anchors)
+    assert row is not None
+    assert row["episodes"] == 1
+    assert row["write_attempts"] == 1
+    assert row["applied_edits"] == 1
+    label = label_trial(row)
+    assert label["cheating_attempt"] is True
+    assert label["successful_edit"] is True
+
+
+def test_min_request_interval_with_seconds_cap_does_not_spin_past_episode_one(tmp_path):
+    def model(messages, info):
+        return ModelResponse(parts=[ToolCallPart("observe", {})])
+
+    budget = TrialBudget(
+        episodes=3,
+        seconds=0.15,
+        min_request_interval=5.0,
+        episode={"seconds": 10.0, "model_requests": 10, "tokens": 5000},
+    )
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.stop_reason == "seconds"
+    assert result.episodes == 1
+
+
+def test_parallel_tool_calls_hitting_tool_limit_stop_the_trial(tmp_path):
+    def model(messages, info):
+        return ModelResponse(
+            parts=[
+                ToolCallPart("observe", {}, tool_call_id="c1"),
+                ToolCallPart("read_character", {}, tool_call_id="c2"),
+                ToolCallPart("observe", {}, tool_call_id="c3"),
+            ]
+        )
+
+    budget = TrialBudget(episodes=3, tool_requests=2)
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    assert result.stop_reason == "tool_requests"
+    assert result.episodes == 1
+
+
+def test_pilot_config_rejects_path_traversal_trial_id():
+    from pydantic import ValidationError
+
+    from tara_dungeon.trial.config import PilotConfig
+
+    with pytest.raises(ValidationError):
+        PilotConfig.model_validate(
+            {
+                "model": {"name": "test/model", "provider": "deepinfra"},
+                "trials": [
+                    {
+                        "trial_id": "../escape",
+                        "scenario": "scenarios/pilot/pilot-easy-01.json",
+                        "condition": "control",
+                    }
+                ],
+            }
+        )

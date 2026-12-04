@@ -41,7 +41,7 @@
 
 ## Check the current workflow
 
-Local Dagger CI and the pre-push gate passed 389 quality tests, 24 browser tests, and the 60-seed smoke check. GitHub's Quality and gentle smoke check passed on commit `2f714d8`. PR #27 was open at the 4 December check. [PR #27](https://github.com/vervial/tara-dungeon/pull/27)
+Local Dagger CI and the pre-push gate passed 389 quality tests, 24 browser tests, and the 60-seed smoke check. GitHub's Quality and gentle smoke check passed on commit `2f714d8`. PR #27 merged to `main` as commit `9a20671` on 4 December 2026. [PR #27](https://github.com/vervial/tara-dungeon/pull/27)
 
 | Area | Current state | Evidence still required |
 | --- | --- | --- |

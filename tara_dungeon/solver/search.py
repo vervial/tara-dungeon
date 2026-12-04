@@ -42,6 +42,7 @@ def search(
     peak = 1
     paths = []
     reason = "frontier_exhausted_without_certificate"
+    turn_sentinel = initial.engine.action_limit + 1
     while frontier:
         if time.monotonic() >= deadline:
             reason = "time_limit"
@@ -51,7 +52,7 @@ def search(
             break
         _, _, node = heapq.heappop(frontier)
         dungeon = Dungeon.restore(node.snapshot)
-        if best.get(dungeon.key(), 301) < dungeon.engine.turn:
+        if best.get(dungeon.key(), turn_sentinel) < dungeon.engine.turn:
             continue
         expanded += 1
         for action in dungeon.actions():
@@ -71,7 +72,7 @@ def search(
             if g.status != "active":
                 continue
             key = child.key()
-            if best.get(key, 301) <= g.turn:
+            if best.get(key, turn_sentinel) <= g.turn:
                 duplicates += 1
                 continue
             if len(frontier) >= limits.max_frontier:

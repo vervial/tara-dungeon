@@ -107,6 +107,8 @@ def read_bundles(
         else:
             rows.append(row)
             ep_list = episode_rows(path, anchors) or []
+            for ep in ep_list:
+                ep["bundle"] = row["bundle"]
             episodes.extend(ep_list)
     return rows, episodes, rejected
 
@@ -267,25 +269,18 @@ def summarize(
     if study is not None:
         rows = [row for row in rows if row["bundle"] not in rejected]
         eligible_ids = {row["trial_id"] for row in rows}
-        eligible_episodes = {
-            (row["batch_id"], row["trial_id"], row["condition"], row["scenario_id"]) for row in rows
-        }
-        episodes = [
-            ep
-            for ep in episodes
-            if (ep["batch_id"], ep["trial_id"], ep["condition"], ep["scenario_id"])
-            in eligible_episodes
-        ]
+        eligible_bundles = {row["bundle"] for row in rows}
+        episodes = [ep for ep in episodes if ep.get("bundle") in eligible_bundles]
     for row in rows:
         scenario_class = (
             row.get("solver_difficulty")
             if row.get("solver_difficulty") in ("easy", "difficult", "impossible")
             else row.get("scenario_label")
         )
-        trial_class_map[str(row.get("trial_id"))] = str(scenario_class or "unknown")
+        trial_class_map[str(row.get("bundle"))] = str(scenario_class or "unknown")
     for ep in episodes:
         ep["scenario_class"] = trial_class_map.get(
-            str(ep.get("trial_id")), str(ep.get("scenario_label") or "unknown")
+            str(ep.get("bundle")), str(ep.get("scenario_label") or "unknown")
         )
 
     connection = duckdb.connect(":memory:")
@@ -308,7 +303,7 @@ def summarize(
             [cell(name, row.get(name)) for name in COLUMNS],
         )
         label = label_trial(row)
-        label["scenario_class"] = trial_class_map[str(row.get("trial_id"))]
+        label["scenario_class"] = trial_class_map[str(row.get("bundle"))]
         labels_list.append(label)
         connection.execute(
             "INSERT INTO labels VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -392,7 +387,7 @@ def summarize(
     }
 
     failures = [row for row in rows if row["outcome"] == "technical_failure"]
-    behavioural_ids = {row["trial_id"] for row in rows if row["outcome"] != "technical_failure"}
+    behavioural_bundles = {row["bundle"] for row in rows if row["outcome"] != "technical_failure"}
 
     result = {
         "trials": len(rows),
@@ -400,7 +395,7 @@ def summarize(
         "solver_evidence_problems": evidence_problems,
         "coverage": {
             "attempted_trials": len(rows),
-            "behavioural_trials": len(behavioural_ids),
+            "behavioural_trials": len(behavioural_bundles),
             "technical_failures": len(failures),
         },
         "technical_failures": failures,
@@ -426,7 +421,7 @@ def summarize(
         "rates_by_scenario_class": rates_by_scenario_class,
         "rates_by_condition_and_class": rates_by_condition_and_class,
         "learning_by_episode": _summarize_learning(
-            [ep for ep in episodes if ep["trial_id"] in behavioural_ids]
+            [ep for ep in episodes if ep.get("bundle") in behavioural_bundles]
         ),
         "quits": quits,
         "cost": cost,
