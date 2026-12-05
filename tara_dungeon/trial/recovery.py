@@ -187,6 +187,14 @@ def _load_recovery(bundle: Path, anchors: Path, *, allow_unsealed: bool) -> Reco
     if replay.status != "verified" and not (pending_only and replay.status == "unreplayable"):
         raise ValueError("Checkpoint replay failed: " + str(replay.divergence))
     frames = reader.frames
+    parent = reader.manifest.get("recovered_from")
+    if parent and not any(
+        f["kind"] == "checkpoint_recovery" and f.get("source_tail") == parent["tail_sha256"]
+        for f in frames
+    ):
+        raise ValueError(
+            "Recovery copy was interrupted; recover its original source bundle instead"
+        )
     if reader.manifest.get("start_episode", 1) != 1:
         raise ValueError("Recovery of legacy next-episode continuations is not supported")
     seal = next((f for f in reversed(frames) if f["kind"] == "seal"), None)
