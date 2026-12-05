@@ -95,3 +95,5 @@ footer {margin-top:20px}
  .recent-actions ol {display:flex;flex-wrap:wrap;gap:2px 24px}
 }
 @media(pointer:coarse){.episode-result,.replay-status-row button,.masthead .live-link {min-height:44px}}
+
+@media(max-width:760px){#episode-history {flex-wrap:nowrap;max-height:none;overflow-x:auto}.episode-result {flex:none}}

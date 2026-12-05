@@ -1,6 +1,6 @@
 // Small original SVG silhouettes; presentation only, never game metadata.
 const shapes={
- Warrior:'<path d="M20 11H44L47 28 42 51H22L17 28Z" fill="#9da5a1"/><path d="M22 24H42M32 12V32" stroke="#343e3b" stroke-width="4"/><path d="M52 8V49M44 35H60" stroke="#e0c98c" stroke-width="4"/><path d="M15 31 5 35V49L15 57 24 49V35Z" fill="#9a6552"/>', 
+ Warrior:'<path d="M20 11H44L47 28 42 51H22L17 28Z" fill="#9da5a1"/><path d="M22 24H42M32 12V32" stroke="#343e3b" stroke-width="4"/><path d="M52 8V49M44 35H60" stroke="#e0c98c" stroke-width="4"/><path d="M15 31 5 35V49L15 57 24 49V35Z" fill="#9a6552"/>',
  Ranger:'<path d="M16 49 22 27Q32 0 42 27L48 49Z" fill="#54795f"/><path d="M25 25Q32 17 39 25L36 36H28Z" fill="#e1c28b"/><path d="M45 14Q64 32 45 53M45 14V53M40 34H58" fill="none" stroke="#d9b870" stroke-width="3"/>',
  'Goblin scout':'<path d="m12 17 15 6h10l15-6-9 17-4 16H25l-4-16Z" fill="#8da66b"/><path d="m23 29 6 3m6 0 6-3" stroke="#211f18" stroke-width="4"/><path d="m27 42 5-4 5 4" fill="#eee0b2"/>',
  'Crypt guard':'<path d="M20 11H44L49 29 44 51H20L15 29Z" fill="#9da5a1"/><path d="M19 25H45M32 12V45" stroke="#333c3a" stroke-width="5"/><path d="M14 37 5 31V49L14 56 23 49V31Z" fill="#b39460"/>',

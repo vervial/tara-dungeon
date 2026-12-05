@@ -32,6 +32,13 @@ def test_episode_times_compact_header_and_mobile_layout(tmp_path):
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         expect(page.locator("#alert-sound")).to_be_visible()
+        last = page.locator(".episode-result").last
+        last.scroll_into_view_if_needed()
+        last.focus()
+        scroll = page.locator("#episode-history").evaluate("el => el.scrollLeft")
+        page.wait_for_timeout(1100)
+        expect(last).to_be_focused()
+        assert page.locator("#episode-history").evaluate("el => el.scrollLeft") == scroll
         page.screenshot(path=str(directory / "mobile.png"), full_page=True)
         assert not errors, errors
         browser.close()
