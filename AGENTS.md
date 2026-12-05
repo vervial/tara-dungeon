@@ -6,6 +6,7 @@
 - Server and smoke modules import `.engine`. Tests import `tara_dungeon.game.engine`. Run commands from the repository root through the provided mise tasks.
 - `game/`, `trial/`, `sandbox/`, `solver/`, `evaluation/`, and `analysis/` are implemented. The solver runs in its own locked evaluator-only environment. See `docs/architecture.md`.
 - The agreed research plan is `docs/project-guide.md`. Track status, open decisions, and next steps in `docs/project-plan.md`.
+- Use the [experiment skill](.agents/skills/tara-dungeon-experiment/SKILL.md) to prepare, run, and verify study trials.
 - Server records go to `results/runs/`. Trial bundles, the host anchor ledger in `results/anchors/`, and the derived summaries in `results/summaries/` contain evaluator-only information and are ignored by Git.
 - Third-party dependencies are allowed in the engine and other components. Use Pydantic for engine data models and contracts where practical. Declare direct dependencies explicitly and lock them in `uv.lock`. DuckDB is a runtime dependency of the offline analysis.
 - pytest is the sole test runner; use Hypothesis for generated inputs and stateful properties. Run the locked suite through mise. `unittest.mock` is allowed for mocking.
