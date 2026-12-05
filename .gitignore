@@ -17,3 +17,6 @@ mutants/
 infra/firecracker/.cache/
 results/anchors/
 results/summaries/
+
+# Per-machine launcher settings, private monitor token, and process state.
+.tara-tools/

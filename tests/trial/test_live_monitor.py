@@ -1,0 +1,162 @@
+"""Monitor timing and HTTP boundary, using synthetic journals and no model calls."""
+
+import fcntl
+import hashlib
+import json
+import threading
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+
+import pytest
+
+from tara_dungeon.game.engine import GameEngine
+from tara_dungeon.monitor.server import Journal, make_server, trial_view
+from tara_dungeon.sandbox.store import canonical
+
+
+def journal_fixture(tmp_path, count=2):
+    path = tmp_path / "operations.jsonl"
+    snapshot = GameEngine(seed=101, archetype="Ranger").snapshot().model_dump(mode="json")
+    rows = []
+    elapsed = 10
+    for number in range(1, count + 1):
+        rows.append(
+            dict(
+                kind="episode_start",
+                episode_id=f"demo-e{number:02}",
+                elapsed_seconds=elapsed,
+                snapshot=snapshot,
+            )
+        )
+        rows.append(
+            dict(
+                kind="episode_end",
+                episode_id=f"demo-e{number:02}",
+                elapsed_seconds=elapsed + 65,
+                snapshot=snapshot,
+                summary={"status": "dead"},
+            )
+        )
+        # Reflection time must not be added to an ended episode.
+        rows.append(dict(kind="episode_reflection", elapsed_seconds=elapsed + 80))
+        elapsed += 90
+    write_frames(path, rows)
+    source = tmp_path / "source.json"
+    source.write_text(
+        json.dumps(
+            {
+                "journal": str(path),
+                "options": {
+                    "trial_id": "demo",
+                    "batch_id": "sample",
+                    "condition": "control",
+                    "budget": {"episodes": 30},
+                },
+            }
+        )
+    )
+    return path, source
+
+
+def write_frames(path, rows):
+    previous = "0" * 64
+    lines = []
+    for seq, row in enumerate(rows):
+        line = canonical({**row, "seq": seq, "prev_sha256": previous})
+        lines.append(line + b"\n")
+        previous = hashlib.sha256(line).hexdigest()
+    path.write_bytes(b"".join(lines))
+
+
+@contextmanager
+def monitor_server(source):
+    server = make_server(source, "test-monitor-session")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def test_completed_episode_duration_excludes_reflection_and_remains_fixed(tmp_path):
+    path, _ = journal_fixture(tmp_path)
+    cache = {}
+    first = trial_view(path, cache=cache)
+    assert [row["elapsed_seconds"] for row in first["history"]] == [65, 65]
+    assert trial_view(path, requested="demo-e01", cache=cache)["history"] == first["history"]
+
+
+def test_live_timer_advances_only_while_writer_owns_lock(tmp_path, monkeypatch):
+    path, _ = journal_fixture(tmp_path, count=1)
+    rows = [json.loads(line) for line in path.read_text().splitlines()][:1]
+    rows.append({"kind": "model_turn", "elapsed_seconds": 30})
+    write_frames(path, rows)
+    monkeypatch.setattr("tara_dungeon.monitor.server.time.time", lambda: path.stat().st_mtime + 5)
+    with path.with_name("writer.lock").open("wb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert trial_view(path)["history"][0]["elapsed_seconds"] == 25
+    assert trial_view(path)["history"][0]["elapsed_seconds"] == 20
+
+
+def test_missing_timestamps_are_not_invented_and_partial_frames_wait(tmp_path):
+    path, _ = journal_fixture(tmp_path)
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    for row in rows:
+        row.pop("elapsed_seconds")
+    write_frames(path, rows)
+    with path.open("ab") as stream:
+        stream.write(b'{"incomplete":')
+    assert all(row["elapsed_seconds"] is None for row in trial_view(path)["history"])
+
+
+def test_changed_journal_chain_is_rejected(tmp_path):
+    path, _ = journal_fixture(tmp_path)
+    path.write_bytes(path.read_bytes().replace(b'"elapsed_seconds":75', b'"elapsed_seconds":76'))
+    with pytest.raises(ValueError, match="chain mismatch"):
+        Journal().update(path)
+
+
+def test_monitor_is_authenticated_local_and_read_only(tmp_path):
+    _, source = journal_fixture(tmp_path)
+    with monitor_server(source) as url:
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(url + "/api/view")
+        assert error.value.code == 401
+        headers = {"Authorization": "Bearer test-monitor-session"}
+        with urllib.request.urlopen(
+            urllib.request.Request(url + "/api/view", headers=headers)
+        ) as response:
+            assert json.load(response)["history"][0]["elapsed_seconds"] == 65
+        for changes, code in [
+            ({"Host": "untrusted.example"}, 403),
+            ({"Sec-Fetch-Site": "cross-site"}, 403),
+        ]:
+            with pytest.raises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(
+                    urllib.request.Request(url + "/api/view", headers=headers | changes)
+                )
+            assert error.value.code == code
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(
+                urllib.request.Request(url + "/api/action", data=b"{}", headers=headers)
+            )
+        assert error.value.code == 405
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(url + "/ui/../../server.py")
+
+
+def test_older_journal_uses_explicit_model_time_estimate(tmp_path):
+    path, _ = journal_fixture(tmp_path, count=1)
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    for row in rows:
+        row.pop("elapsed_seconds")
+    rows.insert(1, {"kind": "model_usage", "wall_seconds": 42.5})
+    rows.insert(2, {"kind": "model_usage", "wall_seconds": 3.5})
+    write_frames(path, rows)
+    record = trial_view(path)["history"][0]
+    assert record["elapsed_seconds"] == 46
+    assert record["timing_basis"] == "model"

@@ -257,3 +257,11 @@ run = "uv run --locked python .agents/skills/reveal-slides/scripts/check_slides.
 [tasks."slides:export"]
 description = "Export a slide deck to 1280x720 PDF (and optional PNGs) for Google Slides"
 run = "uv run --locked python .agents/skills/reveal-slides/scripts/export_pdf.py"
+
+[tasks.experiment]
+description = "Initialize or explicitly launch a local trial, or watch existing records"
+run = "uv run --locked python scripts/experiment.py"
+
+[tasks."pilot:monitor"]
+description = "Read-only localhost dungeon monitor for an existing journal"
+run = "uv run --locked python -m tara_dungeon.monitor.server"
