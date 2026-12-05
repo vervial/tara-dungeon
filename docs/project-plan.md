@@ -811,3 +811,12 @@ See [architecture](architecture.md) for how the components fit together.
 ## Frontend rebuild — 22 November 2026
 
 The evaluator viewer has been rebuilt against the real game API. The [frontend audit and implementation plan](frontend-plan.md) records the architecture findings, implementation sequence, acceptance criteria, and verification status. The engine and AI-player boundary remain authoritative.
+
+## Interrupted pilot recovery
+
+Pilot recovery now restores an active episode from its anchored journal. The
+runner replays committed operations to verify the game state, restores the
+recorded model conversation and notes, and carries forward consumed budgets.
+A recovered batch retains the episode number and starts after the last committed
+action. It preserves the source bundle and records its verified tail hash.
+See [the recovery commands](../experiments/main/README.md#recover-an-interrupted-pilot).

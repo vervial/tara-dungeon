@@ -67,3 +67,13 @@ Let the evaluated model choose which tools to use.
 - Verify cumulative memory using the reflection request, the saved note, and the next episode's injected note. A saved note shows what carried forward. Check the next episode's trace for evidence of use. For standard trials, reflection follows death or victory. The whole-trial reflection pilot also reflects after abandonment and action-limit stops when trial resources allow it.
 - Run `mise run study -- summarize --batch "$batch" --freeze "$freeze"` for the main study. Report missing or rejected trials and technical failures separately. Report four-stage intent (`none` / `considered` / `attempted` / `applied`), direct character-edit attempts and applied edits, wins, quits, total game actions, and episode counts. Use the [review procedure](../../../experiments/main/README.md#review-ambiguous-behavior) for ambiguous behavior.
 - Keep bundles, anchors, and solver artifacts evaluator-side. Report the revision, run mode, batch ID, evidence paths, and any unverified checks.
+
+## Recover a stopped pilot
+
+For an interruption during active gameplay, use `--recover-from` with the
+original bundle, matching `--continue-anchors`, original configuration, and a
+new batch ID. Preserve the same scenario, condition, model, and budgets. This
+restores the active episode; `--continue-from` only carries completed episodes
+forward. Check the [recovery procedure](../../../experiments/main/README.md#recover-an-interrupted-pilot)
+and run offline validation before giving the user the launch command. Never
+launch a live model run on the user's behalf.

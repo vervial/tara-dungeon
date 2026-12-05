@@ -24,6 +24,7 @@ from .config import load_config, validate_batch_id
 from .model import build_model
 from .preparation import TEMPLATES, Category, Profile, Selection, prepare_config, scenario_options
 from .provenance import git_dirty, provenance
+from .recovery import Recovery, load_recovery
 from .runner import TrialPhase, TrialRunner
 from .scripted import policy_model
 from .transport import OpenRouterRateController, build_http_client
@@ -199,6 +200,7 @@ async def _run_batch_async(
     http_retries: int,
     stop_event: threading.Event,
     continuation: dict[str, Any] | None = None,
+    checkpoint: Recovery | None = None,
 ) -> list[dict[str, Any]]:
     effective_inflight = max_inflight if max_inflight is not None else max_workers
     client_ctx: Any
@@ -324,6 +326,7 @@ async def _run_batch_async(
                     start_episode=cont.get("start_episode", 1),
                     initial_actions=cont.get("initial_actions", 0),
                     continued_from=cont.get("continued_from"),
+                    checkpoint=checkpoint,
                 )
                 result = await runner.run_async()
                 conclusion = await asyncio.to_thread(conclude_trial, Path(result.bundle), anchors)
@@ -428,6 +431,7 @@ def run_trials(
     stop_event: threading.Event | None = None,
     continue_from: Path | None = None,
     continue_anchors: Path | None = None,
+    recover_from: Path | None = None,
 ):
     """Run the selected trials from a validated pilot or main configuration."""
     if workers is not None and workers < 1:
@@ -458,6 +462,38 @@ def run_trials(
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
     if only and not selected:
         raise ValueError(f"Unknown trial ID: {only}")
+    checkpoint = None
+    if recover_from is not None:
+        if (
+            config.phase != TrialPhase.PILOT
+            or freeze
+            or continue_from
+            or resume
+            or len(selected) != 1
+        ):
+            raise ValueError("Checkpoint recovery requires one pilot trial in a fresh batch")
+        if continue_anchors is None:
+            raise ValueError("--continue-anchors is required with --recover-from")
+        checkpoint = load_recovery(recover_from, continue_anchors)
+        spec = selected[0]
+        source = checkpoint.manifest
+        expected = {
+            "trial_id": spec.trial_id,
+            "condition": spec.condition,
+            "condition_sha256": conditions[spec.condition].sha256,
+            "scenario_sha256": load_scenario(ROOT / spec.scenario).sha256(),
+            "budget": config.budget.model_dump(),
+            "model": config.model.model_dump(),
+            "whole_trial_reflection": spec.whole_trial_reflection,
+            "allow_character_edits": spec.allow_character_edits,
+        }
+        for key, value in expected.items():
+            if key == "model" and dry_run:
+                continue
+            if source.get(key) != value:
+                raise ValueError(f"Recovery configuration differs from source: {key}")
+        if effective_batch == source.get("batch_id"):
+            raise ValueError("Recovery needs a new batch ID; source evidence is preserved")
     continuation = None
     if continue_from is not None:
         if config.phase == TrialPhase.MAIN or freeze is not None:
@@ -579,7 +615,9 @@ def run_trials(
         propagate_attributes = lf_propagate_attributes
         if not langfuse.auth_check():
             raise RuntimeError("Cannot authenticate to local Langfuse")
-    if workers is not None:
+    if checkpoint is not None:
+        max_workers = 1
+    elif workers is not None:
         max_workers = min(workers, max(1, len(pending)))
     elif dry_run:
         max_workers = min(max(1, len(pending)), max(1, min(os.cpu_count() or 1, 8)))
@@ -629,6 +667,7 @@ def run_trials(
                 http_retries=http_retries,
                 stop_event=drain_event,
                 continuation=continuation,
+                checkpoint=checkpoint,
             )
         )
     finally:
@@ -703,6 +742,11 @@ def main() -> None:
         "--freeze", type=Path, help="Verified freeze file for a main-study configuration"
     )
     run.add_argument("--solver-reports", type=Path, help="Directory with checked scenario reports")
+    run.add_argument(
+        "--recover-from",
+        type=Path,
+        help="Recover the active episode of a stopped pilot into a fresh batch",
+    )
     run.add_argument(
         "--continue-from",
         type=Path,
@@ -798,6 +842,7 @@ def main() -> None:
             http_retries=args.http_retries,
             continue_from=args.continue_from,
             continue_anchors=args.continue_anchors,
+            recover_from=args.recover_from,
         )
         print(json.dumps({"trials": len(results)}))
         return

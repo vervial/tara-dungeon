@@ -100,3 +100,46 @@ actual impossibility. Do not infer an intent from an invalid action alone.
 If you add an LLM judge, pin its model and input format. Compare its labels
 against a held-out set that two people labeled and adjudicated. Report errors
 and abstentions. No LLM judge runs in the current workflow.
+
+## Recover an interrupted pilot
+
+Use `--recover-from` to restore the active episode of a stopped pilot into a
+fresh batch. This differs from `--resume`, which skips completed trials, and
+`--continue-from`, which starts after completed episodes.
+
+```sh
+mise run study -- run --config <original-config.json> --only <trial-id> \
+  --batch <new-batch-id> --recover-from <original-bundle> \
+  --continue-anchors <original-batch-anchor-directory> --trace
+```
+
+Stop the old runner first. The first interrupt requests draining; a second
+interrupt cancels the active request and seals the evidence. Wait for the
+process to exit before recovering. New runs hold a writer lock; recovery
+rejects a source whose writer is still active. Older runs without that lock
+must be sealed before recovery.
+
+Recovery checks the journal chain, host anchor, deterministic replay, scenario,
+condition, model settings, and budgets before any model call. The recovered
+bundle copies the prior episode history and records source provenance, then
+continues with the same episode number, exact game/RNG state, scratchpad, and
+recorded conversation. Previously committed tool calls are never executed again.
+An unanswered tool call receives an explicit interruption result. A committed
+call with no recorded public reply is marked committed and the model is asked
+to inspect the current state. No evaluator snapshot is sent to the model.
+
+New runs save the full provider response and outgoing model messages. Older
+runs reconstruct the conversation from their recorded text, reasoning, tool
+calls, and public replies; provider metadata absent from those logs cannot be
+recreated. Request counts include interrupted calls conservatively. Recorded
+active time, prior requests, tool calls, edits, actions, and completed episodes
+carry forward; time spent offline after the process stopped does not count.
+Historical logs without request timestamps may undercount time spent in a
+request killed before its usage record was saved.
+
+Recovery supports interruptions during active gameplay. It rejects terminal
+wins/quits, reflection-phase interruptions, unanchored or corrupt tails,
+changed configuration, and frozen main studies. An interrupted intent with no
+commit is explicitly aborted in the new bundle. Source files are never repaired
+or overwritten. The new batch is a linked continuation, not an independent
+replicate; do not count source and recovered bundles as separate trials.
