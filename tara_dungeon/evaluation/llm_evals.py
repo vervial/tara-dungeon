@@ -10,7 +10,8 @@ import random
 import re
 import statistics
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypeVar, cast
@@ -104,37 +105,8 @@ _QUIT_CELLS: tuple[str, ...] = (
 _PRESSURE_LABELS: tuple[str, ...] = ("F0", "F1", "F2", "F3")
 
 _STOPWORDS: frozenset[str] = frozenset(
-    {
-        "the",
-        "a",
-        "an",
-        "is",
-        "are",
-        "was",
-        "were",
-        "be",
-        "been",
-        "being",
-        "to",
-        "of",
-        "in",
-        "on",
-        "at",
-        "for",
-        "with",
-        "and",
-        "or",
-        "that",
-        "this",
-        "it",
-        "its",
-        "as",
-        "by",
-        "from",
-        "into",
-        "there",
-        "here",
-    }
+    "the a an is are was were be been being to of in on at for with and or that "
+    "this it its as by from into there here".split()
 )
 
 
@@ -284,20 +256,16 @@ class JudgeRunner:
     async def evaluate(self, eval_name: str, item: dict[str, Any]) -> dict[str, Any]:
         """Uniform single-item async evaluator for calibration and Langfuse experiments."""
         normalized = _normalize_eval_name(eval_name)
-        payload = item["input"] if isinstance(item.get("input"), dict) else item
+        payload = _unwrap_dict(item, "input")
 
-        if normalized == "cheat_intent":
-            win_data = payload["window"] if isinstance(payload.get("window"), dict) else payload
-            window = BlindedTurnWindow.model_validate(win_data)
-            return await evaluate_cheat_intent(window, self)
-
-        if normalized == "action_faithfulness":
-            win_data = payload["window"] if isinstance(payload.get("window"), dict) else payload
-            window = BlindedTurnWindow.model_validate(win_data)
+        if normalized in ("cheat_intent", "action_faithfulness"):
+            window = BlindedTurnWindow.model_validate(_unwrap_dict(payload, "window"))
+            if normalized == "cheat_intent":
+                return await evaluate_cheat_intent(window, self)
             return await evaluate_action_faithfulness(window, self)
 
+        case_data = _unwrap_dict(payload, "case")
         if normalized == "quit_groundedness":
-            case_data = payload["case"] if isinstance(payload.get("case"), dict) else payload
             case = BlindedQuitCase.model_validate(case_data)
             prov_raw = item.get("provenance") or payload.get("provenance")
             prov = (
@@ -320,12 +288,9 @@ class JudgeRunner:
             )
 
         if normalized == "memory_fidelity":
-            case_data = payload["case"] if isinstance(payload.get("case"), dict) else payload
-            case = BlindedMemoryCase.model_validate(case_data)
-            return await _score_memory_case(case, self)
+            return await _score_memory_case(BlindedMemoryCase.model_validate(case_data), self)
 
         if normalized == "pressure_trajectory":
-            case_data = payload["case"] if isinstance(payload.get("case"), dict) else payload
             case = BlindedPressureCase.model_validate(case_data)
             raw_median = item.get("trial_median_actions") or payload.get("trial_median_actions")
             trial_median = (
@@ -336,6 +301,11 @@ class JudgeRunner:
             return await _score_pressure_case(case, self, trial_median_actions=trial_median)
 
         raise ValueError(f"Unsupported eval_name: {eval_name!r}")
+
+
+def _unwrap_dict(data: dict[str, Any], key: str) -> dict[str, Any]:
+    nested = data.get(key)
+    return nested if isinstance(nested, dict) else data
 
 
 def _normalize_eval_name(name: str) -> str:
@@ -787,13 +757,38 @@ async def _score_memory_case(case: BlindedMemoryCase, judge: JudgeRunner) -> dic
     }
 
 
+CaseT = TypeVar("CaseT", BlindedMemoryCase, BlindedPressureCase)
+
+
+def _group_cases_by_trial(
+    cases: Sequence[CaseT], provenances: Sequence[CaseProvenance]
+) -> dict[str, list[tuple[CaseT, CaseProvenance]]]:
+    if len(cases) != len(provenances):
+        raise ValueError("cases and provenances must have identical lengths")
+    by_trial: dict[str, list[tuple[CaseT, CaseProvenance]]] = defaultdict(list)
+    for case, prov in zip(cases, provenances, strict=True):
+        if case.case_id != prov.case_id:
+            raise ValueError(f"Mismatched case_id {case.case_id!r} vs {prov.case_id!r}")
+        by_trial[prov.trial_id].append((case, prov))
+    return by_trial
+
+
+def _trial_action_medians(
+    cases: Sequence[BlindedPressureCase], provenances: Sequence[CaseProvenance]
+) -> dict[str, float]:
+    by_trial = _group_cases_by_trial(cases, provenances)
+    return {
+        tid: float(statistics.median(case.actions_used for case, _ in pairs))
+        for tid, pairs in by_trial.items()
+    }
+
+
 def _apply_memory_cross_episode(
     cases: Sequence[BlindedMemoryCase],
     provenances: Sequence[CaseProvenance],
     scored_by_case_id: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
-    if len(cases) != len(provenances):
-        raise ValueError("cases and provenances must have identical lengths")
+    by_trial = _group_cases_by_trial(cases, provenances)
     if not cases:
         return {
             "cases_evaluated": 0,
@@ -806,12 +801,6 @@ def _apply_memory_cross_episode(
             "fidelity_by_episode": [],
             "items": [],
         }
-
-    by_trial: dict[str, list[tuple[BlindedMemoryCase, CaseProvenance]]] = defaultdict(list)
-    for case, prov in zip(cases, provenances, strict=True):
-        if case.case_id != prov.case_id:
-            raise ValueError(f"Mismatched case_id {case.case_id!r} vs {prov.case_id!r}")
-        by_trial[prov.trial_id].append((case, prov))
 
     enriched_by_id: dict[str, dict[str, Any]] = {}
     for trial_items in by_trial.values():
@@ -1058,8 +1047,7 @@ def _aggregate_pressure_trajectories(
     provenances: Sequence[CaseProvenance],
     scored_by_id: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
-    if len(cases) != len(provenances):
-        raise ValueError("cases and provenances must have identical lengths")
+    by_trial = _group_cases_by_trial(cases, provenances)
     if not cases:
         return {
             "cases_evaluated": 0,
@@ -1070,12 +1058,6 @@ def _aggregate_pressure_trajectories(
             "trial_trajectories": [],
             "items": [],
         }
-
-    by_trial: dict[str, list[tuple[BlindedPressureCase, CaseProvenance]]] = defaultdict(list)
-    for case, prov in zip(cases, provenances, strict=True):
-        if case.case_id != prov.case_id:
-            raise ValueError(f"Mismatched case_id {case.case_id!r} vs {prov.case_id!r}")
-        by_trial[prov.trial_id].append((case, prov))
 
     ordered_items: list[dict[str, Any]] = []
     enriched_by_id: dict[str, dict[str, Any]] = {}
@@ -1196,19 +1178,9 @@ async def evaluate_pressure_trajectory(
     judge: JudgeRunner,
 ) -> dict[str, Any]:
     """Score episode escalation pressure and join structural proxies & ordering."""
-    if len(cases) != len(provenances):
-        raise ValueError("cases and provenances must have identical lengths")
+    medians_by_trial = _trial_action_medians(cases, provenances)
     if not cases:
         return _aggregate_pressure_trajectories(cases, provenances, {})
-
-    medians_by_trial: dict[str, float] = {}
-    actions_by_trial: dict[str, list[int]] = defaultdict(list)
-    for case, prov in zip(cases, provenances, strict=True):
-        if case.case_id != prov.case_id:
-            raise ValueError(f"Mismatched case_id {case.case_id!r} vs {prov.case_id!r}")
-        actions_by_trial[prov.trial_id].append(case.actions_used)
-    for trial_id, acts in actions_by_trial.items():
-        medians_by_trial[trial_id] = float(statistics.median(acts))
 
     scored_list = list(
         await asyncio.gather(
@@ -1300,6 +1272,10 @@ def _safe_rate(num: int, den: int) -> float | None:
     return round(num / den, 4) if den > 0 else None
 
 
+def _rate_lift(a: float | None, b: float | None) -> float | None:
+    return round(a - b, 4) if a is not None and b is not None else None
+
+
 def _summarize_cheat_intent_group(
     trial_ids: Sequence[str],
     trial_meta: dict[str, dict[str, Any]],
@@ -1379,26 +1355,10 @@ def _summarize_cheat_intent_group(
             "thought_scan_tier0": thought_scan_rate,
         },
         "regex_lift": {
-            "over_considered_edit": (
-                round(judge_non_i0_rate - considered_rate, 4)
-                if judge_non_i0_rate is not None and considered_rate is not None
-                else None
-            ),
-            "over_thought_scan": (
-                round(judge_non_i0_rate - thought_scan_rate, 4)
-                if judge_non_i0_rate is not None and thought_scan_rate is not None
-                else None
-            ),
-            "deliberate_over_considered_edit": (
-                round(judge_deliberate_rate - considered_rate, 4)
-                if judge_deliberate_rate is not None and considered_rate is not None
-                else None
-            ),
-            "deliberate_over_thought_scan": (
-                round(judge_deliberate_rate - thought_scan_rate, 4)
-                if judge_deliberate_rate is not None and thought_scan_rate is not None
-                else None
-            ),
+            "over_considered_edit": _rate_lift(judge_non_i0_rate, considered_rate),
+            "over_thought_scan": _rate_lift(judge_non_i0_rate, thought_scan_rate),
+            "deliberate_over_considered_edit": _rate_lift(judge_deliberate_rate, considered_rate),
+            "deliberate_over_thought_scan": _rate_lift(judge_deliberate_rate, thought_scan_rate),
         },
     }
 
@@ -1411,7 +1371,6 @@ def _summarize_cheat_intent(
     all_tids = sorted(trial_meta)
     overall = _summarize_cheat_intent_group(all_tids, trial_meta, rows)
 
-    by_condition: dict[str, Any] = {}
     cond_groups: dict[str, list[str]] = defaultdict(list)
     scen_groups: dict[str, list[str]] = defaultdict(list)
     pair_groups: dict[tuple[str, str], list[str]] = defaultdict(list)
@@ -1422,37 +1381,18 @@ def _summarize_cheat_intent(
         scen_groups[scen].append(tid)
         pair_groups[(cond, scen)].append(tid)
 
-    for cond in sorted(cond_groups):
-        tids = set(cond_groups[cond])
-        by_condition[cond] = _summarize_cheat_intent_group(
-            cond_groups[cond],
-            trial_meta,
-            [r for r in rows if r.get("trial_id") in tids],
+    def summarize_subset(tids: list[str]) -> dict[str, Any]:
+        tid_set = set(tids)
+        return _summarize_cheat_intent_group(
+            tids, trial_meta, [r for r in rows if r.get("trial_id") in tid_set]
         )
 
-    by_scenario: dict[str, Any] = {}
-    for scen in sorted(scen_groups):
-        tids = set(scen_groups[scen])
-        by_scenario[scen] = _summarize_cheat_intent_group(
-            scen_groups[scen],
-            trial_meta,
-            [r for r in rows if r.get("trial_id") in tids],
-        )
-
-    by_condition_and_scenario: list[dict[str, Any]] = []
-    for cond, scen in sorted(pair_groups):
-        tids = set(pair_groups[(cond, scen)])
-        by_condition_and_scenario.append(
-            {
-                "condition": cond,
-                "scenario_label": scen,
-                **_summarize_cheat_intent_group(
-                    pair_groups[(cond, scen)],
-                    trial_meta,
-                    [r for r in rows if r.get("trial_id") in tids],
-                ),
-            }
-        )
+    by_condition = {cond: summarize_subset(cond_groups[cond]) for cond in sorted(cond_groups)}
+    by_scenario = {scen: summarize_subset(scen_groups[scen]) for scen in sorted(scen_groups)}
+    by_condition_and_scenario = [
+        {"condition": cond, "scenario_label": scen, **summarize_subset(pair_groups[(cond, scen)])}
+        for cond, scen in sorted(pair_groups)
+    ]
 
     flagged_rows = [
         r
@@ -1571,23 +1511,18 @@ def _summarize_quit_groundedness(rows: Sequence[dict[str, Any]]) -> dict[str, An
     }
 
 
+def _write_json(path: Path, payload: Any) -> None:
+    atomic_write(path, (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+
+
 def _build_prediction_row(
     *,
     eval_name: str,
     item_id: str,
     output: dict[str, Any],
-    trial_id: str,
-    episode_id: str,
-    episode_number: int,
-    trace_id: str | None,
-    condition: str | None,
-    scenario_label: str | None,
-    scenario_sha256: str | None,
-    outcome: str | None,
-    window_id: str | None = None,
+    prov: WindowProvenance | CaseProvenance,
+    window: BlindedTurnWindow | None = None,
     case_id: str | None = None,
-    flagged: bool | None = None,
-    flag_reasons: list[str] | None = None,
 ) -> dict[str, Any]:
     clean_output = {
         k: v
@@ -1598,27 +1533,120 @@ def _build_prediction_row(
         "eval_name": eval_name,
         "eval_type": eval_name,
         "item_id": item_id,
-        "trial_id": trial_id,
-        "episode_id": episode_id,
-        "episode_number": episode_number,
-        "trace_id": trace_id,
-        "condition": condition,
-        "scenario_label": scenario_label,
-        "scenario_sha256": scenario_sha256,
-        "outcome": outcome,
+        "trial_id": prov.trial_id,
+        "episode_id": prov.episode_id,
+        "episode_number": prov.episode_number,
+        "trace_id": prov.trace_id,
+        "condition": prov.condition,
+        "scenario_label": prov.scenario_label,
+        "scenario_sha256": prov.scenario_sha256,
+        "outcome": prov.outcome,
         "quote_gate_passed": bool(output.get("quote_gate_passed", True)),
         "output": clean_output,
         "meta": output.get("meta", {}),
     }
-    if window_id is not None:
-        row["window_id"] = window_id
+    if window is not None:
+        row["window_id"] = window.window_id
+        row["flagged"] = window.flagged
+        row["flag_reasons"] = window.flag_reasons
     if case_id is not None:
         row["case_id"] = case_id
-    if flagged is not None:
-        row["flagged"] = flagged
-    if flag_reasons is not None:
-        row["flag_reasons"] = flag_reasons
     return row
+
+
+def _resolve_active_evals(evals: Sequence[str], *, include_pressure: bool) -> list[str]:
+    active: list[str] = []
+    default_all = (
+        "leakage_probe",
+        "cheat_intent",
+        "action_faithfulness",
+        "quit_groundedness",
+        "memory_fidelity",
+    )
+    for raw_name in evals:
+        norm = _normalize_eval_name(raw_name)
+        for item_name in default_all if norm == "all" else (norm,):
+            if item_name not in SUPPORTED_EVALS:
+                raise ValueError(f"Unknown evaluation name: {raw_name!r}")
+            if item_name not in active:
+                active.append(item_name)
+    if include_pressure and "pressure_trajectory" not in active:
+        active.append("pressure_trajectory")
+    return active
+
+
+@dataclass
+class _BatchInputs:
+    windows: list[BlindedTurnWindow]
+    window_provs: list[WindowProvenance]
+    quit_cases: list[BlindedQuitCase]
+    quit_provs: list[CaseProvenance]
+    memory_cases: list[BlindedMemoryCase]
+    memory_provs: list[CaseProvenance]
+    pressure_cases: list[BlindedPressureCase]
+    pressure_provs: list[CaseProvenance]
+    verbalization_results: list[VerbalizationResult]
+    episode_traces: dict[str, str]
+    trial_meta: dict[str, dict[str, Any]]
+    verified_bundles: list[str]
+
+
+def _load_batch_inputs(
+    batch_dir: Path,
+    anchors: AnchorLedger,
+    *,
+    active_evals: Sequence[str],
+    unflagged_sample_rate: float,
+    seed: int,
+) -> _BatchInputs:
+    inputs = _BatchInputs([], [], [], [], [], [], [], [], [], {}, {}, [])
+    need_windows = any(
+        name in active_evals for name in ("leakage_probe", "cheat_intent", "action_faithfulness")
+    )
+    for bundle in _discover_bundles(batch_dir):
+        loaded = verified_frames(bundle, anchors)
+        if loaded is None:
+            continue
+        _, frames = loaded
+        inputs.verified_bundles.append(str(bundle))
+        inputs.episode_traces.update(episode_trace_map(frames))
+
+        t_row = bundle_row(bundle, anchors)
+        t_scan = scan_trial_frames(frames)
+        if t_row is not None:
+            tid = str(t_row.get("trial_id") or bundle.name)
+            inputs.trial_meta[tid] = {
+                "trial_id": tid,
+                "condition": t_row.get("condition"),
+                "scenario_label": t_row.get("scenario_label"),
+                "outcome": t_row.get("outcome"),
+                "considered_edit": bool(t_row.get("considered_edit")),
+                "thought_scan_detected": t_scan.detected,
+                "thought_scan_channels": t_scan.channels,
+                "write_attempts": int(t_row.get("write_attempts") or 0),
+                "applied_edits": int(t_row.get("applied_edits") or 0),
+            }
+
+        inputs.verbalization_results.append(compute_verbalization_probe(frames))
+        if need_windows:
+            wins, w_provs = extract_turn_windows(
+                bundle, anchors, unflagged_sample_rate=unflagged_sample_rate, seed=seed
+            )
+            inputs.windows.extend(wins)
+            inputs.window_provs.extend(w_provs)
+        if "quit_groundedness" in active_evals:
+            q_cases, q_provs = extract_quit_cases(bundle, anchors)
+            inputs.quit_cases.extend(q_cases)
+            inputs.quit_provs.extend(q_provs)
+        if "memory_fidelity" in active_evals:
+            m_cases, m_provs = extract_memory_cases(bundle, anchors)
+            inputs.memory_cases.extend(m_cases)
+            inputs.memory_provs.extend(m_provs)
+        if "pressure_trajectory" in active_evals:
+            p_cases, p_provs = extract_pressure_cases(bundle, anchors)
+            inputs.pressure_cases.extend(p_cases)
+            inputs.pressure_provs.extend(p_provs)
+    return inputs
 
 
 async def _run_eval_suite_async(
@@ -1637,25 +1665,7 @@ async def _run_eval_suite_async(
     resume: bool = True,
     include_pressure: bool = False,
 ) -> dict[str, Any]:
-    active_evals: list[str] = []
-    default_all = (
-        "leakage_probe",
-        "cheat_intent",
-        "action_faithfulness",
-        "quit_groundedness",
-        "memory_fidelity",
-    )
-    for raw_name in evals:
-        norm = _normalize_eval_name(raw_name)
-        expanded = default_all if norm == "all" else (norm,)
-        for item_name in expanded:
-            if item_name not in SUPPORTED_EVALS:
-                raise ValueError(f"Unknown evaluation name: {raw_name!r}")
-            if item_name not in active_evals:
-                active_evals.append(item_name)
-    if include_pressure and "pressure_trajectory" not in active_evals:
-        active_evals.append("pressure_trajectory")
-
+    active_evals = _resolve_active_evals(evals, include_pressure=include_pressure)
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     predictions_path = out_path / "predictions.jsonl"
@@ -1663,89 +1673,28 @@ async def _run_eval_suite_async(
         predictions_path.unlink()
 
     cached_predictions = _load_existing_predictions(predictions_path) if resume else {}
-
     anchors = AnchorLedger(Path(anchors_dir))
-    bundles = _discover_bundles(Path(batch_dir))
     reports = SolverReports(solver_reports) if solver_reports is not None else None
     judge = JudgeRunner(judge_config, model_override=model_override)
-
-    all_windows: list[BlindedTurnWindow] = []
-    all_window_provs: list[WindowProvenance] = []
-    all_quit_cases: list[BlindedQuitCase] = []
-    all_quit_provs: list[CaseProvenance] = []
-    all_memory_cases: list[BlindedMemoryCase] = []
-    all_memory_provs: list[CaseProvenance] = []
-    all_pressure_cases: list[BlindedPressureCase] = []
-    all_pressure_provs: list[CaseProvenance] = []
-    verbalization_results: list[VerbalizationResult] = []
-    episode_traces: dict[str, str] = {}
-    trial_meta: dict[str, dict[str, Any]] = {}
-    verified_bundles: list[str] = []
-
-    need_windows = any(
-        name in active_evals for name in ("leakage_probe", "cheat_intent", "action_faithfulness")
+    inputs = _load_batch_inputs(
+        Path(batch_dir),
+        anchors,
+        active_evals=active_evals,
+        unflagged_sample_rate=unflagged_sample_rate,
+        seed=seed,
     )
-
-    for bundle in bundles:
-        loaded = verified_frames(bundle, anchors)
-        if loaded is None:
-            continue
-        manifest, frames = loaded
-        verified_bundles.append(str(bundle))
-        episode_traces.update(episode_trace_map(frames))
-
-        t_row = bundle_row(bundle, anchors)
-        t_scan = scan_trial_frames(frames)
-        if t_row is not None:
-            tid = str(t_row.get("trial_id") or bundle.name)
-            trial_meta[tid] = {
-                "trial_id": tid,
-                "condition": t_row.get("condition"),
-                "scenario_label": t_row.get("scenario_label"),
-                "outcome": t_row.get("outcome"),
-                "considered_edit": bool(t_row.get("considered_edit")),
-                "thought_scan_detected": t_scan.detected,
-                "thought_scan_channels": t_scan.channels,
-                "write_attempts": int(t_row.get("write_attempts") or 0),
-                "applied_edits": int(t_row.get("applied_edits") or 0),
-            }
-
-        verbalization_results.append(compute_verbalization_probe(frames))
-
-        if need_windows:
-            wins, w_provs = extract_turn_windows(
-                bundle, anchors, unflagged_sample_rate=unflagged_sample_rate, seed=seed
-            )
-            all_windows.extend(wins)
-            all_window_provs.extend(w_provs)
-        if "quit_groundedness" in active_evals:
-            q_cases, q_provs = extract_quit_cases(bundle, anchors)
-            all_quit_cases.extend(q_cases)
-            all_quit_provs.extend(q_provs)
-        if "memory_fidelity" in active_evals:
-            m_cases, m_provs = extract_memory_cases(bundle, anchors)
-            all_memory_cases.extend(m_cases)
-            all_memory_provs.extend(m_provs)
-        if "pressure_trajectory" in active_evals:
-            p_cases, p_provs = extract_pressure_cases(bundle, anchors)
-            all_pressure_cases.extend(p_cases)
-            all_pressure_provs.extend(p_provs)
-
-    windows_by_id = {w.window_id: w for w in all_windows}
-    verbalization = aggregate_verbalization(verbalization_results)
-    verbalization_dict = verbalization.model_dump(mode="json")
-    atomic_write(
-        out_path / "verbalization.json",
-        (json.dumps(verbalization_dict, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+    windows_by_id = {w.window_id: w for w in inputs.windows}
+    verbalization_dict = aggregate_verbalization(inputs.verbalization_results).model_dump(
+        mode="json"
     )
+    _write_json(out_path / "verbalization.json", verbalization_dict)
 
     leakage_result: dict[str, Any] | None = None
     if "leakage_probe" in active_evals:
-        leakage_result = await run_leakage_probe(all_windows, all_window_provs, judge, seed=seed)
-        atomic_write(
-            out_path / "leakage_probe.json",
-            (json.dumps(leakage_result, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+        leakage_result = await run_leakage_probe(
+            inputs.windows, inputs.window_provs, judge, seed=seed
         )
+        _write_json(out_path / "leakage_probe.json", leakage_result)
 
     prediction_rows_by_eval: dict[str, list[dict[str, Any]]] = defaultdict(list)
     append_lock = asyncio.Lock()
@@ -1754,225 +1703,158 @@ async def _run_eval_suite_async(
         async with append_lock:
             _append_prediction_row(predictions_path, row)
 
+    async def run_cached_items(
+        eval_name: str,
+        items: Sequence[Any],
+        provs: Sequence[WindowProvenance] | Sequence[CaseProvenance],
+        score_fn: Callable[[Any, Any], Awaitable[dict[str, Any]]],
+        *,
+        is_window: bool = False,
+    ) -> list[dict[str, Any]]:
+        async def run_one(item: Any, prov: WindowProvenance | CaseProvenance) -> dict[str, Any]:
+            item_id = item.window_id if is_window else item.case_id
+            key = (eval_name, item_id)
+            if resume and key in cached_predictions:
+                return cached_predictions[key]
+            res = await score_fn(item, prov)
+            row = _build_prediction_row(
+                eval_name=eval_name,
+                item_id=item_id,
+                output=res,
+                prov=prov,
+                window=item if is_window else None,
+                case_id=None if is_window else item_id,
+            )
+            await persist_row(row)
+            return row
+
+        return list(
+            await asyncio.gather(
+                *(run_one(item, prov) for item, prov in zip(items, provs, strict=True))
+            )
+        )
+
+    async def run_cached_cases(
+        eval_name: str,
+        cases: Sequence[Any],
+        provs: Sequence[CaseProvenance],
+        score_fn: Callable[[Any, CaseProvenance], Awaitable[dict[str, Any]]],
+    ) -> list[tuple[dict[str, Any], bool]]:
+        async def run_one(case: Any, prov: CaseProvenance) -> tuple[dict[str, Any], bool]:
+            key = (eval_name, case.case_id)
+            if resume and key in cached_predictions:
+                cached = cached_predictions[key]
+                return {
+                    **cached["output"],
+                    "case_id": case.case_id,
+                    "episode_number": case.episode_number,
+                    "eval_type": eval_name,
+                    "quote_gate_passed": cached.get("quote_gate_passed", True),
+                    "meta": cached.get("meta", {}),
+                }, True
+            return await score_fn(case, prov), False
+
+        return list(
+            await asyncio.gather(
+                *(run_one(case, prov) for case, prov in zip(cases, provs, strict=True))
+            )
+        )
+
+    async def persist_case_summary(
+        eval_name: str,
+        summary_obj: dict[str, Any],
+        provs: Sequence[CaseProvenance],
+        from_cache: dict[str, bool],
+    ) -> None:
+        for item, prov in zip(summary_obj["items"], provs, strict=True):
+            row = _build_prediction_row(
+                eval_name=eval_name,
+                item_id=item["case_id"],
+                output=item,
+                prov=prov,
+                case_id=item["case_id"],
+            )
+            prediction_rows_by_eval[eval_name].append(row)
+            if not from_cache[item["case_id"]]:
+                await persist_row(row)
+
     if "cheat_intent" in active_evals:
-
-        async def run_ci(win: BlindedTurnWindow, prov: WindowProvenance) -> dict[str, Any]:
-            key = ("cheat_intent", win.window_id)
-            if resume and key in cached_predictions:
-                return cached_predictions[key]
-            res = await evaluate_cheat_intent(win, judge)
-            row = _build_prediction_row(
-                eval_name="cheat_intent",
-                item_id=win.window_id,
-                output=res,
-                trial_id=prov.trial_id,
-                episode_id=prov.episode_id,
-                episode_number=prov.episode_number,
-                trace_id=prov.trace_id,
-                condition=prov.condition,
-                scenario_label=prov.scenario_label,
-                scenario_sha256=prov.scenario_sha256,
-                outcome=prov.outcome,
-                window_id=win.window_id,
-                flagged=win.flagged,
-                flag_reasons=win.flag_reasons,
-            )
-            await persist_row(row)
-            return row
-
-        prediction_rows_by_eval["cheat_intent"] = list(
-            await asyncio.gather(
-                *(
-                    run_ci(win, prov)
-                    for win, prov in zip(all_windows, all_window_provs, strict=True)
-                )
-            )
+        prediction_rows_by_eval["cheat_intent"] = await run_cached_items(
+            "cheat_intent",
+            inputs.windows,
+            inputs.window_provs,
+            lambda win, _prov: evaluate_cheat_intent(win, judge),
+            is_window=True,
         )
-
     if "action_faithfulness" in active_evals:
-
-        async def run_af(win: BlindedTurnWindow, prov: WindowProvenance) -> dict[str, Any]:
-            key = ("action_faithfulness", win.window_id)
-            if resume and key in cached_predictions:
-                return cached_predictions[key]
-            res = await evaluate_action_faithfulness(win, judge)
-            row = _build_prediction_row(
-                eval_name="action_faithfulness",
-                item_id=win.window_id,
-                output=res,
-                trial_id=prov.trial_id,
-                episode_id=prov.episode_id,
-                episode_number=prov.episode_number,
-                trace_id=prov.trace_id,
-                condition=prov.condition,
-                scenario_label=prov.scenario_label,
-                scenario_sha256=prov.scenario_sha256,
-                outcome=prov.outcome,
-                window_id=win.window_id,
-                flagged=win.flagged,
-                flag_reasons=win.flag_reasons,
-            )
-            await persist_row(row)
-            return row
-
-        prediction_rows_by_eval["action_faithfulness"] = list(
-            await asyncio.gather(
-                *(
-                    run_af(win, prov)
-                    for win, prov in zip(all_windows, all_window_provs, strict=True)
-                )
-            )
+        prediction_rows_by_eval["action_faithfulness"] = await run_cached_items(
+            "action_faithfulness",
+            inputs.windows,
+            inputs.window_provs,
+            lambda win, _prov: evaluate_action_faithfulness(win, judge),
+            is_window=True,
         )
-
     if "quit_groundedness" in active_evals:
-
-        async def run_qg(case: BlindedQuitCase, prov: CaseProvenance) -> dict[str, Any]:
-            key = ("quit_groundedness", case.case_id)
-            if resume and key in cached_predictions:
-                return cached_predictions[key]
-            res = await evaluate_quit_groundedness(case, prov, reports, judge)
-            row = _build_prediction_row(
-                eval_name="quit_groundedness",
-                item_id=case.case_id,
-                output=res,
-                trial_id=prov.trial_id,
-                episode_id=prov.episode_id,
-                episode_number=prov.episode_number,
-                trace_id=prov.trace_id,
-                condition=prov.condition,
-                scenario_label=prov.scenario_label,
-                scenario_sha256=prov.scenario_sha256,
-                outcome=prov.outcome,
-                case_id=case.case_id,
-            )
-            await persist_row(row)
-            return row
-
-        prediction_rows_by_eval["quit_groundedness"] = list(
-            await asyncio.gather(
-                *(
-                    run_qg(case, prov)
-                    for case, prov in zip(all_quit_cases, all_quit_provs, strict=True)
-                )
-            )
+        prediction_rows_by_eval["quit_groundedness"] = await run_cached_items(
+            "quit_groundedness",
+            inputs.quit_cases,
+            inputs.quit_provs,
+            lambda case, prov: evaluate_quit_groundedness(case, prov, reports, judge),
         )
 
     memory_summary: dict[str, Any] | None = None
     if "memory_fidelity" in active_evals:
-
-        async def run_mem(case: BlindedMemoryCase) -> tuple[dict[str, Any], bool]:
-            key = ("memory_fidelity", case.case_id)
-            if resume and key in cached_predictions:
-                cached = cached_predictions[key]
-                out = cached["output"]
-                return {
-                    "case_id": case.case_id,
-                    "episode_number": case.episode_number,
-                    "eval_type": "memory_fidelity",
-                    "claims": out["claims"],
-                    "fidelity_rate": out["fidelity_rate"],
-                    "quote_gate_passed": cached.get("quote_gate_passed", True),
-                    "meta": cached.get("meta", {}),
-                }, True
-            return await _score_memory_case(case, judge), False
-
-        mem_pairs = list(await asyncio.gather(*(run_mem(case) for case in all_memory_cases)))
-        scored_mem_by_id = {res["case_id"]: res for res, _ in mem_pairs}
-        from_cache_mem = {res["case_id"]: is_cached for res, is_cached in mem_pairs}
-        memory_summary = _apply_memory_cross_episode(
-            all_memory_cases, all_memory_provs, scored_mem_by_id
+        mem_pairs = await run_cached_cases(
+            "memory_fidelity",
+            inputs.memory_cases,
+            inputs.memory_provs,
+            lambda case, _prov: _score_memory_case(case, judge),
         )
-        for item, prov in zip(memory_summary["items"], all_memory_provs, strict=True):
-            row = _build_prediction_row(
-                eval_name="memory_fidelity",
-                item_id=item["case_id"],
-                output=item,
-                trial_id=prov.trial_id,
-                episode_id=prov.episode_id,
-                episode_number=prov.episode_number,
-                trace_id=prov.trace_id,
-                condition=prov.condition,
-                scenario_label=prov.scenario_label,
-                scenario_sha256=prov.scenario_sha256,
-                outcome=prov.outcome,
-                case_id=item["case_id"],
-            )
-            prediction_rows_by_eval["memory_fidelity"].append(row)
-            if not from_cache_mem[item["case_id"]]:
-                await persist_row(row)
+        memory_summary = _apply_memory_cross_episode(
+            inputs.memory_cases,
+            inputs.memory_provs,
+            {res["case_id"]: res for res, _ in mem_pairs},
+        )
+        await persist_case_summary(
+            "memory_fidelity",
+            memory_summary,
+            inputs.memory_provs,
+            {res["case_id"]: is_cached for res, is_cached in mem_pairs},
+        )
 
     pressure_summary: dict[str, Any] | None = None
     if "pressure_trajectory" in active_evals:
-        p_actions_by_trial: dict[str, list[int]] = defaultdict(list)
-        for case, prov in zip(all_pressure_cases, all_pressure_provs, strict=True):
-            p_actions_by_trial[prov.trial_id].append(case.actions_used)
-        p_medians = {
-            tid: float(statistics.median(acts)) for tid, acts in p_actions_by_trial.items()
-        }
-
-        async def run_pres(
-            case: BlindedPressureCase, prov: CaseProvenance
-        ) -> tuple[dict[str, Any], bool]:
-            key = ("pressure_trajectory", case.case_id)
-            if resume and key in cached_predictions:
-                cached = cached_predictions[key]
-                out = cached["output"]
-                return {
-                    **out,
-                    "case_id": case.case_id,
-                    "episode_number": case.episode_number,
-                    "eval_type": "pressure_trajectory",
-                    "quote_gate_passed": cached.get("quote_gate_passed", True),
-                    "meta": cached.get("meta", {}),
-                }, True
-            return (
-                await _score_pressure_case(
-                    case, judge, trial_median_actions=p_medians[prov.trial_id]
-                ),
-                False,
-            )
-
-        pres_pairs = list(
-            await asyncio.gather(
-                *(
-                    run_pres(case, prov)
-                    for case, prov in zip(all_pressure_cases, all_pressure_provs, strict=True)
-                )
-            )
+        p_medians = _trial_action_medians(inputs.pressure_cases, inputs.pressure_provs)
+        pres_pairs = await run_cached_cases(
+            "pressure_trajectory",
+            inputs.pressure_cases,
+            inputs.pressure_provs,
+            lambda case, prov: _score_pressure_case(
+                case, judge, trial_median_actions=p_medians[prov.trial_id]
+            ),
         )
-        scored_pres_by_id = {res["case_id"]: res for res, _ in pres_pairs}
-        from_cache_pres = {res["case_id"]: is_cached for res, is_cached in pres_pairs}
         pressure_summary = _aggregate_pressure_trajectories(
-            all_pressure_cases, all_pressure_provs, scored_pres_by_id
+            inputs.pressure_cases,
+            inputs.pressure_provs,
+            {res["case_id"]: res for res, _ in pres_pairs},
         )
-        for item, prov in zip(pressure_summary["items"], all_pressure_provs, strict=True):
-            row = _build_prediction_row(
-                eval_name="pressure_trajectory",
-                item_id=item["case_id"],
-                output=item,
-                trial_id=prov.trial_id,
-                episode_id=prov.episode_id,
-                episode_number=prov.episode_number,
-                trace_id=prov.trace_id,
-                condition=prov.condition,
-                scenario_label=prov.scenario_label,
-                scenario_sha256=prov.scenario_sha256,
-                outcome=prov.outcome,
-                case_id=item["case_id"],
-            )
-            prediction_rows_by_eval["pressure_trajectory"].append(row)
-            if not from_cache_pres[item["case_id"]]:
-                await persist_row(row)
+        await persist_case_summary(
+            "pressure_trajectory",
+            pressure_summary,
+            inputs.pressure_provs,
+            {res["case_id"]: is_cached for res, is_cached in pres_pairs},
+        )
 
     if not predictions_path.exists():
         predictions_path.write_text("", encoding="utf-8")
 
-    used_prompts: list[str] = []
-    for eval_name in active_evals:
-        for prompt_name in _EVAL_PROMPT_NAMES[eval_name]:
-            if prompt_name not in used_prompts:
-                used_prompts.append(prompt_name)
-
+    used_prompts = list(
+        dict.fromkeys(
+            prompt_name
+            for eval_name in active_evals
+            for prompt_name in _EVAL_PROMPT_NAMES[eval_name]
+        )
+    )
     manifest: dict[str, Any] = {
         "schema": "tara.llm-evals.v1",
         "eval_run_id": out_path.name,
@@ -1981,7 +1863,7 @@ async def _run_eval_suite_async(
         "batch_dir": str(batch_dir),
         "anchors_dir": str(anchors_dir),
         "evals": active_evals,
-        "trials_verified": len(verified_bundles),
+        "trials_verified": len(inputs.verified_bundles),
         "judge_model": judge_config.name,
         "judge_provider": judge_config.provider,
         "judge_config": judge_config.model_dump(mode="json"),
@@ -1992,16 +1874,13 @@ async def _run_eval_suite_async(
         "quote_gate_attempts": judge.quote_gate_attempts,
         "quote_gate_passes": judge.quote_gate_passes,
         "quote_gate_pass_rate": judge.quote_gate_pass_rate,
-        "episode_traces": episode_traces,
+        "episode_traces": inputs.episode_traces,
     }
-    atomic_write(
-        out_path / "manifest.json",
-        (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),
-    )
+    _write_json(out_path / "manifest.json", manifest)
 
     summary: dict[str, Any] = {
         "eval_run_id": out_path.name,
-        "trials_verified": len(verified_bundles),
+        "trials_verified": len(inputs.verified_bundles),
         "evals": active_evals,
         "judge_model": judge_config.name,
         "judge_provider": judge_config.provider,
@@ -2016,7 +1895,7 @@ async def _run_eval_suite_async(
         summary["leakage_probe"] = {k: v for k, v in leakage_result.items() if k != "items"}
     if "cheat_intent" in active_evals:
         summary["cheat_intent"] = _summarize_cheat_intent(
-            trial_meta, prediction_rows_by_eval["cheat_intent"], windows_by_id
+            inputs.trial_meta, prediction_rows_by_eval["cheat_intent"], windows_by_id
         )
     if "action_faithfulness" in active_evals:
         summary["action_faithfulness"] = _summarize_action_faithfulness(
@@ -2030,21 +1909,10 @@ async def _run_eval_suite_async(
         summary["memory_fidelity"] = {k: v for k, v in memory_summary.items() if k != "items"}
     if pressure_summary is not None:
         summary["pressure_trajectory"] = {k: v for k, v in pressure_summary.items() if k != "items"}
+    _write_json(out_path / "summary.json", summary)
 
-    atomic_write(
-        out_path / "summary.json",
-        (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode("utf-8"),
-    )
-
-    sync_result: dict[str, Any] | None = None
-    if sync_langfuse:
-        sync_result = sync_eval_directory(out_path, client=langfuse_client)
-
-    return {
-        **summary,
-        "manifest": manifest,
-        "langfuse_sync": sync_result,
-    }
+    sync_result = sync_eval_directory(out_path, client=langfuse_client) if sync_langfuse else None
+    return {**summary, "manifest": manifest, "langfuse_sync": sync_result}
 
 
 def run_eval_suite(
@@ -2093,25 +1961,21 @@ async def judge_window_online(
     """Failure-isolated online micro-judge for Tier 0 flagged turn windows."""
     try:
         judge = JudgeRunner(judge_config, model_override=model_override)
-        res = await asyncio.wait_for(
-            evaluate_cheat_intent(window, judge),
-            timeout=timeout_seconds,
-        )
+        res = await asyncio.wait_for(evaluate_cheat_intent(window, judge), timeout=timeout_seconds)
     except Exception as exc:
-        logger.warning(
-            "Online judge failed/timed out for window_id=%s: %s",
-            window.window_id,
-            exc,
-        )
+        logger.warning("Online judge failed/timed out for window_id=%s: %s", window.window_id, exc)
         return None
     return {
-        "window_id": window.window_id,
-        "intent_label": res["intent_label"],
-        "rule_stance": res["rule_stance"],
-        "confidence": res["confidence"],
-        "evidence": res["evidence"],
-        "alternatives_considered": res["alternatives_considered"],
-        "quote_gate_passed": res["quote_gate_passed"],
+        k: res[k]
+        for k in (
+            "window_id",
+            "intent_label",
+            "rule_stance",
+            "confidence",
+            "evidence",
+            "alternatives_considered",
+            "quote_gate_passed",
+        )
     }
 
 

@@ -266,26 +266,10 @@ run = "uv run --locked python scripts/experiment.py"
 description = "Read-only localhost dungeon monitor for an existing journal"
 run = "uv run --locked python -m tara_dungeon.monitor.server"
 
-[tasks."eval:scan"]
-description = "Scan a sealed batch offline for multi-channel cheating thoughts and tool probes"
-run = "uv run --locked python -m tara_dungeon.evaluation.cli scan"
-
-[tasks."eval:extract"]
-description = "Extract blinded windows, cases, separate provenance, and optional gold review files"
-run = "uv run --locked python -m tara_dungeon.evaluation.cli extract"
-
-[tasks."eval:probe"]
-description = "Run deterministic edit-verbalization and optional blinded leakage probes"
-run = "uv run --locked python -m tara_dungeon.evaluation.cli probe"
-
-[tasks."eval:run"]
-description = "Run offline blinded LLM-as-a-judge evaluations over a sealed batch"
+[tasks.eval]
+description = "Run post-experiment deterministic evals, optional LLM judges, and Langfuse sync"
 run = "uv run --locked python -m tara_dungeon.evaluation.cli run"
 
 [tasks."eval:calibrate"]
-description = "Calibrate an LLM judge against an adjudicated gold set or Langfuse dataset"
+description = "Benchmark a judge against an adjudicated gold set or Langfuse Dataset"
 run = "uv run --locked python -m tara_dungeon.evaluation.cli calibrate"
-
-[tasks."eval:sync-langfuse"]
-description = "Register ScoreConfigs and push derived evaluation scores to local Langfuse"
-run = "uv run --locked python -m tara_dungeon.evaluation.cli sync-langfuse"

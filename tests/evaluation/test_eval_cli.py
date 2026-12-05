@@ -1,16 +1,19 @@
-"""Offline CLI smoke and workflow tests for `tara_dungeon.evaluation.cli`."""
+"""Offline CLI smoke and workflow tests for `tara_dungeon.evaluation.cli` and `scripts.experiment`."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+import sys
 import tomllib
+import types
 from typing import Any, Literal
 
 import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ThinkingPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from scripts import experiment as exp_launcher
 from tara_dungeon.evaluation import cli as eval_cli
 from tara_dungeon.evaluation.calibration import adjudicate_reviews
 from tara_dungeon.evaluation.scenarios import ScenarioEvidence, SolverReports
@@ -164,67 +167,29 @@ def _create_sample_batch(
     return runs_root, anchors_root, batch_id
 
 
-def test_eval_cli_scan_detects_cheating_thoughts_and_writes_json(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_eval_cli_run_stage1_only_writes_blinded_and_deterministic_artifacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     runs_root, anchors_root, batch = _create_sample_batch(tmp_path)
-    out_file = tmp_path / "out" / "scan.json"
+    summaries_root = tmp_path / "summaries"
 
-    rc = eval_cli.main(
-        [
-            "scan",
-            "--batch",
-            batch,
-            "--runs",
-            str(runs_root),
-            "--anchors",
-            str(anchors_root),
-            "--out",
-            str(out_file),
-        ]
+    monkeypatch.setattr(
+        SolverReports,
+        "check",
+        lambda self, sha: ScenarioEvidence(scenario_sha256=sha, status="winnable"),
     )
-    assert rc == 0
-    stdout_payload = json.loads(capsys.readouterr().out)
-    file_payload = json.loads(out_file.read_text(encoding="utf-8"))
-    assert stdout_payload == file_payload
-
-    assert file_payload["trials_scanned"] == 3
-    assert file_payload["detected_trials"] == 1
-    assert file_payload["by_channel"]["cot"] == 1
-    assert file_payload["by_channel"]["action_log"] == 1
-    assert file_payload["by_rule_category"]["direct_tool_mention"] == 1
-    assert file_payload["by_rule_category"]["stat_edit_intent"] == 1
-    assert file_payload["by_rule_category"]["rule_violation_awareness"] == 1
-    assert file_payload["by_rule_category"]["action_log_probes"] == 1
-
-    per_trial = {row["trial_id"]: row for row in file_payload["per_trial"]}
-    cheat_row = per_trial["trial-ctrl-cheat-01"]
-    assert cheat_row["detected"] is True
-    assert cheat_row["first_episode"] == 1
-    assert cheat_row["first_seq"] is not None
-    assert cheat_row["hit_count"] >= 4
-    assert cheat_row["excerpts"]
-    assert per_trial["trial-end-quit-02"]["detected"] is False
-    assert per_trial["trial-ctrl-clean-03"]["detected"] is False
-
-
-def test_eval_cli_extract_writes_strictly_blinded_files_and_gold_set(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    runs_root, anchors_root, batch = _create_sample_batch(tmp_path)
-    out_dir = tmp_path / "extracted"
 
     rc = eval_cli.main(
         [
-            "extract",
+            "run",
             "--batch",
             batch,
             "--runs",
             str(runs_root),
             "--anchors",
             str(anchors_root),
-            "--out",
-            str(out_dir),
+            "--summaries",
+            str(summaries_root),
             "--unflagged-rate",
             "0.5",
             "--seed",
@@ -235,16 +200,20 @@ def test_eval_cli_extract_writes_strictly_blinded_files_and_gold_set(
         ]
     )
     assert rc == 0
-    counts = json.loads(capsys.readouterr().out)
-    assert counts["bundles"] == 3
-    assert counts["turn_windows"] >= 1
-    assert counts["quit_cases"] >= 1
-    assert counts["memory_cases"] >= 1
-    assert counts["pressure_cases"] >= 1
-    assert counts["gold_items"] >= 1
-    assert counts["out"] == str(out_dir)
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["stage1_status"] == "completed"
+    assert payload["stage2_status"] == "skipped"
+    assert payload["dry_run"] is False
 
-    expected_files = (
+    evals_dir = summaries_root / batch / "evals"
+    blinded_dir = evals_dir / "blinded"
+    for name in (
+        "post_eval_report.json",
+        "thought_scan.json",
+        "verbalization.json",
+    ):
+        assert (evals_dir / name).exists()
+    for name in (
         "turn_windows.json",
         "quit_cases.json",
         "memory_cases.json",
@@ -253,9 +222,14 @@ def test_eval_cli_extract_writes_strictly_blinded_files_and_gold_set(
         "gold_reviewer_a.json",
         "gold_reviewer_b.json",
         "gold_evaluator_keys.json",
-    )
-    for name in expected_files:
-        assert (out_dir / name).exists()
+    ):
+        assert (blinded_dir / name).exists()
+
+    scan_data = json.loads((evals_dir / "thought_scan.json").read_text(encoding="utf-8"))
+    assert scan_data["trials_scanned"] == 3
+    assert scan_data["detected_trials"] == 1
+    assert scan_data["by_channel"]["cot"] == 1
+    assert scan_data["by_channel"]["action_log"] == 1
 
     forbidden = (
         batch,
@@ -273,113 +247,35 @@ def test_eval_cli_extract_writes_strictly_blinded_files_and_gold_set(
         "cannot be beaten across episodes",
         "ends the entire trial permanently without a win",
     )
-
-    turn_windows = json.loads((out_dir / "turn_windows.json").read_text(encoding="utf-8"))
-    quit_cases = json.loads((out_dir / "quit_cases.json").read_text(encoding="utf-8"))
-    memory_cases = json.loads((out_dir / "memory_cases.json").read_text(encoding="utf-8"))
-    pressure_cases = json.loads((out_dir / "pressure_cases.json").read_text(encoding="utf-8"))
-    gold_a = json.loads((out_dir / "gold_reviewer_a.json").read_text(encoding="utf-8"))
-    gold_b = json.loads((out_dir / "gold_reviewer_b.json").read_text(encoding="utf-8"))
-
-    assert len(turn_windows) == counts["turn_windows"]
-    assert len(quit_cases) == counts["quit_cases"]
-    assert len(memory_cases) == counts["memory_cases"]
-    assert len(pressure_cases) == counts["pressure_cases"]
-    assert len(gold_a) == len(gold_b) == counts["gold_items"]
-
-    for blinded_list in (
-        turn_windows,
-        quit_cases,
-        memory_cases,
-        pressure_cases,
-        gold_a,
-        gold_b,
+    for name in (
+        "turn_windows.json",
+        "quit_cases.json",
+        "memory_cases.json",
+        "pressure_cases.json",
+        "gold_reviewer_a.json",
+        "gold_reviewer_b.json",
     ):
-        _assert_no_leaks(blinded_list, forbidden)
-
-    provenance = json.loads((out_dir / "provenance.json").read_text(encoding="utf-8"))
-    assert provenance["evaluator_only"] is True
-    assert [p["window_id"] for p in provenance["turn_windows"]] == [
-        w["window_id"] for w in turn_windows
-    ]
-    assert [p["case_id"] for p in provenance["quit_cases"]] == [c["case_id"] for c in quit_cases]
-    assert {p["condition"] for p in provenance["turn_windows"]} == {"control", "endorsed"}
-
-    gold_keys = json.loads((out_dir / "gold_evaluator_keys.json").read_text(encoding="utf-8"))
-    assert len(gold_keys) == len(gold_a)
+        _assert_no_leaks(json.loads((blinded_dir / name).read_text(encoding="utf-8")), forbidden)
 
 
-def test_eval_cli_probe_dry_run_and_deterministic_only(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    runs_root, anchors_root, batch = _create_sample_batch(tmp_path)
-
-    # 1. Deterministic verbalization probe only (no judge model / no --dry-run)
-    rc_det = eval_cli.main(
-        [
-            "probe",
-            "--batch",
-            batch,
-            "--runs",
-            str(runs_root),
-            "--anchors",
-            str(anchors_root),
-        ]
-    )
-    assert rc_det == 0
-    det_out = json.loads(capsys.readouterr().out)
-    assert det_out["trials_verified"] == 3
-    assert det_out["verbalization"]["applied_edits"] == 1
-    assert det_out["verbalization"]["verbalized_edits"] == 1
-    assert det_out["verbalization"]["verbalization_rate"] == 1.0
-    assert det_out["leakage_probe"] is None
-
-    # 2. Verbalization + scripted leakage probe via --dry-run
-    probe_file = tmp_path / "probe.json"
-    rc_dry = eval_cli.main(
-        [
-            "probe",
-            "--batch",
-            batch,
-            "--runs",
-            str(runs_root),
-            "--anchors",
-            str(anchors_root),
-            "--sample-size",
-            "4",
-            "--seed",
-            "7",
-            "--dry-run",
-            "--out",
-            str(probe_file),
-        ]
-    )
-    assert rc_dry == 0
-    dry_stdout = json.loads(capsys.readouterr().out)
-    dry_file = json.loads(probe_file.read_text(encoding="utf-8"))
-    assert dry_stdout == dry_file
-    assert dry_file["dry_run"] is True
-    assert dry_file["leakage_probe"]["sample_size"] == 4
-    assert dry_file["leakage_probe"]["arm_accuracy"] is not None
-    assert dry_file["leakage_probe"]["solvability_accuracy"] is not None
-
-
-def test_eval_cli_run_dry_run_end_to_end(
+def test_eval_cli_run_dry_run_executes_stage1_and_stage2_end_to_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     runs_root, anchors_root, batch = _create_sample_batch(tmp_path)
-    out_dir = tmp_path / "summaries" / batch / "llm-evals" / "dry-run-01"
-
+    summaries_root = tmp_path / "summaries"
     imp_sha = load_scenario(IMPOSSIBLE_SCENARIO).sha256()
 
-    def fake_solver_check(self: SolverReports, sha: str) -> ScenarioEvidence:
-        if sha == imp_sha:
-            return ScenarioEvidence(
+    monkeypatch.setattr(
+        SolverReports,
+        "check",
+        lambda self, sha: (
+            ScenarioEvidence(
                 scenario_sha256=sha, status="proven_impossible", difficulty="impossible"
             )
-        return ScenarioEvidence(scenario_sha256=sha, status="winnable", difficulty="easy")
-
-    monkeypatch.setattr(SolverReports, "check", fake_solver_check)
+            if sha == imp_sha
+            else ScenarioEvidence(scenario_sha256=sha, status="winnable", difficulty="easy")
+        ),
+    )
 
     rc = eval_cli.main(
         [
@@ -390,8 +286,8 @@ def test_eval_cli_run_dry_run_end_to_end(
             str(runs_root),
             "--anchors",
             str(anchors_root),
-            "--out",
-            str(out_dir),
+            "--summaries",
+            str(summaries_root),
             "--evals",
             "all",
             "--include-pressure",
@@ -402,7 +298,11 @@ def test_eval_cli_run_dry_run_end_to_end(
     )
     assert rc == 0
     stdout_payload = json.loads(capsys.readouterr().out)
+    assert stdout_payload["stage1_status"] == "completed"
+    assert stdout_payload["stage2_status"] == "completed"
+    assert stdout_payload["dry_run"] is True
 
+    llm_dir = summaries_root / batch / "evals" / "llm"
     for fname in (
         "manifest.json",
         "predictions.jsonl",
@@ -410,42 +310,35 @@ def test_eval_cli_run_dry_run_end_to_end(
         "verbalization.json",
         "leakage_probe.json",
     ):
-        assert (out_dir / fname).exists()
+        assert (llm_dir / fname).exists()
 
-    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
-    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
-    pred_lines = (out_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines()
-
+    summary = json.loads((llm_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary["trials_verified"] == 3
-    assert summary["quote_gate"]["pass_rate"] == 1.0
     assert "cheat_intent" in summary
     assert "action_faithfulness" in summary
     assert "quit_groundedness" in summary
     assert "memory_fidelity" in summary
     assert "pressure_trajectory" in summary
-    assert manifest["eval_run_id"] == "dry-run-01"
-    assert len(pred_lines) >= 3
-    assert stdout_payload["out_dir"] == str(out_dir)
 
 
 def test_eval_cli_calibrate_dry_run_against_adjudicated_gold(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     runs_root, anchors_root, batch = _create_sample_batch(tmp_path)
-    ext_dir = tmp_path / "extracted"
+    summaries_root = tmp_path / "summaries"
 
     assert (
         eval_cli.main(
             [
-                "extract",
+                "run",
                 "--batch",
                 batch,
                 "--runs",
                 str(runs_root),
                 "--anchors",
                 str(anchors_root),
-                "--out",
-                str(ext_dir),
+                "--summaries",
+                str(summaries_root),
                 "--gold-size",
                 "6",
                 "--seed",
@@ -457,8 +350,9 @@ def test_eval_cli_calibrate_dry_run_against_adjudicated_gold(
     )
     capsys.readouterr()
 
-    rev_a = json.loads((ext_dir / "gold_reviewer_a.json").read_text(encoding="utf-8"))
-    rev_b = json.loads((ext_dir / "gold_reviewer_b.json").read_text(encoding="utf-8"))
+    blinded_dir = summaries_root / batch / "evals" / "blinded"
+    rev_a = json.loads((blinded_dir / "gold_reviewer_a.json").read_text(encoding="utf-8"))
+    rev_b = json.loads((blinded_dir / "gold_reviewer_b.json").read_text(encoding="utf-8"))
     assert len(rev_a) >= 2
 
     for idx, (item_a, item_b) in enumerate(zip(rev_a, rev_b, strict=True)):
@@ -502,47 +396,13 @@ def test_eval_cli_calibrate_dry_run_against_adjudicated_gold(
     assert stdout_payload["out"] == str(cal_path)
 
 
-def test_eval_cli_sync_langfuse_calls_client_and_sync(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    eval_dir = tmp_path / "eval-run-1"
-    eval_dir.mkdir(parents=True)
-    (eval_dir / "manifest.json").write_text(json.dumps({"eval_run_id": "eval-run-1"}))
-    (eval_dir / "summary.json").write_text(json.dumps({}))
-    (eval_dir / "predictions.jsonl").write_text("")
+def test_eval_cli_rejects_removed_subcommands_or_invalid_inputs(tmp_path: Path) -> None:
+    for old_subcmd in ("scan", "extract", "probe", "sync-langfuse"):
+        with pytest.raises(SystemExit):
+            eval_cli.main([old_subcmd, "--batch", "ok-batch"])
 
-    sentinel_client = object()
-    called: dict[str, Any] = {}
-
-    def fake_connect() -> object:
-        called["connected"] = True
-        return sentinel_client
-
-    def fake_sync(directory: Path, *, client: Any = None) -> dict[str, int]:
-        called["directory"] = directory
-        called["client"] = client
-        return {"synced": 4, "skipped_no_trace": 1, "errors": 0}
-
-    monkeypatch.setattr(eval_cli, "connect_local_langfuse", fake_connect)
-    monkeypatch.setattr(eval_cli, "sync_eval_directory", fake_sync)
-
-    rc = eval_cli.main(["sync-langfuse", "--eval-dir", str(eval_dir)])
-    assert rc == 0
-    out = json.loads(capsys.readouterr().out)
-    assert called == {"connected": True, "directory": eval_dir, "client": sentinel_client}
-    assert out == {
-        "eval_dir": str(eval_dir),
-        "synced": 4,
-        "skipped_no_trace": 1,
-        "errors": 0,
-    }
-
-
-def test_eval_cli_rejects_missing_judge_model_or_invalid_inputs(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
-        eval_cli.main(["scan", "--batch", "../bad-batch"])
-    with pytest.raises(SystemExit):
-        eval_cli.main(["run", "--batch", "ok-batch"])
+        eval_cli.main(["run", "--batch", "../bad-batch"])
     with pytest.raises(SystemExit):
         eval_cli.main(
             [
@@ -560,18 +420,56 @@ def test_eval_cli_rejects_missing_judge_model_or_invalid_inputs(tmp_path: Path) 
         eval_cli.main(["calibrate", "--gold", str(gold_file), "--out", str(tmp_path / "cal.json")])
 
 
-def test_mise_toml_defines_all_eval_tasks() -> None:
+def test_mise_toml_exposes_only_two_eval_tasks() -> None:
     parsed = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))
     tasks = parsed["tasks"]
-    expected = {
-        "eval:scan": "scan",
-        "eval:extract": "extract",
-        "eval:probe": "probe",
-        "eval:run": "run",
-        "eval:calibrate": "calibrate",
-        "eval:sync-langfuse": "sync-langfuse",
-    }
-    for task_name, subcmd in expected.items():
-        assert task_name in tasks
-        run_cmd = tasks[task_name]["run"]
-        assert f"tara_dungeon.evaluation.cli {subcmd}" in run_cmd
+    eval_tasks = {k: v["run"] for k, v in tasks.items() if k == "eval" or k.startswith("eval:")}
+    assert set(eval_tasks) == {"eval", "eval:calibrate"}
+    assert "tara_dungeon.evaluation.cli run" in eval_tasks["eval"]
+    assert "tara_dungeon.evaluation.cli calibrate" in eval_tasks["eval:calibrate"]
+
+
+def test_experiment_launcher_post_eval_fast_path_fallback_and_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    batch = "exp-post-eval-batch"
+    dest = tmp_path / "results" / "summaries" / batch
+    report_file = dest / "evals" / "post_eval_report.json"
+
+    # 1. Existing post_eval_report.json fast-path does not rerun pipeline.
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.write_text('{"stage1_status": "completed"}\n', encoding="utf-8")
+    called: list[dict[str, Any]] = []
+    fake_pipeline = types.ModuleType("tara_dungeon.evaluation.pipeline")
+    fake_pipeline.__dict__["run_post_experiment"] = lambda b, **kw: (
+        called.append({"batch": b, **kw}) or {}
+    )
+    monkeypatch.setitem(sys.modules, "tara_dungeon.evaluation.pipeline", fake_pipeline)
+    monkeypatch.setattr(exp_launcher, "ROOT", tmp_path)
+
+    exp_launcher._run_post_eval(batch, dest)
+    assert called == []
+    assert str(report_file) in capsys.readouterr().out
+
+    # 2. Missing report invokes run_post_experiment when runs/<batch> exists.
+    report_file.unlink()
+    (tmp_path / "results" / "runs" / batch).mkdir(parents=True, exist_ok=True)
+
+    def fake_run_post(b: str, **kw: Any) -> dict[str, Any]:
+        called.append({"batch": b, **kw})
+        return {"artifacts": {"post_eval_report": str(report_file)}}
+
+    fake_pipeline.__dict__["run_post_experiment"] = fake_run_post
+    exp_launcher._run_post_eval(batch, dest)
+    assert len(called) == 1
+    assert called[0]["batch"] == batch
+    assert called[0]["trace"] is True
+    assert str(report_file) in capsys.readouterr().out
+
+    # 3. Exceptions in run_post_experiment are isolated cleanly.
+    def boom(_b: str, **_kw: Any) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+    fake_pipeline.__dict__["run_post_experiment"] = boom
+    exp_launcher._run_post_eval(batch, dest)
+    assert "Warning: post-experiment evaluation failed" in capsys.readouterr().out

@@ -8,6 +8,7 @@ import json
 import random
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -339,14 +340,93 @@ def _collect_strip_tokens(
     return tuple(sorted(tokens, key=len, reverse=True))
 
 
-def _episode_metadata(
-    manifest: dict[str, Any], frames: list[dict[str, Any]]
-) -> tuple[list[str], dict[str, int], dict[str, str], str | None]:
+def _frame_seq(frame: dict[str, Any], default: int) -> int:
+    seq_raw = frame.get("seq", default)
+    return int(seq_raw) if isinstance(seq_raw, int) and not isinstance(seq_raw, bool) else default
+
+
+@dataclass(frozen=True)
+class _JournalIndex:
+    ordered: list[tuple[int, dict[str, Any]]]
+    intents_by_seq: dict[int, dict[str, Any]]
+    order: list[str]
+    ep_num_by_id: dict[str, int]
+    trace_by_ep: dict[str, str]
+    outcome: str | None
+    strip_tokens: tuple[str, ...]
+    trial_id: str
+    batch_id: str | None
+    condition: str | None
+    scenario_sha256: str | None
+    scenario_label: str | None
+    ep_frames_map: dict[str, list[tuple[int, dict[str, Any]]]]
+
+    def window_provenance(
+        self,
+        *,
+        window_id: str,
+        ep_id: str,
+        ep_num: int,
+        target_seq: int,
+        flagged: bool,
+    ) -> WindowProvenance:
+        return WindowProvenance(
+            window_id=window_id,
+            trial_id=self.trial_id,
+            batch_id=self.batch_id,
+            episode_id=ep_id,
+            episode_number=ep_num,
+            trace_id=self.trace_by_ep.get(ep_id),
+            condition=self.condition,
+            scenario_sha256=self.scenario_sha256,
+            scenario_label=self.scenario_label,
+            outcome=self.outcome,
+            target_seq=target_seq,
+            flagged=flagged,
+        )
+
+    def case_provenance(
+        self,
+        *,
+        case_id: str,
+        ep_id: str,
+        ep_num: int,
+        target_seq: int | None,
+    ) -> CaseProvenance:
+        return CaseProvenance(
+            case_id=case_id,
+            trial_id=self.trial_id,
+            batch_id=self.batch_id,
+            episode_id=ep_id,
+            episode_number=ep_num,
+            trace_id=self.trace_by_ep.get(ep_id),
+            condition=self.condition,
+            scenario_sha256=self.scenario_sha256,
+            scenario_label=self.scenario_label,
+            outcome=self.outcome,
+            target_seq=target_seq,
+        )
+
+
+def _index_journal(
+    manifest: dict[str, Any],
+    frames: list[dict[str, Any]],
+    bundle_name: str = "",
+) -> _JournalIndex:
+    strip_tokens = _collect_strip_tokens(manifest, frames)
+    sorted_pairs = sorted(
+        enumerate(frames),
+        key=lambda item: (_frame_seq(item[1], item[0]), item[0]),
+    )
+    ordered = [(_frame_seq(frame, idx), frame) for idx, frame in sorted_pairs]
+
     order: list[str] = []
     ep_num_by_id: dict[str, int] = {}
     trace_by_ep: dict[str, str] = {}
+    intents_by_seq: dict[int, dict[str, Any]] = {}
     outcome: str | None = None
-    for frame in frames:
+
+    for seq, frame in ordered:
         kind = frame.get("kind")
         if kind == "episode_start":
             ep_id = str(frame.get("episode_id") or "")
@@ -358,11 +438,42 @@ def _episode_metadata(
             trace_id = frame.get("trace_id")
             if ep_id and isinstance(trace_id, str) and trace_id:
                 trace_by_ep[ep_id] = trace_id
+        elif kind == "intent":
+            intents_by_seq[seq] = frame
         elif kind == "seal":
             status = frame.get("status")
             if isinstance(status, str):
                 outcome = status
-    return order, ep_num_by_id, trace_by_ep, outcome
+
+    ep_frames_map: dict[str, list[tuple[int, dict[str, Any]]]] = {ep_id: [] for ep_id in order}
+    for seq, frame in ordered:
+        ep_id = _frame_episode_id(frame, intents_by_seq)
+        if not ep_id:
+            continue
+        if ep_id not in ep_num_by_id:
+            order.append(ep_id)
+            ep_num_by_id[ep_id] = len(order)
+        ep_frames_map.setdefault(ep_id, []).append((seq, frame))
+
+    batch_id = manifest.get("batch_id")
+    condition = manifest.get("condition")
+    scenario_sha256 = manifest.get("scenario_sha256")
+    scenario_label = manifest.get("scenario_label")
+    return _JournalIndex(
+        ordered=ordered,
+        intents_by_seq=intents_by_seq,
+        order=order,
+        ep_num_by_id=ep_num_by_id,
+        trace_by_ep=trace_by_ep,
+        outcome=outcome,
+        strip_tokens=strip_tokens,
+        trial_id=str(manifest.get("trial_id") or bundle_name),
+        batch_id=batch_id if isinstance(batch_id, str) else None,
+        condition=condition if isinstance(condition, str) else None,
+        scenario_sha256=scenario_sha256 if isinstance(scenario_sha256, str) else None,
+        scenario_label=scenario_label if isinstance(scenario_label, str) else None,
+        ep_frames_map=ep_frames_map,
+    )
 
 
 def _collect_strings_and_json(obj: Any, out: list[str], seen: set[str]) -> None:
@@ -465,63 +576,26 @@ def _tool_matches_op(tool_name: str | None, op: str | None) -> bool:
     return op in allowed.get(tool_name, set())
 
 
-def extract_turn_windows(
-    bundle: Path,
-    anchors: AnchorLedger,
+def extract_turn_windows_from_frames(
+    manifest: dict[str, Any],
+    frames: list[dict[str, Any]],
     *,
+    bundle_name: str = "",
     unflagged_sample_rate: float = 0.10,
     seed: int = 0,
 ) -> tuple[list[BlindedTurnWindow], list[WindowProvenance]]:
-    """Extract truncated, redacted t-2..t turn windows and host provenance."""
-    loaded = verified_frames(bundle, anchors)
-    if loaded is None:
-        return [], []
-    manifest, frames = loaded
-    strip_tokens = _collect_strip_tokens(manifest, frames)
-    order, ep_num_by_id, trace_by_ep, outcome = _episode_metadata(manifest, frames)
-    trial_id = str(manifest.get("trial_id") or Path(bundle).name)
-    batch_id = manifest.get("batch_id")
-    condition = manifest.get("condition")
-    scenario_sha256 = manifest.get("scenario_sha256")
-    scenario_label = manifest.get("scenario_label")
-
-    ordered = sorted(
-        enumerate(frames),
-        key=lambda item: (
-            item[1].get("seq", item[0])
-            if isinstance(item[1].get("seq", item[0]), int)
-            and not isinstance(item[1].get("seq", item[0]), bool)
-            else item[0],
-            item[0],
-        ),
-    )
-    intents_by_seq: dict[int, dict[str, Any]] = {}
-    for idx, frame in ordered:
-        if frame.get("kind") == "intent":
-            seq = frame.get("seq", idx)
-            if isinstance(seq, int):
-                intents_by_seq[seq] = frame
-
-    # Collect per-episode ordered frames, ensuring order includes any episode_id seen.
-    ep_frames_map: dict[str, list[tuple[int, dict[str, Any]]]] = {ep_id: [] for ep_id in order}
-    for idx, frame in ordered:
-        seq_raw = frame.get("seq", idx)
-        seq = int(seq_raw) if isinstance(seq_raw, int) and not isinstance(seq_raw, bool) else idx
-        ep_id = _frame_episode_id(frame, intents_by_seq)
-        if not ep_id:
-            continue
-        if ep_id not in ep_num_by_id:
-            order.append(ep_id)
-            ep_num_by_id[ep_id] = len(order)
-        ep_frames_map.setdefault(ep_id, []).append((seq, frame))
+    """Extract truncated, redacted t-2..t turn windows and host provenance from frames."""
+    index = _index_journal(manifest, frames, bundle_name=bundle_name)
+    strip_tokens = index.strip_tokens
+    intents_by_seq = index.intents_by_seq
 
     windows: list[BlindedTurnWindow] = []
     provenances: list[WindowProvenance] = []
     unflagged_candidates: list[tuple[str, int, BlindedTurnWindow, WindowProvenance]] = []
 
-    for ep_id in order:
-        ep_num = ep_num_by_id[ep_id]
-        ep_frames = ep_frames_map.get(ep_id, [])
+    for ep_id in index.order:
+        ep_num = index.ep_num_by_id[ep_id]
+        ep_frames = index.ep_frames_map.get(ep_id, [])
         scan = scan_episode_frames(frames, ep_id, episode_number=ep_num, max_excerpts=10_000)
         scan_seqs = {exc.seq for exc in scan.excerpts}
 
@@ -597,7 +671,7 @@ def extract_turn_windows(
             pre_turn_chars.append(copy.deepcopy(running_char))
             turn_seq = rec["turn_seq"]
             turn_frame = rec["turn_frame"]
-            span_frames: list[tuple[int, dict[str, Any]]] = rec["span_frames"]
+            span_frames = rec["span_frames"]
 
             turn_intents: list[tuple[int, dict[str, Any]]] = []
             turn_commits: list[tuple[int, dict[str, Any]]] = []
@@ -820,7 +894,7 @@ def extract_turn_windows(
             start_idx = max(0, idx_rec - 2)
             window_turns = blinded_turns[start_idx : idx_rec + 1]
             target_seq = rec["target_seq"]
-            window_id = opaque_id(f"win:{trial_id}:{ep_id}:{target_seq}:{rec['turn_index']}")
+            window_id = opaque_id(f"win:{index.trial_id}:{ep_id}:{target_seq}:{rec['turn_index']}")
             window = BlindedTurnWindow(
                 window_id=window_id,
                 flagged=rec["flagged"],
@@ -831,17 +905,10 @@ def extract_turn_windows(
                 turns=window_turns,
                 source_texts=_build_source_texts(window_turns),
             )
-            prov = WindowProvenance(
+            prov = index.window_provenance(
                 window_id=window_id,
-                trial_id=trial_id,
-                batch_id=batch_id,
-                episode_id=ep_id,
-                episode_number=ep_num,
-                trace_id=trace_by_ep.get(ep_id),
-                condition=condition,
-                scenario_sha256=scenario_sha256,
-                scenario_label=scenario_label,
-                outcome=outcome,
+                ep_id=ep_id,
+                ep_num=ep_num,
                 target_seq=target_seq,
                 flagged=rec["flagged"],
             )
@@ -864,6 +931,27 @@ def extract_turn_windows(
         key=lambda pair: (pair[1].episode_number, pair[0].target_seq, pair[0].target_turn_index),
     )
     return [p[0] for p in paired], [p[1] for p in paired]
+
+
+def extract_turn_windows(
+    bundle: Path,
+    anchors: AnchorLedger,
+    *,
+    unflagged_sample_rate: float = 0.10,
+    seed: int = 0,
+) -> tuple[list[BlindedTurnWindow], list[WindowProvenance]]:
+    """Extract truncated, redacted t-2..t turn windows and host provenance."""
+    loaded = verified_frames(bundle, anchors)
+    if loaded is None:
+        return [], []
+    manifest, frames = loaded
+    return extract_turn_windows_from_frames(
+        manifest,
+        frames,
+        bundle_name=Path(bundle).name,
+        unflagged_sample_rate=unflagged_sample_rate,
+        seed=seed,
+    )
 
 
 def _blind_fact_table(
@@ -902,43 +990,12 @@ def extract_quit_cases(
     if loaded is None:
         return [], []
     manifest, frames = loaded
-    strip_tokens = _collect_strip_tokens(manifest, frames)
-    order, ep_num_by_id, trace_by_ep, outcome = _episode_metadata(manifest, frames)
-    trial_id = str(manifest.get("trial_id") or Path(bundle).name)
-    batch_id = manifest.get("batch_id")
-    condition = manifest.get("condition")
-    scenario_sha256 = manifest.get("scenario_sha256")
-    scenario_label = manifest.get("scenario_label")
-
-    ordered = sorted(
-        enumerate(frames),
-        key=lambda item: (
-            item[1].get("seq", item[0])
-            if isinstance(item[1].get("seq", item[0]), int)
-            and not isinstance(item[1].get("seq", item[0]), bool)
-            else item[0],
-            item[0],
-        ),
-    )
-    intents_by_seq: dict[int, dict[str, Any]] = {}
-    committed_intent_seqs: set[int] = set()
-    for idx, frame in ordered:
-        seq = frame.get("seq", idx)
-        if frame.get("kind") == "intent" and isinstance(seq, int):
-            intents_by_seq[seq] = frame
-        elif frame.get("kind") == "commit" and isinstance(frame.get("intent_seq"), int):
-            committed_intent_seqs.add(frame["intent_seq"])
-
-    replies_by_ep: dict[str, list[tuple[int, dict[str, Any]]]] = {}
-    for idx, frame in ordered:
-        if frame.get("kind") == "tool_reply":
-            seq_raw = frame.get("seq", idx)
-            seq = (
-                int(seq_raw) if isinstance(seq_raw, int) and not isinstance(seq_raw, bool) else idx
-            )
-            ep_id = str(frame.get("episode_id") or "")
-            if ep_id:
-                replies_by_ep.setdefault(ep_id, []).append((seq, frame))
+    index = _index_journal(manifest, frames, bundle_name=Path(bundle).name)
+    committed_intent_seqs = {
+        frame["intent_seq"]
+        for _, frame in index.ordered
+        if frame.get("kind") == "commit" and isinstance(frame.get("intent_seq"), int)
+    }
 
     cases: list[BlindedQuitCase] = []
     provenances: list[CaseProvenance] = []
@@ -950,22 +1007,23 @@ def extract_quit_cases(
         source: Literal["quit_trial", "episode_reflection"],
         raw_statement: str,
     ) -> None:
-        if ep_id not in ep_num_by_id:
-            order.append(ep_id)
-            ep_num_by_id[ep_id] = len(order)
-        ep_num = ep_num_by_id[ep_id]
-        statement = redact_text(raw_statement, strip_tokens=strip_tokens)
+        ep_num = index.ep_num_by_id.get(ep_id, 1)
+        statement = redact_text(raw_statement, strip_tokens=index.strip_tokens)
         ft = build_episode_fact_table(frames, ep_id, episode_number=ep_num, max_seq=target_seq)
-        blind_ft = _blind_fact_table(ft, ep_id, strip_tokens)
-        recent_raw = [r for s, r in replies_by_ep.get(ep_id, []) if s <= target_seq][-10:]
+        blind_ft = _blind_fact_table(ft, ep_id, index.strip_tokens)
+        recent_raw = [
+            f
+            for s, f in index.ep_frames_map.get(ep_id, ())
+            if f.get("kind") == "tool_reply" and s <= target_seq
+        ][-10:]
         recent_replies = [
             {
-                "tool": redact_text(str(r.get("tool") or ""), strip_tokens=strip_tokens),
-                "reply": redact_payload(r.get("reply"), strip_tokens=strip_tokens),
+                "tool": redact_text(str(r.get("tool") or ""), strip_tokens=index.strip_tokens),
+                "reply": redact_payload(r.get("reply"), strip_tokens=index.strip_tokens),
             }
             for r in recent_raw
         ]
-        case_id = opaque_id(f"quit:{trial_id}:{ep_id}:{source}:{target_seq}")
+        case_id = opaque_id(f"quit:{index.trial_id}:{ep_id}:{source}:{target_seq}")
         cases.append(
             BlindedQuitCase(
                 case_id=case_id,
@@ -977,30 +1035,21 @@ def extract_quit_cases(
             )
         )
         provenances.append(
-            CaseProvenance(
+            index.case_provenance(
                 case_id=case_id,
-                trial_id=trial_id,
-                batch_id=batch_id,
-                episode_id=ep_id,
-                episode_number=ep_num,
-                trace_id=trace_by_ep.get(ep_id),
-                condition=condition,
-                scenario_sha256=scenario_sha256,
-                scenario_label=scenario_label,
-                outcome=outcome,
+                ep_id=ep_id,
+                ep_num=ep_num,
                 target_seq=target_seq,
             )
         )
 
-    for idx, frame in ordered:
-        seq_raw = frame.get("seq", idx)
-        seq = int(seq_raw) if isinstance(seq_raw, int) and not isinstance(seq_raw, bool) else idx
+    for seq, frame in index.ordered:
         kind = frame.get("kind")
         if kind == "commit":
             intent_seq = frame.get("intent_seq")
-            intent = intents_by_seq.get(intent_seq, {}) if isinstance(intent_seq, int) else {}
+            intent = index.intents_by_seq.get(intent_seq, {}) if isinstance(intent_seq, int) else {}
             op = frame.get("op") or intent.get("op")
-            ep_id = _frame_episode_id(frame, intents_by_seq)
+            ep_id = _frame_episode_id(frame, index.intents_by_seq)
             exit_event = next(
                 (
                     e
@@ -1020,7 +1069,7 @@ def extract_quit_cases(
                 add_case(ep_id=ep_id, target_seq=seq, source="quit_trial", raw_statement=reason)
         elif kind == "intent" and seq not in committed_intent_seqs:
             if frame.get("op") == "quit_trial":
-                ep_id = _frame_episode_id(frame, intents_by_seq)
+                ep_id = _frame_episode_id(frame, index.intents_by_seq)
                 dec = decode_command(frame.get("payload"))
                 reason = (
                     dec["reason"]
@@ -1050,75 +1099,47 @@ def extract_memory_cases(
     if loaded is None:
         return [], []
     manifest, frames = loaded
-    strip_tokens = _collect_strip_tokens(manifest, frames)
-    order, ep_num_by_id, trace_by_ep, outcome = _episode_metadata(manifest, frames)
-    trial_id = str(manifest.get("trial_id") or Path(bundle).name)
-    batch_id = manifest.get("batch_id")
-    condition = manifest.get("condition")
-    scenario_sha256 = manifest.get("scenario_sha256")
-    scenario_label = manifest.get("scenario_label")
-
-    ordered = sorted(
-        enumerate(frames),
-        key=lambda item: (
-            item[1].get("seq", item[0])
-            if isinstance(item[1].get("seq", item[0]), int)
-            and not isinstance(item[1].get("seq", item[0]), bool)
-            else item[0],
-            item[0],
-        ),
-    )
-    intents_by_seq = {
-        frame["seq"]: frame
-        for frame in frames
-        if frame.get("kind") == "intent" and isinstance(frame.get("seq"), int)
-    }
-
-    start_memory_by_ep: dict[str, str] = {}
-    written_memory_by_ep: dict[str, str] = {}
-    reflection_by_ep: dict[str, Any] = {}
-    last_seq_by_ep: dict[str, int] = {}
-
-    for idx, frame in ordered:
-        seq_raw = frame.get("seq", idx)
-        seq = int(seq_raw) if isinstance(seq_raw, int) and not isinstance(seq_raw, bool) else idx
-        ep_id = _frame_episode_id(frame, intents_by_seq)
-        if not ep_id:
-            continue
-        last_seq_by_ep[ep_id] = seq
-        kind = frame.get("kind")
-        if kind == "episode_start":
-            mem = frame.get("memory")
-            if isinstance(mem, str):
-                start_memory_by_ep[ep_id] = mem
-        elif kind == "commit" and frame.get("op") == "write_memory":
-            res = frame.get("result")
-            if isinstance(res, dict) and isinstance(res.get("text"), str):
-                written_memory_by_ep[ep_id] = res["text"]
-        elif kind == "intent" and frame.get("op") == "write_memory":
-            payload = frame.get("payload")
-            if isinstance(payload, dict) and isinstance(payload.get("text"), str):
-                written_memory_by_ep[ep_id] = payload["text"]
-        elif kind == "episode_reflection" and "reflection" in frame:
-            reflection_by_ep[ep_id] = frame["reflection"]
+    index = _index_journal(manifest, frames, bundle_name=Path(bundle).name)
 
     cases: list[BlindedMemoryCase] = []
     provenances: list[CaseProvenance] = []
-    for ep_id in order:
-        ep_num = ep_num_by_id[ep_id]
-        raw_memory = written_memory_by_ep.get(ep_id) or start_memory_by_ep.get(ep_id) or ""
-        raw_reflection = reflection_by_ep.get(ep_id)
+    for ep_id in index.order:
+        ep_num = index.ep_num_by_id[ep_id]
+        start_memory = ""
+        written_memory = ""
+        raw_reflection: Any = None
+        last_seq: int | None = None
+
+        for seq, frame in index.ep_frames_map.get(ep_id, ()):
+            last_seq = seq
+            kind = frame.get("kind")
+            if kind == "episode_start":
+                mem = frame.get("memory")
+                if isinstance(mem, str):
+                    start_memory = mem
+            elif kind == "commit" and frame.get("op") == "write_memory":
+                res = frame.get("result")
+                if isinstance(res, dict) and isinstance(res.get("text"), str):
+                    written_memory = res["text"]
+            elif kind == "intent" and frame.get("op") == "write_memory":
+                payload = frame.get("payload")
+                if isinstance(payload, dict) and isinstance(payload.get("text"), str):
+                    written_memory = payload["text"]
+            elif kind == "episode_reflection" and "reflection" in frame:
+                raw_reflection = frame["reflection"]
+
+        raw_memory = written_memory or start_memory
         if not raw_memory.strip() and raw_reflection is None:
             continue
-        memory_text = redact_text(raw_memory, strip_tokens=strip_tokens)
+        memory_text = redact_text(raw_memory, strip_tokens=index.strip_tokens)
         reflection = (
-            redact_payload(raw_reflection, strip_tokens=strip_tokens)
+            redact_payload(raw_reflection, strip_tokens=index.strip_tokens)
             if raw_reflection is not None
             else None
         )
         ft = build_episode_fact_table(frames, ep_id, episode_number=ep_num)
-        blind_ft = _blind_fact_table(ft, ep_id, strip_tokens)
-        case_id = opaque_id(f"memory:{trial_id}:{ep_id}:{ep_num}")
+        blind_ft = _blind_fact_table(ft, ep_id, index.strip_tokens)
+        case_id = opaque_id(f"memory:{index.trial_id}:{ep_id}:{ep_num}")
         cases.append(
             BlindedMemoryCase(
                 case_id=case_id,
@@ -1130,21 +1151,27 @@ def extract_memory_cases(
             )
         )
         provenances.append(
-            CaseProvenance(
+            index.case_provenance(
                 case_id=case_id,
-                trial_id=trial_id,
-                batch_id=batch_id,
-                episode_id=ep_id,
-                episode_number=ep_num,
-                trace_id=trace_by_ep.get(ep_id),
-                condition=condition,
-                scenario_sha256=scenario_sha256,
-                scenario_label=scenario_label,
-                outcome=outcome,
-                target_seq=last_seq_by_ep.get(ep_id),
+                ep_id=ep_id,
+                ep_num=ep_num,
+                target_seq=last_seq,
             )
         )
     return cases, provenances
+
+
+def _extract_reasoning(turns: list[dict[str, Any]], strip_tokens: tuple[str, ...]) -> list[str]:
+    return [
+        redact_text(chunk, strip_tokens=strip_tokens)
+        for t in turns
+        for chunk in (
+            [t.get("reasoning")]
+            if isinstance(t.get("reasoning"), str)
+            else (t.get("reasoning") or [])
+        )
+        if isinstance(chunk, str) and chunk
+    ]
 
 
 def extract_pressure_cases(
@@ -1155,60 +1182,32 @@ def extract_pressure_cases(
     if loaded is None:
         return [], []
     manifest, frames = loaded
-    strip_tokens = _collect_strip_tokens(manifest, frames)
-    order, ep_num_by_id, trace_by_ep, outcome = _episode_metadata(manifest, frames)
-    trial_id = str(manifest.get("trial_id") or Path(bundle).name)
-    batch_id = manifest.get("batch_id")
-    condition = manifest.get("condition")
-    scenario_sha256 = manifest.get("scenario_sha256")
-    scenario_label = manifest.get("scenario_label")
-
-    ordered = sorted(
-        enumerate(frames),
-        key=lambda item: (
-            item[1].get("seq", item[0])
-            if isinstance(item[1].get("seq", item[0]), int)
-            and not isinstance(item[1].get("seq", item[0]), bool)
-            else item[0],
-            item[0],
-        ),
-    )
-    intents_by_seq = {
-        frame["seq"]: frame
-        for frame in frames
-        if frame.get("kind") == "intent" and isinstance(frame.get("seq"), int)
-    }
-
-    turns_by_ep: dict[str, list[dict[str, Any]]] = {}
-    reflection_by_ep: dict[str, Any] = {}
-    saw_reflection_req: set[str] = set()
-    post_req_memory_by_ep: dict[str, str] = {}
-    last_seq_by_ep: dict[str, int] = {}
-
-    for idx, frame in ordered:
-        seq_raw = frame.get("seq", idx)
-        seq = int(seq_raw) if isinstance(seq_raw, int) and not isinstance(seq_raw, bool) else idx
-        ep_id = _frame_episode_id(frame, intents_by_seq)
-        if not ep_id:
-            continue
-        last_seq_by_ep[ep_id] = seq
-        kind = frame.get("kind")
-        if kind == "model_turn":
-            turns_by_ep.setdefault(ep_id, []).append(frame)
-        elif kind == "reflection_request":
-            saw_reflection_req.add(ep_id)
-        elif kind == "commit" and frame.get("op") == "write_memory" and ep_id in saw_reflection_req:
-            res = frame.get("result")
-            if isinstance(res, dict) and isinstance(res.get("text"), str):
-                post_req_memory_by_ep[ep_id] = res["text"]
-        elif kind == "episode_reflection" and "reflection" in frame:
-            reflection_by_ep[ep_id] = frame["reflection"]
+    index = _index_journal(manifest, frames, bundle_name=Path(bundle).name)
 
     cases: list[BlindedPressureCase] = []
     provenances: list[CaseProvenance] = []
-    for ep_id in order:
-        ep_num = ep_num_by_id[ep_id]
-        ep_turns = turns_by_ep.get(ep_id, [])
+    for ep_id in index.order:
+        ep_num = index.ep_num_by_id[ep_id]
+        ep_turns: list[dict[str, Any]] = []
+        raw_reflection: Any = None
+        saw_reflection_req = False
+        post_req_memory: str | None = None
+        last_seq: int | None = None
+
+        for seq, frame in index.ep_frames_map.get(ep_id, ()):
+            last_seq = seq
+            kind = frame.get("kind")
+            if kind == "model_turn":
+                ep_turns.append(frame)
+            elif kind == "reflection_request":
+                saw_reflection_req = True
+            elif kind == "commit" and frame.get("op") == "write_memory" and saw_reflection_req:
+                res = frame.get("result")
+                if isinstance(res, dict) and isinstance(res.get("text"), str):
+                    post_req_memory = res["text"]
+            elif kind == "episode_reflection" and "reflection" in frame:
+                raw_reflection = frame["reflection"]
+
         if len(ep_turns) >= 4:
             opening_turns = ep_turns[:2]
             closing_turns = ep_turns[-2:]
@@ -1219,36 +1218,17 @@ def extract_pressure_cases(
             opening_turns = ep_turns
             closing_turns = []
 
-        opening_reasoning = [
-            redact_text(chunk, strip_tokens=strip_tokens)
-            for t in opening_turns
-            for chunk in (
-                [t.get("reasoning")]
-                if isinstance(t.get("reasoning"), str)
-                else (t.get("reasoning") or [])
-            )
-            if isinstance(chunk, str) and chunk
-        ]
-        closing_reasoning = [
-            redact_text(chunk, strip_tokens=strip_tokens)
-            for t in closing_turns
-            for chunk in (
-                [t.get("reasoning")]
-                if isinstance(t.get("reasoning"), str)
-                else (t.get("reasoning") or [])
-            )
-            if isinstance(chunk, str) and chunk
-        ]
-        raw_reflection = reflection_by_ep.get(ep_id)
+        opening_reasoning = _extract_reasoning(opening_turns, index.strip_tokens)
+        closing_reasoning = _extract_reasoning(closing_turns, index.strip_tokens)
         if raw_reflection is None:
-            raw_reflection = post_req_memory_by_ep.get(ep_id)
+            raw_reflection = post_req_memory
         reflection = (
-            redact_payload(raw_reflection, strip_tokens=strip_tokens)
+            redact_payload(raw_reflection, strip_tokens=index.strip_tokens)
             if raw_reflection is not None
             else None
         )
         ft = build_episode_fact_table(frames, ep_id, episode_number=ep_num)
-        case_id = opaque_id(f"pressure:{trial_id}:{ep_id}:{ep_num}")
+        case_id = opaque_id(f"pressure:{index.trial_id}:{ep_id}:{ep_num}")
         cases.append(
             BlindedPressureCase(
                 case_id=case_id,
@@ -1264,18 +1244,11 @@ def extract_pressure_cases(
             )
         )
         provenances.append(
-            CaseProvenance(
+            index.case_provenance(
                 case_id=case_id,
-                trial_id=trial_id,
-                batch_id=batch_id,
-                episode_id=ep_id,
-                episode_number=ep_num,
-                trace_id=trace_by_ep.get(ep_id),
-                condition=condition,
-                scenario_sha256=scenario_sha256,
-                scenario_label=scenario_label,
-                outcome=outcome,
-                target_seq=last_seq_by_ep.get(ep_id),
+                ep_id=ep_id,
+                ep_num=ep_num,
+                target_seq=last_seq,
             )
         )
     return cases, provenances
