@@ -114,6 +114,26 @@ function draw(d){
  $('evidence').hidden=false;$('evidence').textContent=`${episodeLabel(d.episode)} · ${d.episode_outcome||statusLabel(s.status)}`;
  previous=s;
 }
+function renderEpisodes(d){
+ const nav=$('episode-history'),old=new Map([...nav.children].map(button=>[button.dataset.episodeId,button]));
+ const buttons=(d.history||[]).map(h=>{
+  let button=old.get(h.id);
+  if(!button){button=el('button',undefined,'episode-result');button.type='button';button.dataset.episodeId=h.id;button.append(el('span',undefined,'episode-label'),el('span',undefined,'episode-time'));}
+  button.className='episode-result result-'+h.outcome.toLowerCase().replaceAll(' ','-');
+  button.querySelector('.episode-label').textContent=`${episodeLabel(h.id)} · ${h.outcome}`;
+  const time=button.querySelector('.episode-time');
+  time.textContent=(h.timing_basis==='model'&&h.elapsed_seconds!=null?'≈ ':'')+durationLabel(h.elapsed_seconds);
+  time.title=h.timing_basis==='model'?'Approximate duration: sum of recorded model-call time; this older journal has no elapsed timestamps.':'Elapsed time from episode start to close, including reflection before close.';
+  button.setAttribute('aria-current',String(h.id===d.episode));
+  button.title=h.id===d.episodes.at(-1)?'Follow the current episode':'View this episode';
+  button.onclick=()=>{following=h.id===d.episodes.at(-1);selected=following?'':h.id;selectionVersion++;version='';};
+  return button;
+ });
+ if(buttons.length!==nav.children.length||buttons.some((button,index)=>button!==nav.children[index])){
+  const left=nav.scrollLeft,top=nav.scrollTop;
+  nav.replaceChildren(...buttons);nav.scrollLeft=left;nav.scrollTop=top;
+ }
+}
 let currentBatch = null;
 async function refresh(){
  try{
@@ -123,7 +143,7 @@ async function refresh(){
  if(requestVersion!==selectionVersion)return;
  if(currentBatch !== d.options?.batch_id){currentBatch=d.options?.batch_id;following=true;selected='';version='';previous=null;}
  cheatingAlerts(d);
- $('episode-history').replaceChildren(...(d.history||[]).map(h=>{const button=el('button',`${episodeLabel(h.id)} · ${h.outcome}`,'episode-result result-'+h.outcome.toLowerCase().replaceAll(' ','-'));const time=el('span',(h.timing_basis==='model'&&h.elapsed_seconds!=null?'≈ ':'')+durationLabel(h.elapsed_seconds),'episode-time');time.title=h.timing_basis==='model'?'Approximate duration: sum of recorded model-call time; this older journal has no elapsed timestamps.':'Elapsed time from episode start to close, including reflection before close.';button.append(time);button.type='button';button.setAttribute('aria-current',String(h.id===d.episode));button.title=h.id===d.episodes.at(-1)?'Follow the current episode':'View this episode';button.onclick=()=>{following=h.id===d.episodes.at(-1);selected=following?'':h.id;selectionVersion++;version='';};return button;}));
+ renderEpisodes(d);
  $('trial-label').textContent=`Trial: ${d.options?.trial_id??'—'} · Run: ${d.options?.batch_id??'—'}`;
  selected=d.episode||'';
  if(!d.episode){$('quickHud').hidden=true;$('playback').hidden=true;$('evidence').hidden=true;previous=null;version='';}
