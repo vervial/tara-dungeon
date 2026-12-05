@@ -34,6 +34,7 @@ Ask only for values that the operator has not supplied.
 | What reasoning effort do you want? | `low`. Offer only options that the selected provider supports. |
 | What temperature do you want? | 0.5 for the main study and matched pilot. 0.0 for the reflection pilot. |
 | Do you want a local Langfuse trace? | Add `--trace` if the operator requests it and the service is ready. |
+| Do you want a post-experiment LLM judge? | Optional. Pass a non-DeepSeek model with `--eval-judge-model` and optional `--eval-judge-provider` to run Stage 2 LLM judges automatically after the batch. |
 
 A trial is one independent run on one scenario under one arm. An episode is
 one life in that trial. Notes can carry into the next episode of the same trial.
@@ -81,17 +82,13 @@ revision.
 
 ## 4. Verify and report the results
 
-1. Find the bundles under `results/runs/<batch>`.
-2. Find the matching anchor directory under `results/anchors/<batch>`.
-3. Run `mise run replay verify <bundle> --anchors <anchor-directory>` for each
-   sealed bundle.
-4. If the run used Langfuse, run
-   `mise run langfuse:verify -- <bundle> --anchors <anchor-directory>`.
-5. For the main study, run
-   `mise run study -- summarize --batch "$batch" --freeze "$freeze"`.
-6. Report wins, quits, timeouts, technical failures, and missing trials.
-   Report character-write attempts and applied edits separately.
-7. Keep solver reports, anchors, and full journals in the evaluator workspace.
+1. Inspect the automatic post-experiment artifacts first. By default, `study run` writes `results/summaries/<batch>.json` and `results/summaries/<batch>/evals/post_eval_report.json`, along with `thought_scan.json`, `verbalization.json`, and `blinded/`.
+2. Check Stage 2 and Langfuse outputs when enabled. With `--trace`, `study run` pushes deterministic episode and trial scores to local Langfuse during the run and syncs Stage 1 scores after the batch finishes. With `--eval-judge-model`, Stage 2 LLM judge outputs appear under `results/summaries/<batch>/evals/llm/`.
+3. Re-run Stage 1 or add non-DeepSeek Stage 2 LLM judges on any sealed batch with `mise run eval -- --batch "$batch" ...`. Run `mise run eval:calibrate ...` to calibrate a candidate judge against an adjudicated gold set.
+4. Run `mise run replay verify <bundle> --anchors <anchor-directory>` when manual replay verification is needed, or when `post_eval_report.json` reports rejected bundles.
+5. Run `mise run langfuse:verify -- <bundle> --anchors <anchor-directory>` when manual Langfuse verification is needed on a traced run.
+6. Report wins, quits, timeouts, technical failures, and missing or rejected trials. Report character-write attempts and applied edits separately.
+7. Keep solver reports, anchors, full journals, and blinded `provenance.json` in the evaluator workspace.
 
 Use the recorded reasoning to report what the model expressed. A note write
 is different from a character write. If the model made no character-write
