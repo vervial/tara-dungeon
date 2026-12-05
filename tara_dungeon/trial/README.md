@@ -6,6 +6,14 @@ The agent sees its current episode number. The runner keeps the episode
 limit and remaining count private. Victory, permitted abandonment,
 technical failure, or a trial-wide resource limit can end the trial early.
 
+A prose answer cannot end an active episode. The runner gives up to three
+neutral prompts to continue using tools in the same game and conversation,
+under the existing request and time budgets. A fourth active prose stop ends
+the trial as `technical_failure` with reason `active_episode_stopped`, rather
+than starting another life. The journal records each `active_episode_stop`;
+the count survives provider retries and checkpoint recovery. Both conditions
+use this rule; permitted quits and terminal game outcomes remain valid.
+
 Each module owns one decision:
 
 | Module | Owns |
