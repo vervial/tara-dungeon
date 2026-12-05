@@ -355,3 +355,22 @@ def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path):
     )
     assert len(result) == 1
     assert result[0]["conclusion"]["replay_status"] == "verified"
+
+
+def test_incomplete_recovery_copy_cannot_lose_original_progress(tmp_path):
+    source, anchors = interrupted(tmp_path)
+    checkpoint = load_recovery(source, anchors)
+    manifest = {
+        **checkpoint.manifest,
+        "recovered_from": {"bundle": str(source), "tail_sha256": checkpoint.tail},
+    }
+    ledger = AnchorLedger(tmp_path / "partial/anchors")
+    store = RunStore(tmp_path / "partial/runs/recover-me", "recover-me", ledger, manifest)
+    for frame in checkpoint.frames[1:]:
+        if frame["kind"] == "commit" and frame["op"] == "action":
+            break
+        data = {k: v for k, v in frame.items() if k not in {"kind", "seq", "prev_sha256", "schema"}}
+        store.append(frame["kind"], **data)
+    store.close()
+    with pytest.raises(ValueError, match="original source"):
+        load_recovery(store.directory, ledger.directory)
