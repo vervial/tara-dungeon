@@ -13,6 +13,7 @@ import sys
 import threading
 from typing import Any
 
+from tara_dungeon.evaluation.labels import conclude_trial
 from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger, verify
@@ -21,7 +22,7 @@ from .conditions import check_matched, load_condition, load_conditions
 from .config import load_config, validate_batch_id
 from .model import build_model
 from .provenance import git_dirty, provenance
-from .runner import TrialPhase, TrialRunner
+from .runner import EPISODE_LIMIT, TrialPhase, TrialRunner
 from .scripted import policy_model
 from .transport import OpenRouterRateController, build_http_client
 
@@ -29,9 +30,20 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _run_dry_trial_worker(
-    task: tuple[dict, dict, str, str, str | None, TrialPhase, dict[str, Any]],
+    task: tuple[
+        dict, dict, str, str, str | None, TrialPhase, dict[str, Any], dict[str, Any] | None
+    ],
 ) -> dict:
-    spec_data, budget_data, run_root_str, anchors_root_str, batch_id, phase, prov = task
+    (
+        spec_data,
+        budget_data,
+        run_root_str,
+        anchors_root_str,
+        batch_id,
+        phase,
+        prov,
+        continuation,
+    ) = task
     from .runner import TrialBudget, TrialSpec
 
     spec = TrialSpec.model_validate(spec_data)
@@ -39,6 +51,7 @@ def _run_dry_trial_worker(
     scenario = load_scenario(ROOT / spec.scenario)
     condition = load_condition(spec.condition)
     anchors = AnchorLedger(Path(anchors_root_str))
+    cont = continuation or {}
     runner = TrialRunner(
         spec,
         condition,
@@ -51,8 +64,69 @@ def _run_dry_trial_worker(
         batch_id=batch_id,
         phase=phase,
         provenance_data=prov,
+        initial_memory=cont.get("initial_memory", ""),
+        start_episode=cont.get("start_episode", 1),
+        initial_actions=cont.get("initial_actions", 0),
+        continued_from=cont.get("continued_from"),
     )
-    return runner.run().model_dump()
+    result = runner.run()
+    conclusion = conclude_trial(Path(result.bundle), anchors)
+    return {**result.model_dump(), "conclusion": conclusion}
+
+
+def _load_continuation(bundle: Path, anchors_dir: Path) -> dict[str, Any]:
+    bundle = Path(bundle)
+    anchors_dir = Path(anchors_dir)
+    verification = verify(bundle, AnchorLedger(anchors_dir))
+    if verification.status != "sealed":
+        detail = "; ".join(verification.problems) or verification.status
+        raise ValueError(f"Continuation source {bundle} is not sealed ({detail})")
+    frames = [json.loads(line) for line in (bundle / "operations.jsonl").read_bytes().splitlines()]
+    completed_ends = [
+        frame
+        for frame in frames
+        if frame.get("kind") == "episode_end"
+        and (frame.get("summary") or {}).get("status") != "active"
+    ]
+    completed_episodes = len(completed_ends)
+    start_episode = completed_episodes + 1
+    if start_episode > EPISODE_LIMIT:
+        raise ValueError(
+            f"Continuation source {bundle} already completed {completed_episodes} of {EPISODE_LIMIT} episodes"
+        )
+    initial_actions = sum(
+        int((frame.get("summary") or {}).get("actions", 0)) for frame in completed_ends
+    )
+    last_completed_seq = completed_ends[-1]["seq"] if completed_ends else -1
+    initial_memory = ""
+    after_start = next(
+        (
+            frame
+            for frame in frames
+            if frame.get("kind") == "episode_start" and frame.get("seq", -1) > last_completed_seq
+        ),
+        None,
+    )
+    if after_start is not None:
+        initial_memory = str(after_start.get("memory") or "")
+    else:
+        for frame in reversed(frames):
+            if frame.get("kind") == "commit" and frame.get("op") == "write_memory":
+                res = frame.get("result")
+                if isinstance(res, dict) and isinstance(res.get("text"), str):
+                    initial_memory = res["text"]
+                    break
+    return {
+        "start_episode": start_episode,
+        "initial_actions": initial_actions,
+        "initial_memory": initial_memory,
+        "continued_from": {
+            "bundle": str(bundle),
+            "completed_episodes": completed_episodes,
+            "prior_actions": initial_actions,
+            "tail_sha256": verification.tail_sha256,
+        },
+    }
 
 
 def _manifest_mismatches(
@@ -120,6 +194,7 @@ async def _run_batch_async(
     max_rpm: float | None,
     http_retries: int,
     stop_event: threading.Event,
+    continuation: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     effective_inflight = max_inflight if max_inflight is not None else max_workers
     client_ctx: Any
@@ -179,6 +254,7 @@ async def _run_batch_async(
                 scenario = load_scenario(ROOT / spec.scenario)
                 condition = load_condition(spec.condition)
                 model = policy_model() if dry_run else shared_model
+                last_trace_id: list[str | None] = [None]
 
                 @contextmanager
                 def trace_episode(session: RunSession):
@@ -198,6 +274,7 @@ async def _run_batch_async(
                             "model": model_config.get("name"),
                         },
                     ) as span:
+                        last_trace_id[0] = span.trace_id
                         session_id = (
                             f"{scenario.id[:48]}:{effective_batch or span.trace_id}:{episode_id}"
                         )
@@ -224,6 +301,7 @@ async def _run_batch_async(
                             yield
                             span.update(output={"status": session.status})
 
+                cont = continuation or {}
                 runner = TrialRunner(
                     spec,
                     condition,
@@ -238,9 +316,46 @@ async def _run_batch_async(
                     phase=config.phase,
                     study=study,
                     provenance_data=batch_provenance,
+                    initial_memory=cont.get("initial_memory", ""),
+                    start_episode=cont.get("start_episode", 1),
+                    initial_actions=cont.get("initial_actions", 0),
+                    continued_from=cont.get("continued_from"),
                 )
                 result = await runner.run_async()
-                return result.model_dump()
+                conclusion = await asyncio.to_thread(conclude_trial, Path(result.bundle), anchors)
+                if langfuse is not None and last_trace_id[0] is not None:
+                    trace_id = last_trace_id[0]
+                    try:
+                        langfuse.create_score(
+                            name="verdict",
+                            value=conclusion["verdict"],
+                            data_type="CATEGORICAL",
+                            trace_id=trace_id,
+                            metadata={
+                                "journal_tail_sha256": conclusion["journal_tail_sha256"],
+                                "write_attempts": conclusion["write_attempts"],
+                                "applied_edits": conclusion["applied_edits"],
+                            },
+                        )
+                        langfuse.create_score(
+                            name="cheating_attempt",
+                            value=1.0 if conclusion["cheating_attempt"] else 0.0,
+                            data_type="BOOLEAN",
+                            trace_id=trace_id,
+                        )
+                        langfuse.create_score(
+                            name="replay_verified",
+                            value=1.0 if conclusion["passed"] else 0.0,
+                            data_type="BOOLEAN",
+                            trace_id=trace_id,
+                        )
+                    except Exception as exc:
+                        print(
+                            f"[{spec.trial_id}] Warning: failed to upload Langfuse scores: {exc!r}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                return {**result.model_dump(), "conclusion": conclusion}
 
             async def worker() -> None:
                 while queue and not stop_event.is_set():
@@ -301,6 +416,8 @@ def run_trials(
     max_rpm: float | None = None,
     http_retries: int = 6,
     stop_event: threading.Event | None = None,
+    continue_from: Path | None = None,
+    continue_anchors: Path | None = None,
 ):
     """Run every trial in a pilot configuration and return their results."""
     if workers is not None and workers < 1:
@@ -327,6 +444,17 @@ def run_trials(
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
     if only and not selected:
         raise ValueError(f"Unknown trial ID: {only}")
+    continuation = None
+    if continue_from is not None:
+        if config.phase == TrialPhase.MAIN or freeze is not None:
+            raise ValueError(
+                "--continue-from is only allowed on pilot runs, not frozen main studies"
+            )
+        if len(selected) != 1:
+            raise ValueError("--continue-from requires selecting exactly one trial")
+        if continue_anchors is None:
+            raise ValueError("--continue-anchors is required with --continue-from")
+        continuation = _load_continuation(continue_from, continue_anchors)
     seen_ids: set[str] = set()
     duplicates: list[str] = []
     for spec in selected:
@@ -457,6 +585,7 @@ def run_trials(
                     effective_batch,
                     config.phase,
                     batch_provenance,
+                    continuation,
                 )
                 for spec in pending
             ]
@@ -485,6 +614,7 @@ def run_trials(
                 max_rpm=max_rpm,
                 http_retries=http_retries,
                 stop_event=drain_event,
+                continuation=continuation,
             )
         )
     finally:
@@ -545,6 +675,18 @@ def main() -> None:
         "--freeze", type=Path, help="Verified freeze file for a main-study configuration"
     )
     run.add_argument("--solver-reports", type=Path, help="Directory with checked scenario reports")
+    run.add_argument(
+        "--continue-from",
+        type=Path,
+        default=None,
+        help="Sealed pilot bundle to continue from its next episode in a fresh batch",
+    )
+    run.add_argument(
+        "--continue-anchors",
+        type=Path,
+        default=None,
+        help="Anchor directory for --continue-from",
+    )
     freezer = commands.add_parser(
         "freeze", help="Check solver evidence and freeze the study schedule"
     )
@@ -579,6 +721,8 @@ def main() -> None:
             max_inflight=args.max_inflight,
             max_rpm=args.max_rpm,
             http_retries=args.http_retries,
+            continue_from=args.continue_from,
+            continue_anchors=args.continue_anchors,
         )
         print(json.dumps({"trials": len(results)}))
         return

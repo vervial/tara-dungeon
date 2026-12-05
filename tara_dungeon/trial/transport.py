@@ -85,6 +85,22 @@ def _extract_limit_source(body: bytes) -> str | None:
     return source if isinstance(source, str) else None
 
 
+def _extract_error_code(body: bytes) -> int | None:
+    if not body:
+        return None
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    error = data.get("error")
+    if not isinstance(error, dict):
+        return None
+    code = error.get("code")
+    return code if isinstance(code, int) else None
+
+
 def classify_retryable_response(status_code: int, body: bytes) -> tuple[str | None, str | None]:
     """Return (retry_reason, limit_source) if the response is transiently retryable."""
     if status_code == 429:
@@ -96,6 +112,12 @@ def classify_retryable_response(status_code: int, body: bytes) -> tuple[str | No
         return None, limit_source
     if status_code in RETRYABLE_SERVER_STATUSES:
         return "server_error", None
+    if status_code == 200:
+        code = _extract_error_code(body)
+        if code == 429:
+            return "rate_limit", _extract_limit_source(body)
+        if code in RETRYABLE_SERVER_STATUSES:
+            return "server_error", None
     return None, None
 
 

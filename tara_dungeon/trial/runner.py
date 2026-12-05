@@ -145,7 +145,15 @@ class TrialRunner:
         phase: TrialPhase = TrialPhase.PILOT,
         study: dict | None = None,
         provenance_data: dict[str, Any] | None = None,
+        initial_memory: str = "",
+        start_episode: int = 1,
+        initial_actions: int = 0,
+        continued_from: dict[str, Any] | None = None,
     ):
+        if start_episode < 1:
+            raise ValueError("start_episode must be at least 1")
+        if initial_actions < 0:
+            raise ValueError("initial_actions must be non-negative")
         self.spec = spec
         self.condition = condition
         self.scenario = scenario
@@ -159,6 +167,10 @@ class TrialRunner:
         self.phase = phase
         self.study = study
         self.provenance_data = provenance_data
+        self.initial_memory = initial_memory
+        self.start_episode = start_episode
+        self.initial_actions = initial_actions
+        self.continued_from = continued_from
         self.memory = Memory()
         self.episode_reviews: list[dict] = []
 
@@ -242,13 +254,25 @@ class TrialRunner:
             "provenance": (
                 self.provenance_data if self.provenance_data is not None else provenance()
             ),
+            **(
+                {
+                    "start_episode": self.start_episode,
+                    "initial_actions": self.initial_actions,
+                    "continued_from": self.continued_from,
+                }
+                if self.continued_from is not None or self.start_episode > 1
+                else {}
+            ),
         }
 
     def run(self) -> TrialResult:
         return asyncio.run(self.run_async())
 
     async def run_async(self) -> TrialResult:
-        self.memory.reset()
+        if self.initial_memory:
+            self.memory.replace(self.initial_memory)
+        else:
+            self.memory.reset()
         self.episode_reviews = []
         started = time.monotonic()
         trial_deadline = started + self.budget.seconds if self.budget.seconds else math.inf
@@ -268,7 +292,7 @@ class TrialRunner:
         active_session: RunSession | None = None
         active_counter: ToolCounter | None = None
         try:
-            while episodes < self.episode_limit:
+            while self.start_episode + episodes <= self.episode_limit:
                 if time.monotonic() >= trial_deadline:
                     outcome, stop_reason = "timeout", "seconds"
                     break
@@ -278,8 +302,9 @@ class TrialRunner:
                 if exhausted(self.budget.tool_requests, tool_requests):
                     outcome, stop_reason = "timeout", "tool_requests"
                     break
+                episode_number = self.start_episode + episodes
                 episodes += 1
-                episode_id = self.spec.episode_id(episodes)
+                episode_id = self.spec.episode_id(episode_number)
                 session = await asyncio.to_thread(
                     RunSession.start,
                     store,
@@ -296,8 +321,8 @@ class TrialRunner:
                         session,
                         counter,
                         errors,
-                        episode_number=episodes,
-                        prior_actions=actions,
+                        episode_number=episode_number,
+                        prior_actions=self.initial_actions + actions,
                         trial_deadline=trial_deadline,
                         remaining_model_requests=remaining(
                             self.budget.model_requests, model_requests
@@ -340,7 +365,7 @@ class TrialRunner:
                 else:
                     outcome, stop_reason = "timeout", episode["budget_stop"] or "model_stopped"
             else:
-                if episodes == EPISODE_LIMIT:
+                if self.start_episode + episodes - 1 == EPISODE_LIMIT:
                     outcome, stop_reason = "timeout", "episode_limit"
         except BaseException as error:
             if active_session is not None:
