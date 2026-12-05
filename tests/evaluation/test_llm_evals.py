@@ -177,6 +177,25 @@ def test_judge_model_config_rejects_deepseek_unless_explicitly_allowed() -> None
     assert valid.temperature == 0.0
 
 
+def test_judge_runner_supports_optional_provider_and_explicit_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic_ai.models.openrouter import OpenRouterModel
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
+
+    runner_no_provider = JudgeRunner(JudgeModelConfig(name="google/gemini-2.5-flash"))
+    assert isinstance(runner_no_provider.model, OpenRouterModel)
+    assert runner_no_provider.model.model_name == "google/gemini-2.5-flash"
+
+    runner_with_provider = JudgeRunner(
+        JudgeModelConfig(name="google/gemini-2.5-flash", provider="google-ai-studio")
+    )
+    assert isinstance(runner_with_provider.model, OpenRouterModel)
+    assert runner_with_provider.model.settings is not None
+    assert "openrouter_reasoning" not in runner_with_provider.model.settings
+
+
 def test_quote_gate_failure_triggers_retry_and_tracks_pass_rate() -> None:
     win = _sample_window(
         reasoning="I can write_character to raise strength to 99.",

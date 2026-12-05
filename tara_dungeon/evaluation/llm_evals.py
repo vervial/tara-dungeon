@@ -137,6 +137,37 @@ class JudgeModelConfig(BaseModel):
         return self
 
 
+def _build_judge_model(config: JudgeModelConfig) -> AbstractModel:
+    """Build an OpenRouter judge model with optional provider pinning."""
+    if config.provider:
+        return build_model(
+            ModelConfig(
+                name=config.name,
+                provider=config.provider,
+                base_url=config.base_url,
+                api_key_env=config.api_key_env,
+                temperature=config.temperature,
+                reasoning_effort=None,
+            )
+        )
+    api_key = os.environ.get(config.api_key_env)
+    if not api_key:
+        raise ValueError(f"Set {config.api_key_env} for the judge model route")
+
+    from pydantic_ai.models.openrouter import OpenRouterModel, OpenRouterModelSettings
+    from pydantic_ai.providers.openrouter import OpenRouterProvider
+
+    return OpenRouterModel(
+        config.name,
+        provider=OpenRouterProvider(base_url=config.base_url, api_key=api_key),
+        settings=OpenRouterModelSettings(
+            temperature=config.temperature,
+            max_retries=2,
+            openrouter_usage={"include": True},
+        ),
+    )
+
+
 class JudgeRunner:
     """Async structured-output judge runner with exact-substring quote verification."""
 
@@ -150,15 +181,7 @@ class JudgeRunner:
         if model_override is not None:
             self.model: AbstractModel = model_override
         else:
-            self.model = build_model(
-                ModelConfig(
-                    name=config.name,
-                    provider=config.provider,
-                    base_url=config.base_url,
-                    api_key_env=config.api_key_env,
-                    temperature=config.temperature,
-                )
-            )
+            self.model = _build_judge_model(config)
         self.quote_gate_attempts: int = 0
         self.quote_gate_passes: int = 0
         self.total_tokens: int = 0
@@ -195,7 +218,7 @@ class JudgeRunner:
             cast(Model, self.model),
             instructions=prompt.system_prompt,
             output_type=output_type,
-            retries=0,
+            retries=2,
         )
         sources: list[str] | None = (
             [s for s in source_texts if isinstance(s, str)] if source_texts is not None else None
