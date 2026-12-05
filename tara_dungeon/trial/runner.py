@@ -228,6 +228,7 @@ class TrialRunner:
                         "bundle": self.checkpoint.source,
                         "tail_sha256": self.checkpoint.tail,
                         "elapsed_seconds": self.checkpoint.elapsed,
+                        "original_seconds_limit": self.checkpoint.manifest["budget"]["seconds"],
                     }
                 }
                 if self.checkpoint

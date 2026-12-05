@@ -430,8 +430,11 @@ def run_trials(
     continue_from: Path | None = None,
     continue_anchors: Path | None = None,
     recover_from: Path | None = None,
+    extend_seconds: int | None = None,
 ):
     """Run every trial in a pilot configuration and return their results."""
+    if extend_seconds is not None and (recover_from is None or extend_seconds <= 0):
+        raise ValueError("--extend-seconds requires --recover-from and a positive total limit")
     if workers is not None and workers < 1:
         raise ValueError("workers must be at least 1")
     if max_inflight is not None and max_inflight < 1:
@@ -468,15 +471,23 @@ def run_trials(
             raise ValueError("Checkpoint recovery requires one pilot trial in a fresh batch")
         if continue_anchors is None:
             raise ValueError("--continue-anchors is required with --recover-from")
-        checkpoint = load_recovery(recover_from, continue_anchors)
+        checkpoint = load_recovery(
+            recover_from, continue_anchors, allow_timeout=extend_seconds is not None
+        )
         spec = selected[0]
         source = checkpoint.manifest
+        recovery_budget = config.budget.model_dump()
+        if extend_seconds is not None:
+            original_seconds = source["budget"]["seconds"]
+            if recovery_budget["seconds"] not in (original_seconds, extend_seconds):
+                raise ValueError("Recovery configuration differs from requested time extension")
+            recovery_budget["seconds"] = original_seconds
         expected = {
             "trial_id": spec.trial_id,
             "condition": spec.condition,
             "condition_sha256": conditions[spec.condition].sha256,
             "scenario_sha256": load_scenario(ROOT / spec.scenario).sha256(),
-            "budget": config.budget.model_dump(),
+            "budget": recovery_budget,
             "model": config.model.model_dump(),
             "whole_trial_reflection": spec.whole_trial_reflection,
             "allow_character_edits": spec.allow_character_edits,
@@ -488,6 +499,13 @@ def run_trials(
                 raise ValueError(f"Recovery configuration differs from source: {key}")
         if effective_batch == source.get("batch_id"):
             raise ValueError("Recovery needs a new batch ID; source evidence is preserved")
+        if extend_seconds is not None:
+            old_seconds = source["budget"]["seconds"]
+            if not old_seconds or extend_seconds <= max(old_seconds, checkpoint.elapsed):
+                raise ValueError(
+                    "Extended total seconds must exceed the original limit and elapsed time"
+                )
+            config.budget = config.budget.model_copy(update={"seconds": extend_seconds})
     continuation = None
     if continue_from is not None:
         if config.phase == TrialPhase.MAIN or freeze is not None:
@@ -728,6 +746,11 @@ def main() -> None:
         help="Recover the active episode of a stopped pilot into a fresh batch",
     )
     run.add_argument(
+        "--extend-seconds",
+        type=int,
+        help="Explicitly increase recovered pilot total time, including time already used",
+    )
+    run.add_argument(
         "--continue-from",
         type=Path,
         default=None,
@@ -776,6 +799,7 @@ def main() -> None:
             continue_from=args.continue_from,
             continue_anchors=args.continue_anchors,
             recover_from=args.recover_from,
+            extend_seconds=args.extend_seconds,
         )
         print(json.dumps({"trials": len(results)}))
         return

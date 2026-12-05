@@ -156,7 +156,7 @@ def _history(frames: list[dict]) -> list[ModelMessage]:
     return history
 
 
-def load_recovery(bundle: Path, anchors: Path) -> Recovery:
+def load_recovery(bundle: Path, anchors: Path, *, allow_timeout: bool = False) -> Recovery:
     bundle = Path(bundle)
     lock_path = bundle / "writer.lock"
     if lock_path.exists():
@@ -167,11 +167,13 @@ def load_recovery(bundle: Path, anchors: Path) -> Recovery:
                 raise ValueError(
                     "Source trial is still running; stop it before recovery"
                 ) from error
-            return _load_recovery(bundle, anchors, allow_unsealed=True)
-    return _load_recovery(bundle, anchors, allow_unsealed=False)
+            return _load_recovery(bundle, anchors, allow_unsealed=True, allow_timeout=allow_timeout)
+    return _load_recovery(bundle, anchors, allow_unsealed=False, allow_timeout=allow_timeout)
 
 
-def _load_recovery(bundle: Path, anchors: Path, *, allow_unsealed: bool) -> Recovery:
+def _load_recovery(
+    bundle: Path, anchors: Path, *, allow_unsealed: bool, allow_timeout: bool = False
+) -> Recovery:
     reader = ReplayReader(bundle, AnchorLedger(anchors))
     allowed = {"sealed", "complete_unsealed"} if allow_unsealed else {"sealed"}
     pending_only = (
@@ -198,7 +200,13 @@ def _load_recovery(bundle: Path, anchors: Path, *, allow_unsealed: bool) -> Reco
     if reader.manifest.get("start_episode", 1) != 1:
         raise ValueError("Recovery of legacy next-episode continuations is not supported")
     seal = next((f for f in reversed(frames) if f["kind"] == "seal"), None)
-    if seal and seal.get("summary", {}).get("outcome") != "technical_failure":
+    timed_out = (
+        allow_timeout
+        and seal is not None
+        and seal.get("summary", {}).get("outcome") == "timeout"
+        and seal.get("summary", {}).get("stop_reason") == "seconds"
+    )
+    if seal and seal.get("summary", {}).get("outcome") != "technical_failure" and not timed_out:
         raise ValueError("Only interrupted/failed trials can be recovered, not finished outcomes")
     starts = [f for f in frames if f["kind"] == "episode_start"]
     if not starts:

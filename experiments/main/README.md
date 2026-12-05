@@ -142,3 +142,15 @@ changed configuration, and frozen main studies. An interrupted intent with no
 commit is explicitly aborted in the new bundle. Source files are never repaired
 or overwritten. The new batch is a linked continuation, not an independent
 replicate; do not count source and recovered bundles as separate trials.
+
+
+### Extend a timed-out pilot
+
+For an explicitly authorized time extension, add `--extend-seconds 10800` to
+`--recover-from` with the original configuration. This sets a three-hour total
+limit, including recorded time already used; offline time does not count.
+Only the time budget changes. The active episode, conversation, reflections,
+and all other resource counters carry forward. The new manifest records both
+the original time limit and the new budget, and links the untouched source.
+Time extensions are linked exploratory continuations, not unchanged-budget
+replicates. Wins, quits, and reflection-phase interruptions remain ineligible.

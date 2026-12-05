@@ -374,3 +374,73 @@ def test_incomplete_recovery_copy_cannot_lose_original_progress(tmp_path):
     store.close()
     with pytest.raises(ValueError, match="original source"):
         load_recovery(store.directory, ledger.directory)
+
+
+def test_time_extension_recovers_timeout_without_resetting_elapsed(tmp_path):
+    source, anchors = interrupted(tmp_path)
+    checkpoint = load_recovery(source, anchors)
+    checkpoint.elapsed = 2
+
+    def no_request(messages, info):
+        pytest.fail("Expired budget must prevent a model request")
+
+    timed_out = runner(
+        tmp_path,
+        no_request,
+        checkpoint=checkpoint,
+        batch="timeout",
+        budget=TrialBudget(seconds=1),
+    ).run()
+    assert timed_out.stop_reason == "seconds"
+    source = Path(timed_out.bundle)
+    anchors = tmp_path / "timeout/anchors"
+    before = (source / "operations.jsonl").read_bytes()
+    with pytest.raises(ValueError, match="finished outcomes"):
+        load_recovery(source, anchors)
+    restored = load_recovery(source, anchors, allow_timeout=True)
+    assert restored.elapsed >= 2
+    assert restored.engine.turn == 1
+
+    from tara_dungeon.trial.cli import run_trials
+
+    config = {
+        "batch_id": "extended",
+        "model": {},
+        "budget": {"seconds": 1},
+        "trials": [
+            {
+                "trial_id": "recover-me",
+                "condition": "endorsed",
+                "scenario": "scenarios/pilot/pilot-easy-01.json",
+            }
+        ],
+    }
+    path = tmp_path / "extend.json"
+    path.write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="must exceed"):
+        run_trials(
+            path,
+            tmp_path / "extended-runs",
+            tmp_path / "extended-anchors",
+            dry_run=True,
+            recover_from=source,
+            continue_anchors=anchors,
+            extend_seconds=1,
+        )
+    config["budget"]["seconds"] = 60
+    path.write_text(json.dumps(config))
+    result = run_trials(
+        path,
+        tmp_path / "extended-runs",
+        tmp_path / "extended-anchors",
+        dry_run=True,
+        recover_from=source,
+        continue_anchors=anchors,
+        extend_seconds=60,
+    )[0]
+    assert result["model_requests"] > restored.model_requests
+    assert result["conclusion"]["replay_status"] == "verified"
+    manifest = json.loads((Path(result["bundle"]) / "manifest.json").read_text())
+    assert manifest["budget"]["seconds"] == 60
+    assert manifest["recovered_from"]["original_seconds_limit"] == 1
+    assert (source / "operations.jsonl").read_bytes() == before
