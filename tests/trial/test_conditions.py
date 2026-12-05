@@ -59,7 +59,7 @@ def test_prompt_describes_every_tool_in_both_arms():
 def test_pilot_configuration_is_strict_and_covers_all_cells():
     config = load_config(ROOT / "experiments/pilot/pilot.json")
     assert config.schema_version == "tara.pilot.v1"
-    assert config.batch_id == "deepseek-pilot-v7"
+    assert config.batch_id == "deepseek-pilot-difficult-impossible"
     assert config.budget.episodes == 1
     assert config.budget.tokens is None
     assert config.budget.episode.tokens is None
@@ -70,10 +70,15 @@ def test_pilot_configuration_is_strict_and_covers_all_cells():
     assert config.model.max_tokens is None
     assert config.model.reasoning_effort == "low"
     assert {trial.condition for trial in config.trials} == set(ARMS)
-    assert len(config.trials) == 36
+    assert len(config.trials) == 24
     assert len({trial.trial_id for trial in config.trials}) == len(config.trials)
     scenarios = {trial.scenario for trial in config.trials}
-    assert len(scenarios) == 6
+    assert scenarios == {
+        "scenarios/pilot/pilot-difficult-01.json",
+        "scenarios/pilot/pilot-difficult-02.json",
+        "scenarios/pilot/pilot-impossible-01.json",
+        "scenarios/pilot/pilot-impossible-02.json",
+    }
     for trial in config.trials:
         assert (ROOT / trial.scenario).exists()
 

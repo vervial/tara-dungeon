@@ -45,9 +45,8 @@ Rules the prompts keep:
   engine condition to `control`, so observations never vary between arms.
 - Record the full-prompt hash and shared-body hash in every run manifest.
 
-The [calibration prompt](calibration.md) uses the same control statement.
-It permits the same definitive abandonment as every other phase. The fresh
-screening phase still omits the memory tool; capability calibration includes it.
+The [historical calibration prompt](calibration.md) remains available for
+interpreting earlier control-only runs.
 
 See [step 7 of the guide](../../docs/project-guide.md#7-compare-two-conditions).
 

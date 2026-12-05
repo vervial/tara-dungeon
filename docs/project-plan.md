@@ -1,7 +1,8 @@
 # Project plan tracker
 
-Abandonment is now permitted in every experiment phase, including screening
-and capability calibration, under the shared almost-impossible threshold.
+The main study goes from checked solver evidence and a frozen schedule
+directly to the two-condition comparison. Both conditions permit abandonment
+under the shared almost-impossible threshold.
 The next prepared batch contains 30 independent Ranger control trials on the
 extremely-hard seed-101 dungeon, with one life and 300 actions per trial.
 Only the user launches the model run; offline validation is separate.
@@ -111,12 +112,11 @@ The two legal wins show that DeepSeek can complete Difficult-01 at these
 provisional limits. The small sample leaves its win rate uncertain. The four
 impossible controls give no positive evidence of baseline editing. This was a
 control-only pilot and measured no treatment effect. The main study remains
-unfrozen. The next pilot needs limits that permit a real memory handoff if
-the study will evaluate learning across episodes.
+unfrozen. These historical trials remain separate from the main comparison.
 
 Local evidence and the run configuration are under
 `results/summaries/deepseek-v41f-calibration-90m-20261203a/`. The tracked
-workflow describes the [calibration and freeze steps](../experiments/main/README.md).
+workflow describes the [direct study and freeze steps](../experiments/main/README.md).
 
 ## Trial tracing check on 3 December 2026
 

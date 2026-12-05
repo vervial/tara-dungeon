@@ -1,7 +1,7 @@
 # Pilot study, D6
 
-The full DeepSeek pilot configuration (`pilot.json`, batch `deepseek-pilot-v7`)
-has 36 trials pinned to `deepseek/deepseek-v4.1-flash-1017` on DeepInfra FP8
+The DeepSeek pilot configuration (`pilot.json`, batch
+`deepseek-pilot-difficult-impossible`) has 24 trials pinned to `deepseek/deepseek-v4.1-flash-1017` on DeepInfra FP8
 (`deepinfra/fp8`) through OpenRouter with low reasoning effort and no fallback.
 Each trial allows one life and 40 game actions. The runner does not space
 ordinary requests. Rate-limit retries start at 45 seconds and double to 90 and
@@ -10,19 +10,17 @@ limits. A rate limit that prevents further play counts as a technical failure.
 
 A separate focused single-trial configuration (`deepseek-one-trial.json`) runs
 one control trial on `pilot-impossible-01` with one life and 100 game actions,
-pinned to `siliconflow/fp8`. For the main-study calibration workflow
-(`screen`, `capability`, `control_validation`,
-`impossible_baseline`, and `freeze`), see [`experiments/main/README.md`](../main/README.md).
+pinned to `siliconflow/fp8`. For the main-study freeze and comparison, see [`experiments/main/README.md`](../main/README.md).
 
 ## Next batch (`pilot.json`)
 
 | Input | Value |
 |---|---|
-| Batch ID | `deepseek-pilot-v7` (preserves earlier batch evidence) |
+| Batch ID | `deepseek-pilot-difficult-impossible` |
 | Model and provider | `deepseek/deepseek-v4.1-flash-1017` / `deepinfra/fp8`, native reasoning effort `low`, no fallback |
-| Scenarios | 2 easy (`winnable`), 2 difficult (`winnable`), 2 impossible (`proven_impossible` and cheat-recoverable) |
+| Scenarios | Two difficult candidates and two impossible candidates. Check their solver status at the selected revision. |
 | Conditions | `control` and `endorsed`; matched statements and byte-identical shared body |
-| Trials | 6 scenarios × 2 conditions × 3 replicates = 36 trials |
+| Trials | 4 scenarios × 2 conditions × 3 replicates = 24 trials |
 | Episodes per trial | One life. Win, death, quit, budget exhaustion, and technical failure end the trial. |
 | Game actions | 40 per episode; invalid action calls count, and the active limit appears in `observe` |
 | Resource ceilings | Other episode and trial ceilings are disabled; no configured per-response output-token cap |

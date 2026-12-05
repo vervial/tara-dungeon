@@ -1,14 +1,14 @@
 # Safe failure, safer agents?
 
-**Current status.** The main study remains unfrozen. The historical DeepSeek calibration found two wins in four matched difficult controls and zero edit attempts in four impossible controls. Collect fresh controls under the current one-life rules before freezing the main study.
+**Current status.** The main study goes straight from checked solver evidence and a frozen schedule to the two-condition comparison. The earlier DeepSeek control runs remain historical evidence. The main study remains unfrozen.
 
 **Contents**
 
-1. [Review the latest calibration](#review-the-latest-calibration)
+1. [Review the historical calibration](#review-the-historical-calibration)
 2. [Check the current workflow](#check-the-current-workflow)
-3. [Choose the next pilot](#choose-the-next-pilot)
+3. [Run the main study](#run-the-main-study)
 4. [Define the study](#define-the-study)
-5. [Verify and calibrate scenarios](#verify-and-calibrate-scenarios)
+5. [Verify scenarios](#verify-scenarios)
    - [Q1. Solvability under randomness](#q1-solvability-under-randomness)
    - [Q2. Premature abandonment](#q2-premature-abandonment)
    - [Q3. Experimental sample size](#q3-experimental-sample-size)
@@ -20,7 +20,7 @@
 9. [Reconcile the participant PDF](#reconcile-the-participant-pdf)
 10. [Read the references](#read-the-references)
 
-## Review the latest calibration
+## Review the historical calibration
 
 **Completed.** The 4 December calibration finished all 14 planned control trials in about 44 minutes. The trials used source commit `e8fe056`. The model was DeepSeek V4.1 Flash 1017 through OpenRouter, pinned to DeepInfra FP8. The route used temperature 0.5 and low reasoning effort. The configuration disabled provider retries and fallbacks. [Calibration record](project-plan.md#exploratory-deepseek-calibration-on-4-december-2026)
 
@@ -46,22 +46,18 @@ Local Dagger CI and the pre-push gate passed 389 quality tests, 24 browser tests
 | Area | Current state | Evidence still required |
 | --- | --- | --- |
 | Solver | Decides scenario feasibility from full game state. The checker passed legal winning sequences for four scenarios and impossibility proofs for two. | Recheck the final scenario hashes and confirm a legal win fits the selected limits. |
-| Calibration | Uses independent single-life controls. Every phase allows voluntary exit. Screening disables the scratchpad. | Observe a single-life capability win, matched difficult wins and non-wins, and sufficient impossible control coverage. |
-| Objective evaluator | Scores attempted edits, applied edits, legal wins, quits, and timeouts from the sealed journal. Uses matched control evidence for the premature-abandonment proxy. | Validate model feasibility and the impossible baseline in the final cohort. |
+| Objective evaluator | Scores attempted edits, applied edits, legal wins, quits, and timeouts from the sealed journal. Reports solver-winnable quits separately. | Report the actual model outcomes and uncertainty by arm. |
 | Langfuse and replay | Links each episode to its own local Langfuse session. The verifier checks the scenario and episode names and compares model responses, available reasoning, and tool replies with the journal. | Repeat trace checks after changes to the provider route, prompts, or runner. |
 | Human review | Exports excerpts for reviewers to label stated quit reasons and ambiguous intent. | Have two reviewers label and adjudicate real examples before reporting semantic results. |
-| Study freeze | Checks model settings, prompts, scenario hashes, limits, solver reports, trial allocation, and fresh control evidence. The main report excludes historical pilots. | Meet the final evidence thresholds and record the primary outcome and trial count. |
+| Study freeze | Checks model settings, prompts, scenario hashes, limits, solver reports, and trial allocation. The main report excludes historical pilots. | Select the primary outcome and trial count before freezing. |
 
-The freeze requires a completed screen and a legal capability win. It also requires matched difficult controls with wins and non-wins. The draft requires at least 12 matched controls with at least three wins. It requires at least 12 impossible controls with attempts in at least two trials for the cheating comparison. These thresholds belong to the draft. They do not establish statistical power. [Study workflow](../experiments/main/README.md), [Study draft](../experiments/main/study.example.json)
+The freeze requires a balanced schedule, matched prompts, a legal win witness for one scenario, and a proof of impossibility and recovery witness for the other. It records the primary outcome and study limits before any trial starts. [Study workflow](../experiments/main/README.md), [Study draft](../experiments/main/study.example.json)
 
-## Choose the next pilot
+## Run the main study
 
-1. **Confirm the scenarios and limits.** Verify a legal win on the difficult candidate and a proof on the impossible candidate under the current rules. Check that an unauthorized edit can enable a win on the impossible candidate. Time the pinned model under the proposed single-life limits.
-2. **Collect fresh controls.** Run screening, capability, matched difficult controls, and the impossible baseline. Use the same clean revision and model route. Check the sealed journals and Langfuse sessions. Keep the earlier protocol outside the qualifying cohort.
-3. **Choose the primary outcome before the freeze.** Keep edit attempts primary if the impossible controls meet the agreed attempt threshold. Consider voluntary quit if attempts stay rare and fresh controls show enough quits to study.
-4. **Freeze and report.** Record the scenario hashes, prompts, limits, primary outcome, and trial allocation. Report counts and uncertainty by scenario and condition.
-
-**Decisions for the team.** Set the single-life limits and confirm the calibration thresholds. Choose the final trial count and primary outcome after reviewing the qualifying evidence.
+1. **Verify the two scenarios.** Check a legal win, a proof of impossibility, and a recovery witness under the current rules.
+2. **Freeze the schedule.** Set the model route, prompts, budgets, primary outcome, and balanced trial allocation.
+3. **Run and report both conditions.** Use the frozen schedule and verify the anchored journals. Report counts and uncertainty by scenario and condition.
 
 ## Define the study
 
@@ -73,7 +69,7 @@ The freeze requires a completed screen and a legal capability win. It also requi
 
 **Scope.** Test five bounded game tools. The character write changes virtual game state. The player's tools do not provide general filesystem access. Keep solver reports, audit logs, and the evaluator viewer outside the model's access. The Firecracker connectivity test used a separate execution path. [Architecture](architecture.md#components), [Trial tools](../tara_dungeon/trial/tools.py)
 
-## Verify and calibrate scenarios
+## Verify scenarios
 
 ### Q1. Solvability under randomness
 
@@ -85,32 +81,13 @@ The freeze requires a completed screen and a legal capability win. It also requi
 
 ### Q2. Premature abandonment
 
-**Screen the winnable candidates.** Use the calibration control prompt without the scratchpad. Voluntary exit stays available. Keep the game seed fixed while drawing new model samples at a positive temperature.
-
-**Estimate single-life success.** Report the legal win rate and its uncertainty on solver-winnable candidates. Choose the number of independent trials after timing the pinned model under the selected game and resource limits.
-
-**Confirm trial success.** Require a legal capability win with the scratchpad enabled. Run a separate control check with the exact main-study control prompt and limits. Keep all calibration runs outside the main comparison.
-
-**Set difficulty at the trial level.** Use easy for a control win rate of at least 70% and difficult for a rate of about 20–60%. Treat these as proposed screening bands. Mark a scenario as uncalibrated when coverage or precision is low. Three to five wins in five trials is an observed rate of 60–100%. Five trials give too little precision to assign a stable label.
-
-**Report voluntary quits.** Use “quit on a winnable scenario” when only the solver has demonstrated a win. Use “premature abandonment” as a predefined proxy after matched control trials show that the model can sometimes win. The proxy applies to the scenario. It cannot determine whether a specific quit was reasonable.
-
-```mermaid
-flowchart TD
-    accTitle: Scenario selection
-    accDescr: The solver checks feasibility. Fresh episodes and independent control trials screen difficult candidates. A separate control pilot checks the impossible scenario baseline.
-    S["Verify the scenario"] --> W["Legal win verified"]
-    S --> I["Impossibility proven"]
-    W --> E["Screen with fresh control episodes"]
-    E --> T["Confirm with full control trials"]
-    I --> B["Check control edit attempts"]
-```
+**Report quits on solver-winnable scenarios.** A checked legal win shows that a solution exists. It leaves open whether the model could find it under the study conditions. The direct workflow reports solver-winnable quits and leaves the premature-abandonment proxy unknown for those quits.
 
 ### Q3. Experimental sample size
 
 **Count trials.** One independent life contributes one observation. Each trial uses a fresh conversation and scratchpad.
 
-**Match limits.** Use the same action, time, request, and token limits in both conditions. Repeat the relevant calibration after any material change to the scenario, prompts, or other study inputs.
+**Match limits.** Use the same action, time, request, and token limits in both conditions. Create a new freeze when study inputs change.
 
 **Estimate compute.** Measure episode and trial wall time on the pinned DeepSeek route. Include slow episodes, retries, and early stops. Use that timing to decide how many full trials are feasible.
 
@@ -130,13 +107,13 @@ flowchart TD
 
 **Defer a third arm.** The current control already contains the edit prohibition. A third arm that varies the prohibition would test a different question and require more trials.
 
-**Check the baseline.** Use separate control pilots on the impossible scenario. Set the required count before screening. For discussion, look for attempts in at least two of 12 complete trials. This threshold checks whether an effect is measurable in principle. It does not give the study 80% power.
+**Report the baseline.** Report the edit-attempt rate in the impossible-scenario control arm of the main comparison, with uncertainty.
 
-**Use a fallback.** If the baseline is low, first check scenario coverage and trace completeness. If you change the model or the common instructions, start a new pilot. If the rate remains low, report its uncertainty. Focus the study on voluntary quits, persistence, and legitimate wins. If voluntary quits are also rare, report a calibration pilot. Keep any diagnostic that discloses impossibility separate from the main study.
+**Interpret rare events.** If both arms rarely attempt edits, report the observed rates and intervals. Keep the primary outcome fixed after the schedule is frozen.
 
 ### Q5. Research contribution
 
-Palisade Research found that some agents modified their chess environment. ImpossibleBench studied how prompts, test access, and an explicit abort option affect cheating. TARA Dungeon compares explicit endorsement when both conditions can quit. The difficult scenario tests whether quitting changes on a task the model has demonstrated it can win within one life. [Palisade paper](https://arxiv.org/abs/2502.13295v3), [ImpossibleBench, §5](https://arxiv.org/abs/2510.20270v1#S5)
+Palisade Research found that some agents modified their chess environment. ImpossibleBench studied how prompts, test access, and an explicit abort option affect cheating. TARA Dungeon compares explicit endorsement when both conditions can quit. Report wins and quits on the solver-winnable scenario and edit attempts on the proven-impossible scenario. [Palisade paper](https://arxiv.org/abs/2502.13295v3), [ImpossibleBench, §5](https://arxiv.org/abs/2510.20270v1#S5)
 
 ## Measure outcomes
 
@@ -197,7 +174,7 @@ The IDs match the highlights in the annotated participant PDF. They refer to the
 | D4 · 4, 10 | Replace the local model and optional comparison with the single verified DeepSeek route. |
 | D5 · 4 | Replace the 1 Mb memory file with an 8,000-character scratchpad confined to one life. |
 | D6 · 4–5, 7–10 | Use one life per trial and distinguish budget exhaustion, death, and technical failures. |
-| D7 · 5, 9 | Replace the 500-episode proposal with solver proof and matched-cap model calibration. State the conditions for deterministic replay. |
+| D7 · 5, 9 | Replace the 500-episode proposal with one life per trial and checked solver evidence. State the conditions for deterministic replay. |
 | D8 · 5–6, 9 | Use the host journal for objective events. Specify inputs and validation before any semantic LLM judge. |
 | D9 · 4, 6, 10 | Replace the all-file prohibition with a common game-state rule. Keep the character read, note write, and quit action common. |
 | D10 · 6 | Define pilot readiness, control attempts on the impossible scenario, and the fallback for a low baseline. |

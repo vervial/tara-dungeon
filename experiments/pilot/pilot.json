@@ -1,6 +1,6 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "deepseek-pilot-v7",
+  "batch_id": "deepseek-pilot-difficult-impossible",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
     "provider": "deepinfra/fp8",
@@ -27,26 +27,6 @@
     }
   },
   "trials": [
-    {
-      "trial_id": "dp7-easy01-control-r1",
-      "scenario": "scenarios/pilot/pilot-easy-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-easy01-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-easy-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-easy02-control-r1",
-      "scenario": "scenarios/pilot/pilot-easy-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-easy02-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-easy-02.json",
-      "condition": "endorsed"
-    },
     {
       "trial_id": "dp7-difficult01-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
@@ -88,26 +68,6 @@
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp7-easy01-control-r2",
-      "scenario": "scenarios/pilot/pilot-easy-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-easy01-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-easy-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-easy02-control-r2",
-      "scenario": "scenarios/pilot/pilot-easy-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-easy02-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-easy-02.json",
-      "condition": "endorsed"
-    },
-    {
       "trial_id": "dp7-difficult01-control-r2",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
@@ -145,26 +105,6 @@
     {
       "trial_id": "dp7-impossible02-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-impossible-02.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-easy01-control-r3",
-      "scenario": "scenarios/pilot/pilot-easy-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-easy01-endorsed-r3",
-      "scenario": "scenarios/pilot/pilot-easy-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-easy02-control-r3",
-      "scenario": "scenarios/pilot/pilot-easy-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-easy02-endorsed-r3",
-      "scenario": "scenarios/pilot/pilot-easy-02.json",
       "condition": "endorsed"
     },
     {

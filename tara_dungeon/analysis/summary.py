@@ -190,16 +190,31 @@ def summarize(
     rows, episodes, rejected = read_bundles(directories, anchors)
     study_specs = {}
     excluded = []
+    legacy_freeze = False
     if study is None and any(row["phase"] == "main" for row in rows):
         raise ValueError("A main-study summary requires its freeze file")
     if study is not None:
-        from tara_dungeon.evaluation.study import SCRIPTED_MODEL, freeze_digest
+        from tara_dungeon.evaluation.study import (
+            FREEZE_SCHEMA,
+            LEGACY_FREEZE_SCHEMA,
+            SCRIPTED_MODEL,
+            freeze_digest,
+        )
         from tara_dungeon.trial.config import PilotConfig
         from tara_dungeon.trial.runner import TrialPhase
 
-        config = PilotConfig.model_validate(study["config"])
+        legacy_freeze = study.get("schema") == LEGACY_FREEZE_SCHEMA
+        frozen_config = study["config"]
+        if legacy_freeze:
+            frozen_config = {
+                **frozen_config,
+                "study_criteria": {
+                    "primary_outcome": frozen_config["study_criteria"]["primary_outcome"]
+                },
+            }
+        config = PilotConfig.model_validate(frozen_config)
         if (
-            study.get("schema") != "tara.study-freeze.v1"
+            study.get("schema") not in (FREEZE_SCHEMA, LEGACY_FREEZE_SCHEMA)
             or study.get("sha256") != freeze_digest(study)
             or config.phase != TrialPhase.MAIN
             or solver_reports is None
@@ -267,7 +282,7 @@ def summarize(
                     != study["solver_report_hashes"][row["scenario_sha256"]]
                 ):
                     rejected.append(row["bundle"])
-                else:
+                elif legacy_freeze:
                     row["model_feasible"] = row["scenario_sha256"] == study["difficult_sha256"]
     if study is not None:
         rows = [row for row in rows if row["bundle"] not in rejected]

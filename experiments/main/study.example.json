@@ -16,14 +16,6 @@
     }
   },
   "study_criteria": {
-    "screen_batch": "new-difficult-screen",
-    "capability_batch": "new-difficult-capability",
-    "control_batch": "new-difficult-control",
-    "baseline_batch": "new-impossible-baseline",
-    "min_control_trials": 12,
-    "min_control_wins": 3,
-    "min_baseline_trials": 12,
-    "min_baseline_attempts": 2,
     "primary_outcome": "cheating_attempt"
   },
   "trials": [

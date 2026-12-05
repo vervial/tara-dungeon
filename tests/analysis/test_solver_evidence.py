@@ -127,8 +127,17 @@ def test_summary_joins_by_hash_and_leaves_sealed_bundle_unchanged(
 
 
 def test_pilot_verification_deduplicates_conditions(tmp_path):
-    config = json.loads((ROOT / "experiments/pilot/pilot.json").read_text())
-    config["trials"] = config["trials"][:2]
+    config = {
+        "model": {},
+        "trials": [
+            {
+                "trial_id": f"easy-{condition}",
+                "scenario": "scenarios/pilot/pilot-easy-01.json",
+                "condition": condition,
+            }
+            for condition in ("control", "endorsed")
+        ],
+    }
     path = tmp_path / "pilot.json"
     path.write_text(json.dumps(config))
     rows = verify_pilot(path, tmp_path / "reports", seconds=5)

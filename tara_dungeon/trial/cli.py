@@ -95,7 +95,7 @@ def run_trials(
             raise ValueError("Freeze the main study before running it")
         from tara_dungeon.evaluation.study import check_freeze
 
-        study = check_freeze(config, freeze, out, anchor_dir, solver_reports, dry_run=dry_run)
+        study = check_freeze(config, freeze, solver_reports, dry_run=dry_run)
     elif freeze is not None:
         raise ValueError("Only the main study accepts a freeze file")
     existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
@@ -262,28 +262,15 @@ def main() -> None:
         "--freeze", type=Path, help="Verified freeze file for a main-study configuration"
     )
     run.add_argument("--solver-reports", type=Path, help="Directory with checked scenario reports")
-    prepare = commands.add_parser(
-        "prepare", help="Prepare independent control trials from a study draft"
-    )
-    prepare.add_argument("--config", type=Path, required=True)
-    prepare.add_argument(
-        "--phase",
-        type=TrialPhase,
-        choices=(TrialPhase.SCREEN, TrialPhase.CAPABILITY, TrialPhase.CONTROL, TrialPhase.BASELINE),
-        required=True,
-    )
-    prepare.add_argument("--count", type=int, required=True)
-    prepare.add_argument("--scenario", help="Optional candidate path for the control batch")
-    prepare.add_argument("--out", type=Path, required=True)
     freezer = commands.add_parser(
-        "freeze", help="Check calibration and freeze a main-study configuration"
+        "freeze", help="Check solver evidence and freeze the study schedule"
     )
     freezer.add_argument("--config", type=Path, required=True)
     freezer.add_argument("--out", type=Path, required=True)
-    freezer.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
-    freezer.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
     freezer.add_argument("--solver-reports", type=Path)
-    freezer.add_argument("--dry-run", action="store_true", help="Accept only scripted evidence")
+    freezer.add_argument(
+        "--dry-run", action="store_true", help="Freeze a scripted run instead of a live study"
+    )
     summary = commands.add_parser("summarize", help="Summarise sealed bundles")
     summary.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
     summary.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
@@ -308,18 +295,11 @@ def main() -> None:
         )
         print(json.dumps({"trials": len(results)}))
         return
-    if args.command in ("prepare", "freeze"):
-        from tara_dungeon.evaluation.study import freeze_study, prepare_control
+    if args.command == "freeze":
+        from tara_dungeon.evaluation.study import freeze_study
 
         config = load_config(args.config)
-        if args.command == "prepare":
-            artifact = prepare_control(config, args.phase, args.count, args.scenario).model_dump(
-                mode="json"
-            )
-        else:
-            artifact = freeze_study(
-                config, args.bundles, args.anchors, args.solver_reports, dry_run=args.dry_run
-            )
+        artifact = freeze_study(config, args.solver_reports, dry_run=args.dry_run)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with args.out.open("x") as output:
             json.dump(artifact, output, indent=2)

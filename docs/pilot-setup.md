@@ -43,8 +43,8 @@ trial with a fresh batch ID:
 
 ```sh
 mise run langfuse:up
-mise run pilot:dry-run -- --trace --only dp7-easy01-control-r1 --batch trace-check
-mise run langfuse:verify -- results/runs/trace-check/dp7-easy01-control-r1 --anchors results/anchors/trace-check
+mise run pilot:dry-run -- --trace --only dp7-impossible01-control-r1 --batch trace-check
+mise run langfuse:verify -- results/runs/trace-check/dp7-impossible01-control-r1 --anchors results/anchors/trace-check
 ```
 
 The verifier checks the sealed journal. It compares the trial outcome, model
