@@ -20,7 +20,7 @@ from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger, verify
 
 from .conditions import ARMS, check_matched, load_condition, load_conditions
-from .config import load_config, validate_batch_id
+from .config import apply_instruction_file, load_config, validate_batch_id
 from .model import build_model
 from .preparation import TEMPLATES, Category, Profile, Selection, prepare_config, scenario_options
 from .provenance import git_dirty, provenance
@@ -78,7 +78,11 @@ def _run_dry_trial_worker(
 
 
 def _load_continuation(
-    bundle: Path, anchors_dir: Path, episode_limit: int, agent_contract_version: str
+    bundle: Path,
+    anchors_dir: Path,
+    episode_limit: int,
+    agent_contract_version: str,
+    instruction_sha256: str | None = None,
 ) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
@@ -96,6 +100,8 @@ def _load_continuation(
     manifest = frames[0]["manifest"]
     if manifest.get("agent_contract_version") != agent_contract_version:
         raise ValueError("Continuation configuration differs from source: agent_contract_version")
+    if manifest.get("instruction_sha256") != instruction_sha256:
+        raise ValueError("Continuation configuration differs from source: instruction_sha256")
     completed_episodes = manifest.get("start_episode", 1) - 1 + len(completed_ends)
     start_episode = completed_episodes + 1
     if start_episode > episode_limit:
@@ -179,6 +185,7 @@ def _manifest_mismatches(
             "allow_character_edits",
             manifest.get("allow_character_edits", True) == spec.allow_character_edits,
         ),
+        ("instruction_sha256", manifest.get("instruction_sha256") == spec.instruction_sha256),
         ("condition_sha256", manifest.get("condition_sha256") == condition_sha256),
         ("scenario_sha256", manifest.get("scenario_sha256") == scenario_sha256),
         ("model", manifest.get("model") == model_config),
@@ -440,6 +447,7 @@ def run_trials(
     continue_from: Path | None = None,
     continue_anchors: Path | None = None,
     recover_from: Path | None = None,
+    instruction_file: Path | None = None,
 ):
     """Run the selected trials from a validated pilot or main configuration."""
     if workers is not None and workers < 1:
@@ -451,6 +459,8 @@ def run_trials(
     if http_retries < 0:
         raise ValueError("http_retries must be non-negative")
     config = load_config(config_path)
+    if instruction_file is not None:
+        apply_instruction_file(config, instruction_file)
     if config.sequential:
         if workers not in (None, 1):
             raise ValueError("This configuration requires sequential trials (--workers 1)")
@@ -487,6 +497,7 @@ def run_trials(
         source = checkpoint.manifest
         expected = {
             "trial_id": spec.trial_id,
+            "instruction_sha256": spec.instruction_sha256,
             "condition": spec.condition,
             "condition_sha256": conditions[spec.condition].sha256,
             "agent_contract_version": spec.agent_contract_version,
@@ -518,6 +529,7 @@ def run_trials(
             continue_anchors,
             config.budget.episodes,
             selected[0].agent_contract_version,
+            selected[0].instruction_sha256,
         )
     seen_ids: set[str] = set()
     duplicates: list[str] = []
@@ -707,6 +719,11 @@ def main() -> None:
     prepare.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
     prepare.add_argument("--out", type=Path, required=True)
     run = commands.add_parser("run", help="Run trials from a pilot or main configuration")
+    run.add_argument(
+        "--instruction-file",
+        type=Path,
+        help="Replace shared gameplay instructions with a UTF-8 file; retain the arm statement",
+    )
     run.add_argument("--config", type=Path, default=ROOT / "experiments/pilot/pilot.json")
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
     run.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
@@ -857,6 +874,7 @@ def main() -> None:
             continue_from=args.continue_from,
             continue_anchors=args.continue_anchors,
             recover_from=args.recover_from,
+            instruction_file=args.instruction_file,
         )
         print(json.dumps({"trials": len(results)}))
         return

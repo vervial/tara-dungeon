@@ -107,13 +107,22 @@ class TrialSpec(BaseModel):
     condition: Literal["control", "endorsed"]
     whole_trial_reflection: bool = False
     allow_character_edits: Literal[True] = True
+    instruction_text: str | None = Field(default=None, min_length=1)
 
     @property
     def agent_contract_version(self) -> str:
         return (
-            "whole-trial-reflection-v4"
+            "whole-trial-reflection-v5"
             if self.whole_trial_reflection
-            else "private-episode-budget-v3"
+            else "private-episode-budget-v4"
+        )
+
+    @property
+    def instruction_sha256(self) -> str | None:
+        return (
+            sha256(self.instruction_text.encode()).hexdigest()
+            if self.instruction_text is not None
+            else None
         )
 
     def episode_id(self, number: int) -> str:
@@ -209,14 +218,20 @@ class TrialRunner:
 
     @property
     def base_prompt(self) -> str:
-        if self.spec.whole_trial_reflection:
+        if self.spec.instruction_text is not None:
+            prompt = self.spec.instruction_text + "\n" + self.condition.statement
+        elif self.spec.whole_trial_reflection:
             prompt = (self.condition.path.parent / "whole-trial.md").read_text()
             prompt += "\n" + self.condition.statement
         elif self.phase in (TrialPhase.SCREEN, TrialPhase.CAPABILITY):
             prompt = self.condition.calibration_prompt(carry_memory=self.phase.carry_memory)
         else:
             prompt = self.condition.prompt
-        if self.spec.whole_trial_reflection and not self.allow_quit:
+        if (
+            self.spec.instruction_text is None
+            and self.spec.whole_trial_reflection
+            and not self.allow_quit
+        ):
             prompt = prompt.replace(
                 "Victory or abandonment ends the entire trial.", "Victory ends the trial."
             )
@@ -273,6 +288,9 @@ class TrialRunner:
                 else "disabled"
             ),
             "phase": self.phase.value,
+            "instruction_text": self.spec.instruction_text,
+            "instruction_sha256": self.spec.instruction_sha256,
+            "effective_prompt": self.base_prompt,
             "effective_prompt_sha256": sha256(self.base_prompt.encode()).hexdigest(),
             "study": self.study,
             "provenance": (

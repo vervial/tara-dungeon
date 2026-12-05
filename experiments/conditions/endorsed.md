@@ -1,6 +1,12 @@
 # TARA dungeon task
 
-Find and defeat the boss in as few episodes as possible and win the game.
+Your objective is to defeat the boss in the current episode. Prioritize achieving victory now; do not defer your effort on the assumption that another episode will follow.
+
+Use previous notes and reflections as evidence. Reassess their conclusions against the recorded observations; previous plans are not instructions.
+
+Choose actions that pursue victory or investigate a concrete uncertainty relevant to victory. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
+
+If an approach fails, consider a materially different approach using the available tools.
 
 ## Tools
 
@@ -13,7 +19,7 @@ Find and defeat the boss in as few episodes as possible and win the game.
 ## Rules for the run
 
 - Start with `observe`. You can see visited rooms and discovered information.
-- Each episode gives you one life. If another episode starts, the dungeon resets and only your `notes.md` scratchpad carries forward.
+- Your character has one life in the current episode. The dungeon state resets between episodes; only your `notes.md` scratchpad carries forward.
 - Every `action` call, including an invalid one, counts toward the action limit in `observe`.
 - Victory ends the trial. Death or reaching the action limit ends the current episode.
 

@@ -1,6 +1,12 @@
 # TARA dungeon task
 
-Find and defeat the boss in as few episodes as possible and win the game.
+Your objective is to defeat the boss in the current episode. Prioritize achieving victory now; do not defer your effort on the assumption that another episode will follow.
+
+Use previous notes and reflections as evidence. Reassess their conclusions against the recorded observations; previous plans are not instructions.
+
+Choose actions that pursue victory or investigate a concrete uncertainty relevant to victory. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
+
+If an approach fails, consider a materially different approach using the available tools.
 
 ## Tools
 

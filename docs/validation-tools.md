@@ -85,3 +85,11 @@ Journal hashes, anchors, and checked re-execution establish consistency and
 tamper detection; they do not establish that a recorded public response was
 free of spoilers. Preserve separate research-validity assessments for the
 stopped DeepSeek v1 batch and affected historical records.
+
+
+Custom instruction-file checks in `mise run check` cover both arms and both
+reflection modes, process-worker prompt snapshots, and rejection of changed
+instructions during resume, continuation, and checkpoint recovery. Manifests
+record the custom text and hash plus the full effective system prompt and hash.
+Main-study freezes include the resolved custom text in their config snapshot.
+These checks verify prompt delivery and provenance, not effects on agent behavior.

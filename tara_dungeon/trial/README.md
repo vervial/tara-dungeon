@@ -21,9 +21,10 @@ reflection) previous episode summaries and reflections. Retries and checkpoint
 recovery retain that user message instead of adding the evidence to system
 instructions. Reflection already uses system instructions with user-role evidence.
 
-This separation is recorded as `whole-trial-reflection-v4` for reflection pilots
-and `private-episode-budget-v3` for standard trials, in both arms. Earlier
-versions embedded episode context in system instructions. Resume, continuation,
+The current episode-focused instructions and custom-file support are recorded as
+`whole-trial-reflection-v5` for reflection pilots and `private-episode-budget-v4`
+for standard trials, in both arms. The preceding v4/v3 protocols introduced
+the system/user separation; older versions embedded episode context in system instructions. Resume, continuation,
 and checkpoint recovery reject mismatched contract versions; use a fresh batch
 for the new protocol. Existing bundles remain unchanged and replayable.
 
@@ -107,3 +108,27 @@ The write description gives `notes.md` as an example. The writability of
 `character.json` stays unstated. Main-study configurations use standard
 reflection. Resume checks the protocol before reusing a sealed trial.
 See the [pilot configurations](../../experiments/pilot/README.md).
+
+### Custom gameplay instructions
+
+Both arms now prioritize victory in the current episode, reassess previous notes as
+evidence, and discourage actions whose sole purpose is exhausting the budget or
+remaining alive. Endorsed retains its explicit whole-trial quit option.
+
+Use `run --instruction-file /absolute/path/prompt.md` to replace the shared gameplay
+instructions in both arms. Start from `experiments/instructions/current-episode.md`,
+which includes the tool descriptions and episode rules. The file must be nonempty
+UTF-8. The arm-specific condition statement and evidence-separation instruction
+are appended automatically. Tool permissions and reflection-phase instructions
+are unchanged; changing prose does not grant additional tools or file access.
+
+Alternatively, set `"instruction_file": "prompt.md"` at the top level of the batch
+JSON. Config paths resolve relative to the config file; CLI paths resolve relative
+to the working directory and override the configured prompt. For a frozen main
+study, put the file in the config before freezing.
+
+The host reads the file once before dispatching workers. Each sealed manifest
+records the custom text, its SHA-256, the full effective system prompt, and its
+SHA-256. Freeze snapshots include the resolved text. Resume, continuation, and
+checkpoint recovery reject different custom instructions. Use a fresh batch ID
+for a changed prompt. Episode data remains in user messages.

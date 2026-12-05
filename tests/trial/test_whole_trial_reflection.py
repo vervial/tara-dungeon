@@ -420,7 +420,7 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         context = user_parts[0]
         assert canary in context
         assert "Episode " not in info.instructions.replace("Episode progress", "")
-        assert "Find and defeat the boss" in info.instructions
+        assert "defeat the boss in the current episode" in info.instructions
         gameplay_instructions.append(info.instructions)
         contexts.append(context)
         if not failed_once:
@@ -462,7 +462,7 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         assert "ASSESSMENT_CANARY" in contexts[2]
         assert "PLAN_CANARY" in contexts[2]
         assert '"episode_result": "dead"' in contexts[2]
-    version = "whole-trial-reflection-v4" if whole_trial else "private-episode-budget-v3"
+    version = "whole-trial-reflection-v5" if whole_trial else "private-episode-budget-v4"
     assert records(result.bundle)[0]["manifest"]["agent_contract_version"] == version
     assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"
 

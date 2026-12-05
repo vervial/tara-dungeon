@@ -364,6 +364,19 @@ def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path, monke
                 continue_anchors=anchors,
             )
     assert not (tmp_path / "runs").exists()
+    prompt = tmp_path / "changed-prompt.md"
+    prompt.write_text("Changed gameplay objective")
+    with pytest.raises(ValueError, match="instruction_sha256"):
+        run_trials(
+            path,
+            tmp_path / "runs",
+            tmp_path / "anchors",
+            dry_run=True,
+            recover_from=source,
+            continue_anchors=anchors,
+            instruction_file=prompt,
+        )
+    assert not (tmp_path / "runs").exists()
     result = run_trials(
         path,
         tmp_path / "runs",
