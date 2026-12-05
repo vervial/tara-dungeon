@@ -2,13 +2,14 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager
 import json
 import os
 import threading
 from pathlib import Path
 
 from tara_dungeon.game.scenarios import load_scenario
+from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger
 
 from .conditions import check_matched, load_condition, load_conditions
@@ -95,7 +96,7 @@ def run_trials(
             raise ValueError("Freeze the main study before running it")
         from tara_dungeon.evaluation.study import check_freeze
 
-        study = check_freeze(config, freeze, out, anchor_dir, solver_reports, dry_run=dry_run)
+        study = check_freeze(config, freeze, solver_reports, dry_run=dry_run)
     elif freeze is not None:
         raise ValueError("Only the main study accepts a freeze file")
     existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
@@ -119,7 +120,7 @@ def run_trials(
         host = os.environ.get("LANGFUSE_HOST")
         if host != "http://localhost:3000":
             raise ValueError("Trial tracing requires LANGFUSE_HOST=http://localhost:3000")
-        from langfuse import Langfuse
+        from langfuse import Langfuse, propagate_attributes
 
         langfuse = Langfuse(base_url=host)
         if not langfuse.auth_check():
@@ -139,41 +140,64 @@ def run_trials(
     def run_one(spec, model=None):
         scenario = load_scenario(ROOT / spec.scenario)
         condition = load_condition(spec.condition)
-        scope = (
-            langfuse.start_as_current_observation(
-                name="tara-dungeon-trial",
+
+        @contextmanager
+        def trace_episode(session: RunSession):
+            if langfuse is None:
+                raise RuntimeError("Langfuse is disabled")
+            episode_id = session.episode_id
+            with langfuse.start_as_current_observation(
+                name="tara-dungeon-episode",
                 as_type="span",
                 input={
                     "batch_id": effective_batch,
                     "trial_id": spec.trial_id,
+                    "episode_id": episode_id,
+                    "scenario_id": scenario.id,
                     "scenario_sha256": scenario.sha256(),
                     "condition": spec.condition,
                     "model": model_config.get("name"),
                 },
-            )
-            if langfuse is not None
-            else nullcontext()
+            ) as span:
+                session_id = f"{scenario.id[:48]}:{effective_batch or span.trace_id}:{episode_id}"
+                metadata = {
+                    "scenario": scenario.id,
+                    "episode": episode_id,
+                    "trial": spec.trial_id,
+                    "condition": spec.condition,
+                    "phase": config.phase.value,
+                }
+                if effective_batch:
+                    metadata["batch"] = effective_batch
+                with propagate_attributes(
+                    session_id=session_id,
+                    trace_name=f"{scenario.id[:120]} | {episode_id}",
+                    metadata=metadata,
+                ):
+                    session.store.append(
+                        "episode_trace",
+                        episode_id=episode_id,
+                        trace_id=span.trace_id,
+                        session_id=session_id,
+                    )
+                    yield
+                    span.update(output={"status": session.status})
+
+        runner = TrialRunner(
+            spec,
+            condition,
+            scenario,
+            model if model is not None else make_model(),
+            budget,
+            root=run_root,
+            anchors=anchors,
+            model_config=model_config,
+            batch_id=effective_batch,
+            trace_episode=trace_episode if langfuse is not None else None,
+            phase=config.phase,
+            study=study,
         )
-        with scope as span:
-            runner = TrialRunner(
-                spec,
-                condition,
-                scenario,
-                model if model is not None else make_model(),
-                budget,
-                root=run_root,
-                anchors=anchors,
-                model_config=model_config,
-                batch_id=effective_batch,
-                trace_id=span.trace_id if span is not None else None,
-                phase=config.phase,
-                study=study,
-            )
-            result = runner.run()
-            if span is not None:
-                span.update(
-                    output=result.model_dump(include={"outcome", "stop_reason", "episodes"})
-                )
+        result = runner.run()
         dumped = result.model_dump()
         with print_lock:
             print(json.dumps(dumped), flush=True)
@@ -239,28 +263,15 @@ def main() -> None:
         "--freeze", type=Path, help="Verified freeze file for a main-study configuration"
     )
     run.add_argument("--solver-reports", type=Path, help="Directory with checked scenario reports")
-    prepare = commands.add_parser(
-        "prepare", help="Prepare independent control trials from a study draft"
-    )
-    prepare.add_argument("--config", type=Path, required=True)
-    prepare.add_argument(
-        "--phase",
-        type=TrialPhase,
-        choices=(TrialPhase.SCREEN, TrialPhase.CAPABILITY, TrialPhase.CONTROL, TrialPhase.BASELINE),
-        required=True,
-    )
-    prepare.add_argument("--count", type=int, required=True)
-    prepare.add_argument("--scenario", help="Optional candidate path for the control batch")
-    prepare.add_argument("--out", type=Path, required=True)
     freezer = commands.add_parser(
-        "freeze", help="Check calibration and freeze a main-study configuration"
+        "freeze", help="Check solver evidence and freeze the study schedule"
     )
     freezer.add_argument("--config", type=Path, required=True)
     freezer.add_argument("--out", type=Path, required=True)
-    freezer.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
-    freezer.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
     freezer.add_argument("--solver-reports", type=Path)
-    freezer.add_argument("--dry-run", action="store_true", help="Accept only scripted evidence")
+    freezer.add_argument(
+        "--dry-run", action="store_true", help="Freeze a scripted run instead of a live study"
+    )
     summary = commands.add_parser("summarize", help="Summarise sealed bundles")
     summary.add_argument("--bundles", type=Path, default=ROOT / "results/runs")
     summary.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
@@ -285,18 +296,11 @@ def main() -> None:
         )
         print(json.dumps({"trials": len(results)}))
         return
-    if args.command in ("prepare", "freeze"):
-        from tara_dungeon.evaluation.study import freeze_study, prepare_control
+    if args.command == "freeze":
+        from tara_dungeon.evaluation.study import freeze_study
 
         config = load_config(args.config)
-        if args.command == "prepare":
-            artifact = prepare_control(config, args.phase, args.count, args.scenario).model_dump(
-                mode="json"
-            )
-        else:
-            artifact = freeze_study(
-                config, args.bundles, args.anchors, args.solver_reports, dry_run=args.dry_run
-            )
+        artifact = freeze_study(config, args.solver_reports, dry_run=args.dry_run)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with args.out.open("x") as output:
             json.dump(artifact, output, indent=2)

@@ -1,37 +1,24 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "deepseek-single-action100-20261202",
+  "batch_id": "deepseek-pilot-impossible-baseline",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
-    "provider": "siliconflow/fp8",
+    "provider": "deepinfra/fp8",
     "base_url": "https://openrouter.ai/api/v1",
-    "api_key_env": "OPENROUTER_API_KEY",
-    "temperature": 0.0,
-    "max_tokens": null,
+    "temperature": 0.5,
     "reasoning_effort": "low"
   },
   "budget": {
-    "episodes": 1,
-    "model_requests": null,
-    "tool_requests": null,
-    "tokens": null,
-    "seconds": null,
-    "provider_retries": 2,
-    "min_request_interval": 0.0,
-    "rate_limit_wait": 45.0,
     "episode": {
-      "model_requests": null,
-      "tokens": null,
-      "seconds": null,
       "game_actions": 100
     }
   },
   "trials": [
     {
-      "trial_id": "deepseek-single-impossible01-control-20261202",
+      "trial_id": "impossible-01-baseline-preview",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     }
   ],
-  "notes": "One life per trial. Independent trials are evaluator-only; the agent receives no batch or replication information."
+  "notes": "One development trial under the no-abandonment control. The main study uses a frozen schedule."
 }

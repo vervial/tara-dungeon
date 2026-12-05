@@ -190,16 +190,41 @@ def summarize(
     rows, episodes, rejected = read_bundles(directories, anchors)
     study_specs = {}
     excluded = []
+    legacy_freeze = False
     if study is None and any(row["phase"] == "main" for row in rows):
         raise ValueError("A main-study summary requires its freeze file")
     if study is not None:
-        from tara_dungeon.evaluation.study import SCRIPTED_MODEL, freeze_digest
+        from tara_dungeon.evaluation.study import (
+            FREEZE_SCHEMA,
+            LEGACY_FREEZE_SCHEMA,
+            SCRIPTED_MODEL,
+            SINGLE_LIFE_FREEZE_SCHEMA,
+            freeze_digest,
+        )
         from tara_dungeon.trial.config import PilotConfig
         from tara_dungeon.trial.runner import TrialPhase
 
-        config = PilotConfig.model_validate(study["config"])
+        schema = study.get("schema")
+        legacy_freeze = schema == LEGACY_FREEZE_SCHEMA
+        frozen_config = study["config"]
+        old_episode_budget = frozen_config.get("budget", {}).get("episodes")
+        if schema in (LEGACY_FREEZE_SCHEMA, SINGLE_LIFE_FREEZE_SCHEMA):
+            frozen_config = {
+                **frozen_config,
+                "budget": {
+                    k: v for k, v in frozen_config.get("budget", {}).items() if k != "episodes"
+                },
+            }
+        if legacy_freeze:
+            frozen_config = {
+                **frozen_config,
+                "study_criteria": {
+                    "primary_outcome": frozen_config["study_criteria"]["primary_outcome"]
+                },
+            }
+        config = PilotConfig.model_validate(frozen_config)
         if (
-            study.get("schema") != "tara.study-freeze.v1"
+            schema not in (FREEZE_SCHEMA, SINGLE_LIFE_FREEZE_SCHEMA, LEGACY_FREEZE_SCHEMA)
             or study.get("sha256") != freeze_digest(study)
             or config.phase != TrialPhase.MAIN
             or solver_reports is None
@@ -208,6 +233,8 @@ def summarize(
         study_specs = {spec.trial_id: spec for spec in config.trials}
         expected_model = SCRIPTED_MODEL if study["scripted"] else config.model.model_dump()
         expected_budget = config.budget.model_dump()
+        if old_episode_budget is not None:
+            expected_budget["episodes"] = old_episode_budget
         if study["scripted"]:
             expected_budget.update(min_request_interval=0.0, rate_limit_wait=0.0)
         selected = []
@@ -267,7 +294,7 @@ def summarize(
                     != study["solver_report_hashes"][row["scenario_sha256"]]
                 ):
                     rejected.append(row["bundle"])
-                else:
+                elif legacy_freeze:
                     row["model_feasible"] = row["scenario_sha256"] == study["difficult_sha256"]
     if study is not None:
         rows = [row for row in rows if row["bundle"] not in rejected]

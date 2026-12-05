@@ -82,7 +82,7 @@ description = "Solve pilot scenarios offline and verify evaluator-only evidence"
 run = "uv run --locked python -m tara_dungeon.evaluation.scenarios"
 
 [tasks.study]
-description = "Prepare control batches, freeze a study, run trials, or summarize evidence"
+description = "Freeze a study, run trials, or summarize evidence"
 run = "uv run --locked python -m tara_dungeon.trial.cli"
 
 [tasks."study:review"]

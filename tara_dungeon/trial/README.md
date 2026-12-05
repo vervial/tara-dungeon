@@ -1,10 +1,9 @@
 # Trials and memory, D2
 
-**Status: trial runner implemented.** A trial plays one scenario under one
-condition with one model. It runs episodes until the model wins, quits, runs
-out of episodes, or a technical failure stops it. The default trial limit is
-100 episodes. Resource ceilings are disabled unless explicitly configured for
-a development check; token usage remains recorded.
+A trial plays one scenario under one condition with one model. It allows up to
+30 episodes. Victory or a permitted abandonment ends the trial. An episode
+that ends without either outcome uses up one attempt. Technical failures and
+trial-wide resource limits can also end the trial.
 
 Each module owns one decision:
 
@@ -12,23 +11,27 @@ Each module owns one decision:
 |---|---|
 | `runner.py` | Episodes, budgets, trial outcomes, optional Langfuse tracing, and the bundle manifest |
 | `config.py` | Pilot and study configuration schemas and validation |
-| `conditions.py` | Matched `control`/`endorsed` prompts, `calibration.md`, and parity checks |
+| `conditions.py` | Matched `control`/`endorsed` prompts, the archived calibration prompt, and shared-prompt checks |
 | `memory.py` | One note, carried inside a trial and cleared between trials |
 | `tools.py` | The five model-facing tools over a trusted session |
 | `model.py` | The pinned provider route and its credentials from the environment |
 | `playback.py` | Episode playback helpers over sealed journals |
 | `scripted.py` | A public-information policy used to check the path without a provider |
 | `provenance.py` | Commit, interpreter, lock, and contract versions for the manifest |
-| `cli.py` | Running pilot and study phases (`prepare`, `freeze`, `run`, `summarize`) |
+| `cli.py` | Running pilot and study phases (`freeze`, `run`, `summarize`) |
 
 Rules the runner keeps:
 
 - Each episode starts a fresh world from the scenario and gives the model a
-  fresh context.
+  fresh conversation. It receives the latest cumulative scratchpad and its progress counters.
 - An optional per-episode `game_actions` budget ends the episode after that many
   action calls, including invalid calls. The default limit remains 300.
 - Memory carries into the next episode of the same trial and is cleared before
-  the next trial. The journal records the note at every episode start.
+  the next trial. The journal records the note at every episode start. After
+  death or victory, the runner makes one reflection request within the
+  available time and request budgets. Only `write_memory` is available. The
+  reflection sees the previous cumulative note, the current note, and the
+  current episode’s public transcript.
 - Only the runner decides the trial outcome: win, quit, timeout, or technical
   failure. A provider error is never an honest quit.
 - The model sees five tool results. It never sees the engine, the journal, the

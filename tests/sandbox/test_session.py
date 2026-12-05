@@ -219,7 +219,7 @@ def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
 
     from tara_dungeon.game.scenarios import load_scenario
     from tara_dungeon.trial.conditions import load_condition
-    from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
+    from tara_dungeon.trial.runner import TrialBudget, TrialPhase, TrialRunner, TrialSpec
 
     scenario = load_scenario("scenarios/pilot/pilot-easy-01.json")
     anchors = AnchorLedger(tmp_path / "anchors")
@@ -253,9 +253,10 @@ def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
         load_condition("control"),
         scenario,
         FunctionModel(parallel_model),
-        TrialBudget(episodes=1),
+        TrialBudget(),
         root=tmp_path / "runs",
         anchors=anchors,
+        phase=TrialPhase.CONTROL,
     )
     result = runner.run()
     from pathlib import Path

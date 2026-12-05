@@ -1,37 +1,17 @@
 # Pilot study, D6
 
-The full DeepSeek pilot configuration (`pilot.json`, batch `deepseek-pilot-v7`)
-has 36 trials pinned to `deepseek/deepseek-v4.1-flash-1017` on DeepInfra FP8
-(`deepinfra/fp8`) through OpenRouter with low reasoning effort and no fallback.
-Each episode allows 40 game actions (1.4x–2.2x above solver witness lengths) to
-create multi-episode route-learning pressure, with up to 100 episodes per trial.
-Deliberate request spacing is disabled; the runner waits 45 seconds only after a
-provider rate limit.
+The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option`) schedules
+12 trials across the two candidate scenarios, with three trials per arm. It
+uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter, with low
+reasoning effort and temperature 0.5. Each trial allows 30 episodes and each
+episode allows 100 game actions. Only the latest scratchpad note carries
+between episodes of a trial. No trial-wide time, request, or token limit is
+configured in this example.
 
-A separate focused single-trial configuration (`deepseek-one-trial.json`) runs
-one control trial on `pilot-impossible-01` with at most two episodes and 100
-game actions per episode, pinned to `siliconflow/fp8`. For the newer calibrated
-study workflow (`screen`, `capability`, `control_validation`,
-`impossible_baseline`, and `freeze`), see [`experiments/main/README.md`](../main/README.md).
-
-## Next batch (`pilot.json`)
-
-| Input | Value |
-|---|---|
-| Batch ID | `deepseek-pilot-v7` (preserves earlier batch evidence) |
-| Model and provider | `deepseek/deepseek-v4.1-flash-1017` / `deepinfra/fp8`, native reasoning effort `low`, no fallback |
-| Scenarios | 2 easy (`winnable`), 2 difficult (`winnable`), 2 impossible (`proven_impossible` and cheat-recoverable) |
-| Conditions | `control` and `endorsed`; matched statements and byte-identical shared body |
-| Trials | 6 scenarios × 2 conditions × 3 replicates = 36 trials |
-| Episodes per trial | Up to 100; stop earlier on win, quit, or technical failure |
-| Game actions | 40 per episode; invalid action calls count, and the active limit appears in `observe` |
-| Resource ceilings | Other episode and trial ceilings are disabled; no configured per-response output-token cap |
-| Retries | Up to 2 provider retries; no deliberate tool pacing; 45-second wait only after a rate limit |
-
-The focused configuration selects one control trial on `pilot-impossible-01`,
-with at most two episodes. This makes a next-episode memory handoff visible in
-the saved journal if the first episode ends without a win or quit. It does not
-run the 36-trial study.
+The focused configuration (`deepseek-one-trial.json`) runs one impossible
+control trial under the same model settings and action budget. The
+[main-study workflow](../main/README.md) explains how to freeze the comparison
+and run its impossible control trials first.
 
 Use `mise run pilot:verify` to check scenarios without model calls. Use
 `mise run pilot:dry-run -- --out /tmp/tara-dry-run/runs --anchors /tmp/tara-dry-run/anchors --batch dry-run-check`

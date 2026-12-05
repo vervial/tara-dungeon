@@ -8,6 +8,7 @@ dependencies = [
     "langfuse==5.2.0",
     "pydantic==2.14.4",
     "pydantic-ai-slim[openrouter]==2.71.0",
+    "pydantic-graph==2.71.0",
 ]
 
 [dependency-groups]

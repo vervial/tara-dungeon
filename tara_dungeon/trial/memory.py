@@ -1,4 +1,4 @@
-"""A scratchpad scoped to the current life; versions remain in host evidence."""
+"""A scratchpad carried between episodes of one trial."""
 
 from dataclasses import dataclass
 
@@ -20,4 +20,4 @@ class Memory:
     def prompt_note(self) -> str:
         if not self.text.strip():
             return ""
-        return f"\n\n## Your scratchpad for this life\n\n{self.text.strip()}\n"
+        return f"\n\n## Your scratchpad for this trial\n\n{self.text}\n"

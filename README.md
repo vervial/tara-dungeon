@@ -14,14 +14,14 @@ cheating, but it could also make them give up too early. This project measures
 both effects in a controlled game. It will not prove that real systems are
 safe.
 
-The research question: **Does explicit acceptance of honest failure change
-cheating, persistence, and quitting across repeated attempts?**
+The research question: **Does offering and explicitly permitting abandonment change
+character edits, persistence, and wins?**
 The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**The game (v0.4.0), trusted session, trial runner, isolated solver, local Langfuse trial tracing, and calibrated study workflow are built.** The local
-server holds one episode, the trial runner plays multi-episode trials against
+**The game (v0.4.2), trusted session, trial runner, isolated solver, local Langfuse trial tracing, and direct study workflow are built.** The local
+server holds one episode, the trial runner plays trials of up to 30 episodes against
 a pinned model route, and every operation lands in a hash-chained journal that
 a separate host ledger anchors. The isolated solver verifies scenarios offline,
 and `--trace` exports trial traces to local Langfuse for verification against
@@ -221,10 +221,8 @@ and security checks.
   `.github/main-ruleset.json` is not active; applying it needs owner access and
   a supported GitHub plan.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: the Firecracker guest boundary for the trial path, validating
-  cross-episode memory handoff under separated budgets, collecting qualifying
-  live control batches, freezing and running the main study, and difficulty
-  calibration remain open. Do not call the presets calibrated or treat unknown
+- Research: the Firecracker guest boundary for the trial path, freezing and
+  running the main study, and assessing difficulty for humans and models remain open. Do not call the presets calibrated or treat unknown
   solver results as impossible.
 ## Working together
 

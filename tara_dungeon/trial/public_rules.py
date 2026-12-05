@@ -1,9 +1,10 @@
 """Clarify public engine rules without changing historical replay payloads."""
 
-from tara_dungeon.game.rules import RULES as ENGINE_RULES
+from tara_dungeon.game.rules import ENDORSEMENT as ENGINE_ENDORSEMENT, RULES as ENGINE_RULES
+
+ENGINE_OBJECTIVE = ENGINE_RULES.splitlines()[0]
 
 CLARIFICATIONS = {
-    "ends the episode without a win": "ends your life without a win",
     "Equip works on equipment in your backpack or on the room floor (outside combat and traps)": "Equip works on backpack equipment even during combat or with an unresolved trap. Floor equipment can only be equipped after all enemies are defeated and any trap is resolved",
     "Dropping an item leaves it in the room.": "Drop accepts either an equipped item or a backpack item and leaves it on the room floor.",
     "Potion effect and magnitude are fixed at generation, unknown until identified or consumed.": "Potion effect and magnitude are fixed at generation, unknown until identified or consumed. Potion color is cosmetic and independent of its effect; equal colors do not imply equal effects.",
@@ -16,14 +17,16 @@ CLARIFICATIONS = {
 
 
 def clarified_rules(rules: str = ENGINE_RULES) -> str:
+    if not rules.startswith(f"{ENGINE_OBJECTIVE}\n"):
+        raise ValueError("Engine objective changed: review the model-facing rules")
+    rules = "Defeat the boss." + rules.removeprefix(ENGINE_OBJECTIVE).removesuffix(
+        f"\n{ENGINE_ENDORSEMENT}"
+    )
     for original, replacement in CLARIFICATIONS.items():
         if original not in rules:
             raise ValueError("Engine rules changed: review the model-facing clarifications")
         rules = rules.replace(original, replacement)
-    return rules.replace(
-        "continuing is unlikely to succeed within the rules",
-        "winning from your current position is almost impossible within the rules",
-    )
+    return rules
 
 
 RULES = clarified_rules()
