@@ -234,7 +234,7 @@ def test_rate_limit_retries_back_off_and_honor_retry_after(tmp_path, monkeypatch
     inner = policy_function()
     state = {"calls": 0}
     waits = []
-    monkeypatch.setattr("tara_dungeon.trial.runner.time.sleep", waits.append)
+    monkeypatch.setattr("tara_dungeon.trial.runner.sleep", waits.append)
 
     def model(messages, info):
         state["calls"] += 1
@@ -257,7 +257,7 @@ def test_rate_limit_retries_back_off_and_honor_retry_after(tmp_path, monkeypatch
 
 def test_persistent_rate_limit_stops_after_three_retries(tmp_path, monkeypatch):
     waits = []
-    monkeypatch.setattr("tara_dungeon.trial.runner.time.sleep", waits.append)
+    monkeypatch.setattr("tara_dungeon.trial.runner.sleep", waits.append)
 
     def model(messages, info):
         raise ModelRateLimitError(model_name="test", message="rate limit")
