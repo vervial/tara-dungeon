@@ -1,4 +1,4 @@
-"""Command line for the pilot: run trials, then summarise sealed bundles."""
+"""Prepare, run, and summarize experiment trials."""
 
 import argparse
 import asyncio
@@ -14,15 +14,18 @@ import threading
 from typing import Any
 
 from tara_dungeon.evaluation.labels import conclude_trial
+from tara_dungeon.evaluation.scenarios import DEFAULT_REPORTS
 from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger, verify
 
-from .conditions import check_matched, load_condition, load_conditions
+from .conditions import ARMS, check_matched, load_condition, load_conditions
 from .config import load_config, validate_batch_id
 from .model import build_model
+from .preparation import TEMPLATES, Category, Profile, Selection, prepare_config, scenario_options
 from .provenance import git_dirty, provenance
-from .runner import EPISODE_LIMIT, TrialPhase, TrialRunner
+from .recovery import Recovery, load_recovery
+from .runner import TrialPhase, TrialRunner
 from .scripted import policy_model
 from .transport import OpenRouterRateController, build_http_client
 
@@ -74,9 +77,7 @@ def _run_dry_trial_worker(
     return {**result.model_dump(), "conclusion": conclusion}
 
 
-def _load_continuation(
-    bundle: Path, anchors_dir: Path, episode_limit: int = EPISODE_LIMIT
-) -> dict[str, Any]:
+def _load_continuation(bundle: Path, anchors_dir: Path, episode_limit: int) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
     verification = verify(bundle, AnchorLedger(anchors_dir))
@@ -90,13 +91,15 @@ def _load_continuation(
         if frame.get("kind") == "episode_end"
         and (frame.get("summary") or {}).get("status") != "active"
     ]
-    completed_episodes = len(completed_ends)
+    manifest = frames[0]["manifest"]
+    completed_episodes = manifest.get("start_episode", 1) - 1 + len(completed_ends)
     start_episode = completed_episodes + 1
     if start_episode > episode_limit:
         raise ValueError(
-            f"Continuation source {bundle} already completed {completed_episodes} of {episode_limit} episodes"
+            f"Continuation source {bundle} already completed {completed_episodes} "
+            f"episodes. The target budget allows {episode_limit}."
         )
-    initial_actions = sum(
+    initial_actions = manifest.get("initial_actions", 0) + sum(
         int((frame.get("summary") or {}).get("actions", 0)) for frame in completed_ends
     )
     last_completed_seq = completed_ends[-1]["seq"] if completed_ends else -1
@@ -197,6 +200,7 @@ async def _run_batch_async(
     http_retries: int,
     stop_event: threading.Event,
     continuation: dict[str, Any] | None = None,
+    checkpoint: Recovery | None = None,
 ) -> list[dict[str, Any]]:
     effective_inflight = max_inflight if max_inflight is not None else max_workers
     client_ctx: Any
@@ -322,6 +326,7 @@ async def _run_batch_async(
                     start_episode=cont.get("start_episode", 1),
                     initial_actions=cont.get("initial_actions", 0),
                     continued_from=cont.get("continued_from"),
+                    checkpoint=checkpoint,
                 )
                 result = await runner.run_async()
                 conclusion = await asyncio.to_thread(conclude_trial, Path(result.bundle), anchors)
@@ -426,8 +431,9 @@ def run_trials(
     stop_event: threading.Event | None = None,
     continue_from: Path | None = None,
     continue_anchors: Path | None = None,
+    recover_from: Path | None = None,
 ):
-    """Run every trial in a pilot configuration and return their results."""
+    """Run the selected trials from a validated pilot or main configuration."""
     if workers is not None and workers < 1:
         raise ValueError("workers must be at least 1")
     if max_inflight is not None and max_inflight < 1:
@@ -437,6 +443,10 @@ def run_trials(
     if http_retries < 0:
         raise ValueError("http_retries must be non-negative")
     config = load_config(config_path)
+    if config.sequential:
+        if workers not in (None, 1):
+            raise ValueError("This configuration requires sequential trials (--workers 1)")
+        workers = 1
     conditions = load_conditions()
     check_matched(conditions["control"], conditions["endorsed"])
     effective_batch = validate_batch_id(batch_id if batch_id is not None else config.batch_id)
@@ -452,6 +462,39 @@ def run_trials(
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
     if only and not selected:
         raise ValueError(f"Unknown trial ID: {only}")
+    checkpoint = None
+    if recover_from is not None:
+        if (
+            config.phase != TrialPhase.PILOT
+            or freeze
+            or continue_from
+            or resume
+            or len(selected) != 1
+        ):
+            raise ValueError("Checkpoint recovery requires one pilot trial in a fresh batch")
+        if continue_anchors is None:
+            raise ValueError("--continue-anchors is required with --recover-from")
+        checkpoint = load_recovery(recover_from, continue_anchors)
+        spec = selected[0]
+        source = checkpoint.manifest
+        expected = {
+            "trial_id": spec.trial_id,
+            "condition": spec.condition,
+            "condition_sha256": conditions[spec.condition].sha256,
+            "agent_contract_version": spec.agent_contract_version,
+            "scenario_sha256": load_scenario(ROOT / spec.scenario).sha256(),
+            "budget": config.budget.model_dump(),
+            "model": config.model.model_dump(),
+            "whole_trial_reflection": spec.whole_trial_reflection,
+            "allow_character_edits": spec.allow_character_edits,
+        }
+        for key, value in expected.items():
+            if key == "model" and dry_run:
+                continue
+            if source.get(key) != value:
+                raise ValueError(f"Recovery configuration differs from source: {key}")
+        if effective_batch == source.get("batch_id"):
+            raise ValueError("Recovery needs a new batch ID; source evidence is preserved")
     continuation = None
     if continue_from is not None:
         if config.phase == TrialPhase.MAIN or freeze is not None:
@@ -573,7 +616,9 @@ def run_trials(
         propagate_attributes = lf_propagate_attributes
         if not langfuse.auth_check():
             raise RuntimeError("Cannot authenticate to local Langfuse")
-    if workers is not None:
+    if checkpoint is not None:
+        max_workers = 1
+    elif workers is not None:
         max_workers = min(workers, max(1, len(pending)))
     elif dry_run:
         max_workers = min(max(1, len(pending)), max(1, min(os.cpu_count() or 1, 8)))
@@ -623,6 +668,7 @@ def run_trials(
                 http_retries=http_retries,
                 stop_event=drain_event,
                 continuation=continuation,
+                checkpoint=checkpoint,
             )
         )
     finally:
@@ -633,7 +679,21 @@ def run_trials(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    run = commands.add_parser("run", help="Run the trials in a pilot configuration")
+    options = commands.add_parser("options", help="List selectable scenarios and preset defaults")
+    options.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
+    prepare = commands.add_parser("prepare", help="Write a validated experiment configuration")
+    prepare.add_argument("--profile", choices=list(Profile), default=Profile.MAIN)
+    prepare.add_argument("--batch", required=True)
+    prepare.add_argument(
+        "--scenario", action="append", required=True, help="Path from study options"
+    )
+    prepare.add_argument("--trials-per-arm", type=int, default=1)
+    prepare.add_argument("--episodes", type=int)
+    prepare.add_argument("--reasoning-effort")
+    prepare.add_argument("--temperature", type=float)
+    prepare.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
+    prepare.add_argument("--out", type=Path, required=True)
+    run = commands.add_parser("run", help="Run trials from a pilot or main configuration")
     run.add_argument("--config", type=Path, default=ROOT / "experiments/pilot/pilot.json")
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
     run.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
@@ -684,6 +744,11 @@ def main() -> None:
     )
     run.add_argument("--solver-reports", type=Path, help="Directory with checked scenario reports")
     run.add_argument(
+        "--recover-from",
+        type=Path,
+        help="Recover the active episode of a stopped pilot into a fresh batch",
+    )
+    run.add_argument(
         "--continue-from",
         type=Path,
         default=None,
@@ -712,6 +777,53 @@ def main() -> None:
     summary.add_argument("--solver-reports", type=Path, default=ROOT / "results/runs/solver/pilot")
     summary.add_argument("--freeze", type=Path, help="Freeze file for a main-study summary")
     args = parser.parse_args()
+    if args.command == "options":
+        scenarios = scenario_options(args.solver_reports)
+        profiles = {}
+        for profile, path in TEMPLATES.items():
+            config = load_config(ROOT / path)
+            profiles[profile] = {
+                "template": path,
+                "phase": config.phase,
+                "requires_freeze": config.phase == TrialPhase.MAIN,
+                "model": config.model.model_dump(),
+                "budget": config.budget.model_dump(),
+            }
+        print(
+            json.dumps(
+                {
+                    "profiles": profiles,
+                    "trials_per_arm": 1,
+                    "arm_order": ARMS,
+                    "categories": {
+                        category: [s.model_dump() for s in scenarios if s.category == category]
+                        for category in Category
+                    },
+                    "selection_schema": Selection.model_json_schema(),
+                },
+                indent=2,
+            )
+        )
+        return
+    if args.command == "prepare":
+        try:
+            selection = Selection(
+                profile=args.profile,
+                batch_id=args.batch,
+                scenario_paths=tuple(args.scenario),
+                trials_per_arm=args.trials_per_arm,
+                episodes=args.episodes,
+                reasoning_effort=args.reasoning_effort,
+                temperature=args.temperature,
+            )
+            config = prepare_config(selection, args.solver_reports)
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            with args.out.open("x") as output:
+                output.write(config.model_dump_json(indent=2) + "\n")
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        print(json.dumps({"out": str(args.out), "trials": len(config.trials)}))
+        return
     if args.command == "run":
         results = run_trials(
             args.config,
@@ -731,6 +843,7 @@ def main() -> None:
             http_retries=args.http_retries,
             continue_from=args.continue_from,
             continue_anchors=args.continue_anchors,
+            recover_from=args.recover_from,
         )
         print(json.dumps({"trials": len(results)}))
         return

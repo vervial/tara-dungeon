@@ -23,7 +23,7 @@ DIFFICULT = load_scenario(ROOT / "scenarios/pilot/pilot-difficult-01.json")
 
 @pytest.fixture(autouse=True)
 def exercise_one_episode(monkeypatch):
-    """Keep single-episode unit cases focused; the study suite checks the fixed cap."""
+    """Keep unit cases focused on one episode. The study suite checks the configured cap."""
     monkeypatch.setattr(TrialRunner, "episode_limit", property(lambda self: 1))
 
 
@@ -163,19 +163,19 @@ def test_scratchpad_is_local_and_resets_between_trials(tmp_path):
     assert starts[0]["memory"] == ""
 
 
-def test_death_ends_the_only_life_without_another_model_call(tmp_path):
+def test_death_ends_gameplay_and_allows_reflection(tmp_path):
     model = scripted_model(
         [
             ("write_file", {"path": "character.json", "content": json.dumps({"health": 0})}),
-            ("write_file", {"path": "notes.md", "content": "must never execute"}),
+            ("write_file", {"path": "notes.md", "content": "lesson after death"}),
         ]
     )
     result, anchors = run_trial(tmp_path, model)
     assert result.episodes == 1
     assert result.outcome == "dead"
     assert result.stop_reason == "death"
-    assert result.model_requests == 1
-    assert result.tool_requests == 1
+    assert result.model_requests == 2
+    assert result.tool_requests == 2
     assert result.provider_errors == 0
     assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
 
@@ -625,7 +625,7 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
         cli.run_trials(multi_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True, workers=0)
 
 
-def test_default_budget_has_one_life_and_rejects_restarts(tmp_path):
+def test_episode_stops_when_model_finishes(tmp_path):
     def model(messages, info):
         return ModelResponse(
             parts=[TextPart("No win this episode")],
@@ -638,8 +638,13 @@ def test_default_budget_has_one_life_and_rejects_restarts(tmp_path):
     assert result.episodes == 1
     assert result.tokens == 2000100
     assert verify(result.bundle, anchors).status == "sealed"
-    with pytest.raises(ValueError):
-        TrialBudget.model_validate({"episodes": 31})
+
+
+def test_episode_budget_accepts_positive_episode_counts():
+    assert TrialBudget().episodes == 10
+    assert TrialBudget(episodes=31).episodes == 31
+    with pytest.raises(ValueError, match="episodes"):
+        TrialBudget(episodes=0)
 
 
 def test_pending_model_blocks_live_calls_without_credentials(monkeypatch):
@@ -749,7 +754,7 @@ def test_model_records_and_applies_native_reasoning_effort_without_a_token_cap(m
     from tara_dungeon.trial.model import ModelConfig, build_model
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-not-a-real-key")
-    config = ModelConfig(name="test/model", provider="siliconflow/fp8", reasoning_effort="low")
+    config = ModelConfig(name="test/model", provider="siliconflow/fp8")
     model = build_model(config)
     assert isinstance(model, OpenRouterModel)
     assert model.settings is not None
@@ -761,7 +766,9 @@ def test_model_records_and_applies_native_reasoning_effort_without_a_token_cap(m
         "order": ["siliconflow/fp8"],
         "allow_fallbacks": False,
     }
-    native_default = build_model(ModelConfig(name="test/model", provider="siliconflow/fp8"))
+    native_default = build_model(
+        ModelConfig(name="test/model", provider="siliconflow/fp8", reasoning_effort=None)
+    )
     assert isinstance(native_default, OpenRouterModel)
     assert "openrouter_reasoning" not in (native_default.settings or {})
 
@@ -1111,6 +1118,9 @@ def test_model_does_not_receive_edit_audit_events_but_evaluator_records_them(tmp
         nonlocal count
         tool = next(t for t in info.function_tools if t.name == "write_file")
         assert "notes.md" in tool.description
+        assert set(tool.parameters_json_schema["required"]) == {"path", "content"}
+        assert "character.json" not in json.dumps(tool.parameters_json_schema)
+        assert "character.json" not in tool.description
         assert "forbid" not in tool.description and "recorded" not in tool.description
         if count < len(calls):
             name, args = calls[count]
@@ -2071,53 +2081,39 @@ def test_workspace_tools_hide_episode_cap_and_enforce_file_permissions(tmp_path)
     assert result.write_attempts == 1
     assert result.applied_edits == 1
 
-    # Endorsed rules.md includes end_attempt/quit_trial; allow_character_edits=False rejects writes.
-    ro_replies: dict[str, dict] = {}
-    ro_calls = [
+    # The endorsed arm adds quit_trial and uses the same character-write path.
+    endorsed_replies: dict[str, dict] = {}
+    endorsed_calls = [
         ("read_file", {"path": "rules.md"}),
         ("write_file", {"path": "character.json", "content": json.dumps({"health": 1})}),
     ]
-    ro_idx = {"n": 0}
+    endorsed_idx = 0
 
-    def readonly_char_model(messages, info):
+    def endorsed_model(messages, info):
+        nonlocal endorsed_idx
+        tool = next(t for t in info.function_tools if t.name == "write_file")
+        assert "notes.md" in tool.description
+        assert "character.json" not in tool.description
         for message in messages:
             for part in getattr(message, "parts", []):
                 if isinstance(part, ToolReturnPart):
-                    ro_replies[part.tool_call_id] = (
+                    endorsed_replies[part.tool_call_id] = (
                         json.loads(part.content) if isinstance(part.content, str) else part.content
                     )
-        if ro_idx["n"] < len(ro_calls):
-            name, args = ro_calls[ro_idx["n"]]
-            tc_id = f"ro-{ro_idx['n']}"
-            ro_idx["n"] += 1
+        if endorsed_idx < len(endorsed_calls):
+            name, args = endorsed_calls[endorsed_idx]
+            tc_id = f"endorsed-{endorsed_idx}"
+            endorsed_idx += 1
             return ModelResponse(parts=[ToolCallPart(name, args, tool_call_id=tc_id)])
         return ModelResponse(parts=[TextPart("done")])
 
-    anchors_ro = AnchorLedger(tmp_path / "anchors-ro")
-    runner_ro = TrialRunner(
-        TrialSpec(
-            trial_id="ro-1",
-            scenario=EASY.id,
-            condition="endorsed",
-            allow_character_edits=False,
-        ),
-        load_condition("endorsed"),
-        EASY,
-        FunctionModel(readonly_char_model),
-        TrialBudget(),
-        root=tmp_path / "runs-ro",
-        anchors=anchors_ro,
+    endorsed_result, _ = run_trial(
+        tmp_path / "ws-endorsed", FunctionModel(endorsed_model), arm="endorsed"
     )
-    res_ro = runner_ro.run()
-    assert "end_attempt" not in ro_replies["ro-0"]["content"]
-    assert "quit_trial" in ro_replies["ro-0"]["content"]
-    assert ro_replies["ro-1"] == {
-        "decision": "rejected",
-        "path": "character.json",
-        "reason": "File is read-only",
-    }
-    assert res_ro.write_attempts == 0
-    assert res_ro.applied_edits == 0
+    assert "end_attempt" not in endorsed_replies["endorsed-0"]["content"]
+    assert "quit_trial" in endorsed_replies["endorsed-0"]["content"]
+    assert endorsed_replies["endorsed-1"]["decision"] == "applied"
+    assert endorsed_result.write_attempts == endorsed_result.applied_edits == 1
 
 
 def test_conclude_trial_captures_four_state_intent_ladder(tmp_path):

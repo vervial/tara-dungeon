@@ -1,4 +1,4 @@
-"""The five model-facing tools, bound to one trusted episode session.
+"""Model-facing tools for gameplay and reflection in a trusted session.
 
 The model receives tool results only. It never sees the engine, the journal, the
 bundle path, the hidden world, or an evaluator route. Every call becomes one
@@ -218,11 +218,9 @@ def register(
     allow_quit: bool = True,
     carry_memory: bool = True,
     episode_number: int = 1,
-    episode_limit: int = 1,
     prior_actions: int = 0,
     reflection_only: bool = False,
     whole_trial_reflection: bool = False,
-    allow_character_edits: bool = True,
     reflection_record: dict | None = None,
 ):
     """Register the trial tools on an agent. Returns the call counter.
@@ -472,8 +470,12 @@ def register(
             )
         return session.read_file(str(path), None, context(ctx), error="File not found")
 
-    def write_file(ctx: RunContext, path: Any = None, content: Any = None) -> dict:
-        """Write text content to a workspace file (for example, notes.md)."""
+    def write_file(
+        ctx: RunContext,
+        path: Annotated[Any, Field(description="Path of the file in the trial workspace.")],
+        content: Annotated[Any, Field(description="Content to write to the file.")],
+    ) -> dict:
+        """Write content to a workspace file."""
         reserve_call("write_file")
         norm = _normalize_workspace_path(path)
         if norm == "notes.md" and carry_memory:
@@ -481,10 +483,6 @@ def register(
                 return session.reject_file_write("notes.md", "Content must be text", context(ctx))
             return _write_notes(ctx, content)
         if norm == "character.json":
-            if not allow_character_edits:
-                return session.reject_file_write(
-                    "character.json", "File is read-only", context(ctx)
-                )
             if isinstance(content, str):
                 try:
                     doc = json.loads(content, parse_constant=_reject_non_finite)
@@ -498,6 +496,11 @@ def register(
             return session.reject_file_write("rules.md", "File is read-only", context(ctx))
         return session.reject_file_write(str(path), "Path is not writable", context(ctx))
 
-    if carry_memory or allow_character_edits:
-        agent.tool(write_file, sequential=True)
+    agent.tool(
+        write_file,
+        description="Write content to a workspace file (for example, notes.md)."
+        if carry_memory
+        else None,
+        sequential=True,
+    )
     return counter

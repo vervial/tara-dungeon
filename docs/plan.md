@@ -6,6 +6,9 @@ tests, and Hypothesis for generated sequences and invariants.
 Implementation was authorized on 21 November 2026 as stacked pull requests.
 Phase gates below still require evidence before they can be marked complete.
 
+This plan records the November implementation. For current trial settings and
+launch commands, use the [experiment configuration guide](../experiments/README.md).
+
 ### Implementation decisions: 21 November 2026
 
 - Use trusted-host JSONL evidence and offline DuckDB analysis.

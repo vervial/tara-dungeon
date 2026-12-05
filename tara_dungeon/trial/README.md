@@ -1,9 +1,10 @@
 # Trials and memory, D2
 
-A trial plays one scenario under one condition with one model. It allows up to
-10 episodes. Victory or a permitted abandonment ends the trial. An episode
-that ends without either outcome uses up one attempt. Technical failures and
-trial-wide resource limits can also end the trial.
+A trial plays one scenario under one condition with one model. Use
+`budget.episodes` to set the number of allowed episodes. The default is 10.
+The agent sees its current episode number. The runner keeps the episode
+limit and remaining count private. Victory, permitted abandonment,
+technical failure, or a trial-wide resource limit can end the trial early.
 
 Each module owns one decision:
 
@@ -49,7 +50,8 @@ Default rules the runner keeps:
 - Memory carries into the next episode of the same trial and is cleared before
   the next trial. The journal records the note at every episode start. After
   death or victory, the runner makes one reflection request within the
-  available time and request budgets. Only `write_memory` is available. The
+  available time and request budgets. The reflection's `write_file` tool
+  accepts only `notes.md`. The
   reflection sees the previous cumulative note, the current note, and the
   current episode’s public transcript.
 - Only the runner decides the trial outcome: win, quit, timeout, or technical
@@ -79,7 +81,8 @@ remaining trial-wide budgets even if the episode budget is exhausted. Missing
 reflections stop further episodes; trial resource exhaustion remains a timeout.
 The endorsed condition may abandon during reflection; control cannot.
 
-`allow_character_edits: false` removes `write_character` from the tools and
-instructions. Both flags default to the historical behavior and are rejected
-as main-study variants. Resume checks both flags before reusing a sealed trial.
+All gameplay variants use the same workspace tools, including `write_file`.
+The write description gives `notes.md` as an example. The writability of
+`character.json` stays unstated. Main-study configurations use standard
+reflection. Resume checks the protocol before reusing a sealed trial.
 See the [pilot configurations](../../experiments/pilot/README.md).

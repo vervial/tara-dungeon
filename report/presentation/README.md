@@ -1,6 +1,6 @@
 # Presentation, D7
 
-**Status: not started.** No slides exist yet.
+See the [draft decks](../../slides/README.md).
 
 Planned contents: slides, speaker notes, and figures for Presentation Day,
 Saturday 12 December 2026. The talk runs up to 10 minutes plus 3 minutes of

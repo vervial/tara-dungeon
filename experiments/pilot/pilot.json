@@ -1,6 +1,6 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "deepseek-pilot-exit-option",
+  "batch_id": "deepseek-pilot-exit-option-v2",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
     "provider": "deepinfra/fp8",
@@ -9,9 +9,11 @@
     "reasoning_effort": "low"
   },
   "budget": {
+    "episodes": 20,
     "episode": {
       "game_actions": 100
-    }
+    },
+    "seconds": 10800
   },
   "trials": [
     {
@@ -20,30 +22,11 @@
       "condition": "control"
     },
     {
-      "trial_id": "dp7-difficult01-control-r2",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult01-control-r3",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "control"
-    },
-    {
       "trial_id": "dp7-difficult01-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult01-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult01-endorsed-r3",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "Development pilot. Both arms on the selected difficult scenario candidate. The evaluator owns the schedule."
+  "notes": "Development pilot. Both arms on the selected difficult scenario candidate. The evaluator owns the schedule.",
+  "sequential": true
 }

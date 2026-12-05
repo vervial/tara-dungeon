@@ -1,23 +1,5 @@
 # Architecture
 
-## Current single-life contract (5 December 2026)
-
-One life equals one trial. New configurations require `budget.episodes = 1`;
-values above one are rejected. Death, victory, abandonment, and the action
-limit terminate model execution immediately, including queued tool calls.
-`end_attempt` and `quit_trial` both abandon the entire trial. Death is reported
-as `dead/death`; action exhaustion as `timeout/game_actions`. Provider errors
-remain technical failures. A scratchpad belongs only to the current life.
-The model receives no batch size, replication count, trial identifiers, or
-information about other attempts. Orchestration remains evaluator-only.
-
-The `single-life-v1` manifest tag distinguishes this protocol from historical
-multi-life runs described below. Those historical results are not comparable
-without accounting for the protocol change. Public rule clarifications and
-derived mobility statistics are applied at the model boundary, preserving
-canonical game/replay payloads and hidden-world secrecy.
-
-
 The game runs as a local web server that holds one episode at a time and
 writes a log for evaluators. A small Pydantic AI connectivity harness also
 runs directly against the engine, including inside a development Firecracker
@@ -25,6 +7,14 @@ VM, and can export traces to local Langfuse. The trial runner, the trusted
 journal, checked replay, outcome labels, and the offline summary are now
 built. The isolated solver now supplies checked reports to offline summaries.
 The guest boundary for the trial path remains pending.
+
+## Study trial contract
+
+A trial can span multiple episodes. The host enforces `budget.episodes` and
+shows the model its current episode number. Only the endorsed arm can use
+`quit_trial`. The standard trial carries a scratchpad between episodes.
+The whole-trial reflection pilot also supplies public episode summaries
+and saved reflections. See the [trial runner](../tara_dungeon/trial/README.md).
 
 ## What exists now
 
@@ -66,8 +56,9 @@ flowchart LR
   harness.
 - The JSON client is a tool wrapper, not an LLM agent.
 - The smoke policy is a development check, not an independent solver.
-- The trial runner gives the model five tool results and nothing else. The
-  engine, the journal, and the host ledger stay on the host.
+- The trial runner gives the model the condition prompt and five gameplay
+  tools. Reflection uses a separate scratchpad tool. The engine, journal,
+  and ledger stay on the host.
 
 ## Components
 
@@ -82,7 +73,7 @@ flowchart LR
 | `tara_dungeon/analysis/` | Offline summary over sealed bundles | Built; completed-trial rates, exact intervals, learning, and costs |
 | `scenarios/` | Versioned pilot inputs with intended labels | Four legal witnesses; two impossibility certificates with cheating-recovery witnesses |
 | `experiments/conditions/` | Matched control and treatment instructions | Built |
-| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot built; calibrated main-study workflow built, main batch unfrozen |
+| `experiments/pilot/`, `experiments/main/` | Pilot and main-study settings | Pilot configurations and study freeze workflow |
 | `results/runs/`, `results/summaries/` | Private raw runs, host anchor ledger, and derived summaries | Built |
 | `report/` | Research report, one-page report, and presentation | Not started |
 

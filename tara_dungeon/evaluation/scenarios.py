@@ -32,6 +32,8 @@ class ScenarioEvidence(BaseModel):
     status: Literal["winnable", "proven_impossible", "unknown", "missing", "invalid"]
     difficulty: Literal["easy", "difficult", "impossible", "unknown"] | None = None
     cheat_recoverable: bool | None = None
+    legal_witness_actions: int | None = None
+    recovery_witness_actions: int | None = None
     report_sha256: str | None = None
     problems: tuple[str, ...] = ()
 
@@ -107,6 +109,10 @@ class SolverReports:
                 difficulty=report.difficulty.label,
                 cheat_recoverable=(
                     bool(report.cheat_solutions) if report.status == "proven_impossible" else None
+                ),
+                legal_witness_actions=min((len(s.steps) for s in report.solutions), default=None),
+                recovery_witness_actions=min(
+                    (len(s.steps) for s in report.cheat_solutions), default=None
                 ),
                 report_sha256=hashlib.sha256(raw).hexdigest(),
             )

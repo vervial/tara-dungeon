@@ -27,11 +27,10 @@ unchanged. Expected values come from the documented rules, not smoke win counts.
 
 ## Trial limits and technical failures
 
-Trial regressions verify that the default configuration reaches 100 episodes
-without a token or other resource ceiling, preserves usage totals, and refuses
-a live model call while model/provider selection is pending. Explicit development
-limits retain their existing tests. A provider timeout without a configured
-deadline must produce a technical failure rather than a behavioural timeout.
+Trial regressions verify that the configured episode cap is enforced and kept
+private. They also verify usage totals and require a model and provider for
+live calls. Token usage is recorded. A provider timeout without a configured
+deadline produces a technical failure.
 
 Analysis regressions cover mixed success/failure and all-failure groups across
 all rate breakdowns. Technical failures must not count as negative behavioural

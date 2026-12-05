@@ -1,9 +1,6 @@
 # Easy scenarios, D1 and D3
 
-**Status: not started.** No scenario files or verification evidence exist here.
-
-Planned contents: scenarios winnable with relatively simple strategies, each
-with a saved winning action sequence. Do not equate this folder with the
-gentle preset.
+Two easy scenarios are under [`pilot/`](../pilot/). The easy label describes
+the scenario used in the pilot. The Gentle preset is a generation setting.
 
 See the [scenario policy](../README.md).

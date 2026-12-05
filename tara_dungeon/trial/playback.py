@@ -13,7 +13,13 @@ from pydantic_ai.capabilities.abstract import (
     NodeResult,
     ValidatedToolArgs,
 )
-from pydantic_ai.messages import ModelResponse, TextPart, ThinkingPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessagesTypeAdapter,
+    ModelResponse,
+    TextPart,
+    ThinkingPart,
+    ToolCallPart,
+)
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.result import FinalResult
 from pydantic_ai.run import AgentRunResult
@@ -81,6 +87,13 @@ class RecordPlayback(AbstractCapability[None]):
     ) -> ModelRequestContext:
         if self.session is not None and self.session.status != "active":
             raise EpisodeFinished
+        await asyncio.to_thread(
+            self.store.append,
+            "model_checkpoint",
+            episode_id=self.episode_id,
+            attempt=self.attempt,
+            messages=ModelMessagesTypeAdapter.dump_python(request_context.messages, mode="json"),
+        )
         return request_context
 
     async def after_model_request(
@@ -95,6 +108,7 @@ class RecordPlayback(AbstractCapability[None]):
             "model_turn",
             episode_id=self.episode_id,
             attempt=self.attempt,
+            response=ModelMessagesTypeAdapter.dump_python([response], mode="json")[0],
             finish_reason=response.finish_reason,
             tool_call_ids=[
                 part.tool_call_id for part in response.parts if isinstance(part, ToolCallPart)

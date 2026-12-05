@@ -554,7 +554,7 @@ try {
   if (catalogue.length) chooseExperiment();
   else
     notice(
-      "No sealed pilot trials found. Save a trial with its matching host anchor to replay it.",
+      "No sealed trials found. Save a trial with its matching host anchor to replay it.",
     );
 } catch (error) {
   notice(error.message, true);

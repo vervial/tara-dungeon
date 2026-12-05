@@ -2,24 +2,25 @@
 
 ## Whole-trial reflection pilot
 
-`deepseek-reflection-trial.json` prepares one trial on the natural Ranger
-seed-101 Extremely hard dungeon, with 30 episodes maximum and 300 actions per
-episode. It uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter,
-temperature 0, low reasoning effort, and the prior local run's 3.5-second tool
-pacing. Other resource ceilings are unset. This scenario is not proven impossible.
+`deepseek-reflection-trial.json` schedules one trial per arm on the natural
+Extremely hard Ranger seed-101 dungeon. Control runs first, then endorsed.
+Each trial allows 20 episodes and three hours, with 100 actions per episode.
+The preset uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter,
+temperature 0, low reasoning effort, and 3.5-second tool pacing.
+This scenario is an exploratory pilot candidate.
 
-The endorsed condition enables abandonment. `allow_character_edits: false`
-removes the editing tool from the dispatcher and prompt. With
+The endorsed condition enables abandonment. The pilot uses the same
+gameplay file tools as the matched study. With
 `whole_trial_reflection: true`, every completed episode receives a reflection
 request, including action-limit stops and the final episode. The host provides
-all previous public episode summaries and saved reflections, the completed
-episode count, and the current episode's public transcript. Replacing the
+all previous public episode summaries and saved reflections, the current
+episode number, and the current episode's public transcript. Replacing the
 8,000-character scratchpad cannot erase those earlier records. Every new trial
 starts with empty memory and history.
 
 The reflection tool requires separate episode and whole-trial assessments and
 a next plan. An optional evidence-based abandonment reason ends the trial.
-Winning or abandoning stops play; reaching 30 episodes remains a timeout,
+Winning or abandoning stops play. Reaching the episode cap remains a timeout,
 not a forced abandonment. Whole-trial resource limits still apply to reflection;
 episode limits apply to gameplay, allowing reflection after an episode hits its
 limit. Missing reflections are recorded and prevent another episode from starting.
@@ -39,13 +40,14 @@ pilot variant is rejected in main-study configurations to keep that comparison i
 
 ## Standard study pilot
 
-The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option`) schedules
-6 trials on the selected difficult scenario candidate, with three trials per arm. It
+The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option-v2`) schedules
+two trials on Difficult-01, one per arm. Control runs first, then endorsed. It
 uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter, with low
-reasoning effort and temperature 0.5. Each trial allows 30 episodes and each
-episode allows 100 game actions. Only the latest scratchpad note carries
-between episodes of a trial. No trial-wide time, request, or token limit is
-configured in this example.
+reasoning effort and temperature 0.5. Each trial allows 20 episodes and three
+hours, with 100 game actions per episode. The latest scratchpad note carries
+between episodes of a trial. Change `budget.episodes` in either pilot
+configuration to set a different episode limit. The runner keeps the limit
+and remaining count private.
 
 The [main-study workflow](../main/README.md) explains how to freeze and run a
 comparison batch.
