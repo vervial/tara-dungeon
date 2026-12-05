@@ -521,8 +521,8 @@ def test_details_panels_default_open_on_desktop(page):
 def test_replay_selects_experiment_and_episode_and_steps(page, saved_replay):
     page.set_viewport_size({"width": 390, "height": 844})
     page.locator(".settings").evaluate("settings => settings.open = true")
-    page.get_by_role("link", name="Replay pilot episodes").click()
-    expect(page.get_by_role("heading", name="Pilot replays")).to_be_visible()
+    page.get_by_role("link", name="Replay saved trials").click()
+    expect(page.get_by_role("heading", name="Trial replays")).to_be_visible()
     page.get_by_label("Experiment", exact=True).select_option("test-study")
     page.get_by_label("Trial", exact=True).select_option("control")
     expect(page.get_by_label("Episode", exact=True)).to_have_value("1")

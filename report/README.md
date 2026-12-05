@@ -1,6 +1,7 @@
 # Research outputs, D7
 
-**Status: not started.** No report or presentation exists yet.
+The [draft slide decks](../slides/README.md) are in `slides/`. This directory
+tracks the programme deliverables.
 
 | Folder | Planned contents | Due (2026) |
 |---|---|---|

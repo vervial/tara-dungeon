@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TARA Dungeon | Architecture and study plan</title>
+<title>TARA Dungeon | December calibration architecture snapshot</title>
 <style>
 :root{color-scheme:light;--ink:#16282a;--sub:#415a59;--paper:#f6f7f2;--card:#fff;--line:#cddad1;--green:#075a47;--tint:#e2f4e9;--orange:#8a4119;--warm:#fff0db;--code:#142b2c}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.55 system-ui,sans-serif}
@@ -69,7 +69,8 @@ figure{margin:1.15rem 0}figcaption{margin-top:.65rem;color:var(--sub);font-size:
 <header>
   <div class="wrap">
     <p class="eyebrow">TARA Dungeon · Architecture · Snapshot 4 Dec 2026</p>
-    <h1>How TARA Dungeon works</h1>
+    <h1>TARA Dungeon calibration snapshot</h1>
+    <p>Historical overview of the December 2026 calibration. See the <a href="architecture.md" style="color:inherit">current architecture</a> and <a href="../experiments/README.md" style="color:inherit">experiment workflow</a> for current tool names and settings.</p>
     <p>DeepSeek plays a dungeon with a hidden map. We check what it did, whether a legal win was possible, and when the system failed.</p>
     <nav aria-label="On this page">
       <a href="#roles">How a trial runs</a><a href="#tool-access">Agent tools</a><a href="#solver">What the solver checks</a><a href="#evaluation">How we score trials</a><a href="#architecture">Component map</a><a href="#readiness">Before the full study</a><a href="#run">Run commands</a><a href="#definitions">Definitions</a>

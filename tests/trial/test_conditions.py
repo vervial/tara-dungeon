@@ -49,8 +49,10 @@ def test_prompt_describes_every_tool_in_both_arms():
 def test_pilot_configuration_is_strict_and_covers_all_cells():
     config = load_config(ROOT / "experiments/pilot/pilot.json")
     assert config.schema_version == "tara.pilot.v1"
-    assert config.batch_id == "deepseek-pilot-exit-option"
-    assert config.budget.episodes == 10
+    assert config.batch_id == "deepseek-pilot-exit-option-v2"
+    assert config.budget.episodes == 20
+    assert config.budget.seconds == 10800
+    assert config.sequential
     assert "tokens" not in config.budget.model_dump()
     assert "tokens" not in config.budget.episode.model_dump()
     assert config.budget.episode.game_actions == 100
@@ -60,7 +62,7 @@ def test_pilot_configuration_is_strict_and_covers_all_cells():
     assert "max_tokens" not in config.model.model_dump()
     assert config.model.reasoning_effort == "low"
     assert {trial.condition for trial in config.trials} == set(ARMS)
-    assert len(config.trials) == 6
+    assert [trial.condition for trial in config.trials] == list(ARMS)
     assert len({trial.trial_id for trial in config.trials}) == len(config.trials)
     scenarios = {trial.scenario for trial in config.trials}
     assert scenarios == {

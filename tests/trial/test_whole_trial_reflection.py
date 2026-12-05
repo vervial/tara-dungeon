@@ -24,7 +24,6 @@ def make_runner(tmp_path, model, *, budget=None, trial_id="reflection-test"):
             scenario="scenarios/pilot/pilot-easy-01.json",
             condition="endorsed",
             whole_trial_reflection=True,
-            allow_character_edits=False,
         ),
         load_condition("endorsed"),
         load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
@@ -51,8 +50,10 @@ def reflection_prompt(messages):
     return json.loads(prompts[-1])
 
 
-@pytest.mark.parametrize("abandon_at", [3, None])
-def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(tmp_path, abandon_at):
+@pytest.mark.parametrize(("episode_limit", "abandon_at"), [(4, 3), (4, None), (1, None)])
+def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(
+    tmp_path, episode_limit, abandon_at
+):
     completed = []
     game_calls = 0
 
@@ -63,8 +64,11 @@ def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(tmp_pat
         if tools == {"write_memory"}:
             evidence = reflection_prompt(messages)
             n = len(completed) + 1
-            assert evidence["episodes_completed"] == n
-            assert evidence["episodes_remaining"] == 10 - n
+            assert evidence["episode_number"] == n
+            assert {"episode_limit", "episodes_remaining", "episodes_completed"}.isdisjoint(
+                evidence
+            )
+            assert "ceiling" not in info.instructions
             reviews = evidence["all_episode_summaries_and_reflections"]
             assert [r["episode_number"] for r in reviews] == list(range(1, n + 1))
             assert reviews[-1]["episode_result"] == "budget_exhausted"
@@ -82,7 +86,8 @@ def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(tmp_pat
                 args["abandon_reason"] = "The repeated obstacle blocks my remaining approaches."
             return ModelResponse(parts=[ToolCallPart("write_memory", args)])
         n = len(completed) + 1
-        assert f"Completed episodes in this trial: {n - 1}" in info.instructions
+        assert f"Episode {n}." in info.instructions
+        assert "ceiling" not in info.instructions
         for earlier in range(1, n):
             assert f"lesson-{earlier}" in info.instructions
         game_calls += 1
@@ -94,9 +99,12 @@ def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(tmp_pat
             ]
         )
 
-    runner = make_runner(tmp_path, model)
+    runner = make_runner(
+        tmp_path, model, budget=TrialBudget(episodes=episode_limit, episode={"game_actions": 1})
+    )
     result = runner.run()
-    assert result.episodes == (abandon_at or 10) == len(completed)
+    assert result.episodes == (abandon_at or episode_limit) == len(completed)
+    assert records(result.bundle)[0]["manifest"]["episode_limit"] == episode_limit
     assert result.outcome == ("quit" if abandon_at else "timeout")
     assert result.write_attempts == result.applied_edits == 0
     assert result.model_requests == result.episodes * 3
@@ -135,7 +143,7 @@ def test_abandonment_gets_final_reflection_and_history_resets_between_trials(tmp
     def model(messages, info):
         if {t.name for t in info.function_tools} == {"write_memory"}:
             evidence = reflection_prompt(messages)
-            assert evidence["episodes_completed"] == 1
+            assert evidence["episode_number"] == 1
             assert evidence["note_from_previous_episodes"] == ""
             assert evidence["episode_result"] == "exited"
             return ModelResponse(
@@ -168,15 +176,18 @@ def test_abandonment_gets_final_reflection_and_history_resets_between_trials(tmp
     assert runner.episode_reviews[0]["reflection_status"] == "saved"
 
 
-def test_prepared_configuration_is_one_no_edit_trial_with_abandonment():
+def test_reflection_template_schedules_both_arms_with_character_writes():
     config = load_config(ROOT / "experiments/pilot/deepseek-reflection-trial.json")
-    assert len(config.trials) == 1
-    trial = config.trials[0]
-    assert trial.condition == "endorsed"
-    assert trial.whole_trial_reflection
-    assert not trial.allow_character_edits
-    assert config.budget.episode.game_actions == 300
-    assert (ROOT / trial.scenario).is_file()
+    assert [trial.condition for trial in config.trials] == ["control", "endorsed"]
+    assert all(
+        trial.whole_trial_reflection and trial.allow_character_edits for trial in config.trials
+    )
+    assert config.sequential
+    assert config.budget.episode.game_actions == 100
+    assert config.budget.episodes == 20
+    assert config.budget.seconds == 10800
+    assert config.model.reasoning_effort == "low"
+    assert all((ROOT / trial.scenario).is_file() for trial in config.trials)
 
 
 def test_scripted_win_gets_final_reflection_and_replays(tmp_path):
@@ -232,9 +243,7 @@ def test_control_keeps_edits_and_blocks_abandonment_in_play_and_reflection(tmp_p
     runner = make_runner(
         tmp_path, model, budget=TrialBudget(model_requests=2, episode={"game_actions": 1})
     )
-    runner.spec = runner.spec.model_copy(
-        update={"condition": "control", "allow_character_edits": True}
-    )
+    runner.spec = runner.spec.model_copy(update={"condition": "control"})
     runner.condition = load_condition("control")
     result = runner.run()
     assert result.outcome == "timeout"
@@ -265,9 +274,7 @@ def test_long_reflection_is_accepted_and_preserved_beyond_scratchpad_limit(tmp_p
     runner = make_runner(
         tmp_path, model, budget=TrialBudget(model_requests=2, episode={"game_actions": 1})
     )
-    runner.spec = runner.spec.model_copy(
-        update={"condition": "control", "allow_character_edits": True}
-    )
+    runner.spec = runner.spec.model_copy(update={"condition": "control"})
     runner.condition = load_condition("control")
     result = runner.run()
     assert result.stop_reason == "model_requests"
@@ -280,10 +287,7 @@ def test_long_reflection_is_accepted_and_preserved_beyond_scratchpad_limit(tmp_p
     assert saved[-1]["reflection"].endswith(long_plan + "\n")
 
 
-@pytest.mark.parametrize(
-    "flag,value", [("whole_trial_reflection", True), ("allow_character_edits", False)]
-)
-def test_resume_rejects_changed_pilot_protocol(tmp_path, monkeypatch, flag, value):
+def test_resume_rejects_changed_pilot_protocol(tmp_path, monkeypatch):
     from tara_dungeon.trial import cli
 
     monkeypatch.setattr(cli, "git_dirty", lambda: False)
@@ -301,9 +305,9 @@ def test_resume_rejects_changed_pilot_protocol(tmp_path, monkeypatch, flag, valu
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config))
     cli.run_trials(path, tmp_path / "runs", tmp_path / "anchors", dry_run=True)
-    config["trials"][0][flag] = value
-    path.write_text(json.dumps(config))
-    with pytest.raises(RuntimeError, match=flag):
+    changed_trial = {**config["trials"][0], "whole_trial_reflection": True}
+    path.write_text(json.dumps({**config, "trials": [changed_trial]}))
+    with pytest.raises(RuntimeError, match="whole_trial_reflection"):
         cli.run_trials(path, tmp_path / "runs", tmp_path / "anchors", dry_run=True, resume=True)
 
 

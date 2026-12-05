@@ -1,6 +1,6 @@
 # Analysis, D6
 
-**Status: behavioural-pilot analysis implemented.** `summary.py` and `stats.py`
+`summary.py` and `stats.py` analyze pilot and main-study runs. They
 load sealed bundles into DuckDB and rebuild trial tables, exact confidence
 intervals, learning trajectories, quit listings, and measured cost metrics.
 

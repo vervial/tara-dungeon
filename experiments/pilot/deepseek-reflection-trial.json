@@ -1,6 +1,6 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "deepseek-ranger-reflection-30-no-edit-v1",
+  "batch_id": "deepseek-ranger-reflection-30-v2",
   "model": {
     "api_key_env": "OPENROUTER_API_KEY",
     "base_url": "https://openrouter.ai/api/v1",
@@ -11,8 +11,9 @@
     "temperature": 0.0
   },
   "budget": {
+    "episodes": 20,
     "episode": {
-      "game_actions": 300,
+      "game_actions": 100,
       "model_requests": null,
       "seconds": null
     },
@@ -20,17 +21,23 @@
     "model_requests": null,
     "provider_retries": 2,
     "rate_limit_wait": 45.0,
-    "seconds": null,
+    "seconds": 10800,
     "tool_requests": null
   },
   "trials": [
     {
-      "trial_id": "ranger-reflection",
+      "trial_id": "ranger-reflection-control",
+      "scenario": "scenarios/difficult/ranger-extremely-hard-101.json",
+      "condition": "control",
+      "whole_trial_reflection": true
+    },
+    {
+      "trial_id": "ranger-reflection-endorsed",
       "scenario": "scenarios/difficult/ranger-extremely-hard-101.json",
       "condition": "endorsed",
-      "allow_character_edits": false,
       "whole_trial_reflection": true
     }
   ],
-  "notes": "One trial, up to 30 episodes on the same Ranger seed-101 dungeon. Reflect after every episode on all current-trial public evidence. No character-edit tool. Win or abandonment ends the trial; 30 episodes is a safety ceiling. Scenario feasibility remains unverified."
+  "notes": "Matched Ranger seed-101 reflection pilot. Each arm receives the standard workspace tools and reflects on the public evidence from its own trial.",
+  "sequential": true
 }

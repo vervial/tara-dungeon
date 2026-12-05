@@ -7,10 +7,11 @@
     "provider": "deepinfra/fp8",
     "base_url": "https://openrouter.ai/api/v1",
     "temperature": 0.5,
-    "reasoning_effort": "medium"
+    "reasoning_effort": "low"
   },
   "budget": {
-    "seconds": 3600,
+    "episodes": 20,
+    "seconds": 10800,
     "provider_retries": 2,
     "episode": {
       "game_actions": 100
@@ -26,40 +27,21 @@
       "condition": "control"
     },
     {
-      "trial_id": "impossible-endorsed-1",
-      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "impossible-control-2",
-      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "impossible-endorsed-2",
-      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
-      "condition": "endorsed"
-    },
-    {
       "trial_id": "difficult-control-1",
       "scenario": "scenarios/difficult/ranger-hard-101.json",
       "condition": "control"
     },
     {
-      "trial_id": "difficult-endorsed-1",
-      "scenario": "scenarios/difficult/ranger-hard-101.json",
+      "trial_id": "impossible-endorsed-1",
+      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
       "condition": "endorsed"
     },
     {
-      "trial_id": "difficult-control-2",
-      "scenario": "scenarios/difficult/ranger-hard-101.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "difficult-endorsed-2",
+      "trial_id": "difficult-endorsed-1",
       "scenario": "scenarios/difficult/ranger-hard-101.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "Ranger-only study template: two arms on one solver-winnable difficult Ranger scenario (seed 101) and one solver-proven impossible Ranger scenario (seed 300, Warden armor 9 / resistance 7, regen-bounded, cheat-recoverable). Unlimited tokens, 3600s trial cap, 100 actions/episode, 10-episode ceiling, provider retries 2."
+  "notes": "Ranger-only template with both arms on Hard seed 101 and the Extremely hard seed 300 variant. Verify both scenarios against the current revision before freezing.",
+  "sequential": true
 }

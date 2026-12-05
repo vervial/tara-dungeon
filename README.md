@@ -21,7 +21,7 @@ The [project guide](docs/project-guide.md) explains the full plan.
 ## Status and findings
 
 **The game (v0.4.2), trusted session, trial runner, isolated solver, local Langfuse trial tracing, and direct study workflow are built.** The local
-server holds one episode, the trial runner plays trials of up to 30 episodes against
+server holds one episode, the trial runner uses a configurable episode limit against
 a pinned model route, and every operation lands in a hash-chained journal that
 a separate host ledger anchors. The isolated solver verifies scenarios offline,
 and `--trace` exports trial traces to local Langfuse for verification against

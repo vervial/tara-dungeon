@@ -1,6 +1,6 @@
-"""Model adapters for the pilot.
+"""Model settings and provider adapter for experiment trials.
 
-The pilot uses one pinned provider route for both arms. Credentials stay in the
+Both arms use one pinned provider route. Credentials stay in the
 environment; the route, model name, and settings are written into the run
 manifest so a reader knows which model produced a bundle.
 """
@@ -8,8 +8,10 @@ manifest so a reader knows which model produced a bundle.
 import os
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai.models import AbstractModel
+
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 class ModelConfig(BaseModel):
@@ -19,10 +21,8 @@ class ModelConfig(BaseModel):
     provider: str | None = None
     base_url: str | None = None
     api_key_env: str = "OPENROUTER_API_KEY"
-    temperature: float = 0.0
-    reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = (
-        None
-    )
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    reasoning_effort: ReasoningEffort | None = "low"
     seed: int | None = None
 
 

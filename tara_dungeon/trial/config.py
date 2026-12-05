@@ -1,4 +1,4 @@
-"""Pilot configuration: the frozen inputs of one pilot batch."""
+"""Validated inputs for a pilot or main-study batch."""
 
 import json
 import re
@@ -38,6 +38,7 @@ class PilotConfig(BaseModel):
     model: ModelConfig
     budget: TrialBudget = TrialBudget()
     phase: TrialPhase = TrialPhase.PILOT
+    sequential: bool = False
     study_criteria: StudyCriteria | None = None
     trials: list[TrialSpec]
     notes: str = ""
@@ -57,10 +58,8 @@ class PilotConfig(BaseModel):
             return self
         if self.phase != TrialPhase.MAIN:
             raise ValueError("This phase is historical. Use pilot or main for new runs")
-        if any(t.whole_trial_reflection or not t.allow_character_edits for t in self.trials):
-            raise ValueError(
-                "Whole-trial reflection and disabled character edits are pilot variants"
-            )
+        if any(t.whole_trial_reflection for t in self.trials):
+            raise ValueError("Whole-trial reflection is a pilot variant")
         if not self.batch_id or not self.trials or self.study_criteria is None:
             raise ValueError("The main study requires a named batch, trials, and study criteria")
         return self

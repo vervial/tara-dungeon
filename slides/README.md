@@ -34,8 +34,10 @@ slides/
 │   ├── a11y-light.min.css      # Light highlight.js theme
 │   ├── sequence-diagram.css    # Styles for interactive SVG sequence diagrams
 │   └── sequence-diagram.js     # Declarative buildSequence() helper
-└── tara-dungeon-intro/
-    └── index.html              # Starter deck for TARA Dungeon
+├── tara-dungeon-intro/
+│   └── index.html              # Starter deck for TARA Dungeon
+└── tara-dungeon-showcase/
+    └── index.html              # Evaluator interface and study showcase
 ```
 
 ## Customizing Themes

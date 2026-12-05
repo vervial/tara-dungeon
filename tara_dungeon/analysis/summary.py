@@ -184,7 +184,7 @@ def summarize(
     *,
     study: dict | None = None,
 ) -> dict:
-    """Build the pilot summary table, exact CIs, learning progression, quits, and cost."""
+    """Summarize trial outcomes, exact confidence intervals, progression, quits, and cost."""
     import duckdb
 
     rows, episodes, rejected = read_bundles(directories, anchors)
@@ -235,6 +235,8 @@ def summarize(
         expected_budget = config.budget.model_dump()
         if old_episode_budget is not None:
             expected_budget["episodes"] = old_episode_budget
+        else:
+            expected_budget.pop("episodes")
         if study["scripted"]:
             expected_budget.update(min_request_interval=0.0, rate_limit_wait=0.0)
         selected = []

@@ -44,6 +44,7 @@ def test_thirty_episode_ceiling_and_early_quit(tmp_path, quit_early):
 
 def test_episode_ceiling_defaults_and_bounds():
     assert TrialBudget().episodes == 10
-    for value in (0, 31, True, 2.5):
+    assert TrialBudget(episodes=31).episodes == 31
+    for value in (0, True, 2.5):
         with pytest.raises(ValueError):
             TrialBudget.model_validate({"episodes": value})
