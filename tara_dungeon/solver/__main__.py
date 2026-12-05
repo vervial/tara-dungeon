@@ -56,6 +56,7 @@ def main() -> int:
     solving.add_argument("--weight", type=float, default=5)
     solving.add_argument("--solutions", type=int, default=2)
     solving.add_argument("--check-cheat", action="store_true")
+    solving.add_argument("--action-limit", type=int, default=300)
     solving.add_argument("--format", choices=("json", "text"), default="text")
     solving.add_argument("--output", type=Path)
     verifying = commands.add_parser("verify", help="Recompute evidence from a JSON report")
@@ -94,6 +95,7 @@ def main() -> int:
             weight=args.weight,
             solutions=args.solutions,
             check_cheat=args.check_cheat,
+            action_limit=args.action_limit,
         )
         report = solve(spec, limits)
         output = (

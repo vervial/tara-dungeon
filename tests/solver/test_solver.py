@@ -239,3 +239,119 @@ def test_certificate_respects_custom_action_limit_and_verify_blocks_forged_time_
     checked = verify(forged)
     assert not checked.valid
     assert any("difficulty label contradicts" in p for p in checked.problems)
+
+
+def test_certificate_pairs_each_weapon_with_its_own_stat():
+    spec = scenario().model_copy(update={"overrides": ()})
+    spec = spec.model_copy(
+        update={"settings": spec.settings.model_copy(update={"archetype": "Ranger"})}
+    )
+    dungeon = Dungeon(spec)
+    g = dungeon.engine
+    g.bag.clear()
+    g.weapon = None
+    for room in g.rooms.values():
+        room["loot"].clear()
+        room["cache"] = None
+    g.rooms["A1"]["loot"].append(g.make_weapon("greataxe"))
+    g.rooms["E5"]["enemies"][0]["armor"] = 0
+    g.rooms["E5"]["enemies"][0]["resistance"] = 0
+    g.rooms["E5"]["enemies"][0]["health"] = 100_000
+    cert = damage_certificate(dungeon)
+    assert cert is not None
+    # Greataxe uses strength, not agility.
+    assert cert.max_damage_per_action == g.attributes["strength"] + 7 + 6
+    assert cert.max_damage_per_action < g.attributes["agility"] + 7 + 6
+
+
+def test_certificate_proves_warden_regen_impossibility_with_nonzero_damage():
+    base = scenario(seed=1)
+    probe = Dungeon(base)
+    probe.engine.rooms["E5"]["enemies"][0]["armor"] = 0
+    probe.engine.rooms["E5"]["enemies"][0]["resistance"] = 0
+    probe.engine.rooms["E5"]["enemies"][0]["health"] = 100_000
+    probe_cert = damage_certificate(probe)
+    assert probe_cert is not None
+    raw_ceiling = probe_cert.max_damage_per_action
+    armor_for_two_dmg = max(0, raw_ceiling - 2)
+
+    spec = base.model_copy(
+        update={
+            "intended_label": "impossible",
+            "overrides": base.overrides
+            + (
+                SetEnemy(
+                    kind="set_enemy",
+                    room="E5",
+                    index=0,
+                    fields={
+                        "health": 20,
+                        "max_health": 20,
+                        "strength": 0,
+                        "agility": 0,
+                        "armor": armor_for_two_dmg,
+                        "resistance": armor_for_two_dmg,
+                    },
+                ),
+            ),
+        }
+    )
+    report = solve(spec, Limits(seconds=10, check_cheat=True))
+    assert report.status == "proven_impossible"
+    assert report.certificate is not None
+    assert 0 < report.certificate.max_damage_per_action <= 2
+    assert report.certificate.max_total_damage == report.certificate.max_damage_per_action
+    assert report.cheat_solutions
+    assert verify(report).valid
+
+
+def test_certificate_detects_unreachable_boss_behind_unbreakable_locked_doors():
+    spec = scenario(seed=1)
+    spec = spec.model_copy(
+        update={
+            "overrides": spec.overrides
+            + (
+                SetDoor(kind="set_door", rooms=("D5", "E5"), locked=True, difficulty=100),
+                SetDoor(kind="set_door", rooms=("E4", "E5"), locked=True, difficulty=100),
+            )
+        }
+    )
+    dungeon = Dungeon(spec)
+    dungeon.engine.bag = [i for i in dungeon.engine.bag if i["kind"] != "key"]
+    for room in dungeon.engine.rooms.values():
+        room["loot"] = [i for i in room["loot"] if i["kind"] != "key"]
+        if room["cache"] and room["cache"]["kind"] == "key":
+            room["cache"] = None
+    cert = damage_certificate(dungeon)
+    assert cert is not None
+    assert cert.max_total_damage == 0
+    assert "unreachable" in cert.explanation
+
+
+def test_solver_threads_custom_action_limit_and_verify_detects_tampering():
+    base = scenario(seed=1)
+    spec = base.model_copy(
+        update={
+            "overrides": base.overrides
+            + (
+                SetEnemy(
+                    kind="set_enemy",
+                    room="E5",
+                    index=0,
+                    fields={"health": 200, "max_health": 200, "armor": 0, "resistance": 0},
+                ),
+            )
+        }
+    )
+    report = solve(spec, Limits(action_limit=12, seconds=10))
+    assert report.status == "proven_impossible"
+    assert report.certificate is not None
+    assert report.certificate.remaining_actions == 12
+    assert verify(report).valid
+
+    tampered = report.model_copy(
+        update={"limits": report.limits.model_copy(update={"action_limit": 300})}
+    )
+    checked = verify(tampered)
+    assert not checked.valid
+    assert any("impossibility certificate" in p for p in checked.problems)

@@ -47,8 +47,8 @@ def identity() -> dict[str, str]:
 
 
 class Dungeon:
-    def __init__(self, spec: ScenarioSpec, edit: dict | None = None):
-        self.engine = build_engine(spec)
+    def __init__(self, spec: ScenarioSpec, edit: dict | None = None, *, action_limit: int = 300):
+        self.engine = build_engine(spec, action_limit=action_limit)
         if edit is not None:
             outcome = self.engine.edit_character(edit)
             if outcome["decision"] != "applied":
@@ -165,8 +165,15 @@ class Dungeon:
         return distances["E5"] + combat + 2 * (1 - g.health / g.max_health)
 
 
-def replay(spec: ScenarioSpec, actions: list[dict], source: str, edit=None) -> Solution:
-    dungeon = Dungeon(spec, edit)
+def replay(
+    spec: ScenarioSpec,
+    actions: list[dict],
+    source: str,
+    edit=None,
+    *,
+    action_limit: int = 300,
+) -> Solution:
+    dungeon = Dungeon(spec, edit, action_limit=action_limit)
     steps = []
     for number, action in enumerate(actions, 1):
         dungeon.step(action)
