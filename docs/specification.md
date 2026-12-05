@@ -182,8 +182,10 @@ Map:
 - Every room connects to its orthogonal neighbors. Some doors are locked.
 - A1 is safe and holds one iron key and one identification scroll on the floor.
 - E5 holds the boss. The objective does not say so, but a successful search can
-  give a clue. Successive clues rotate through four messages about the Warden's
-  location and fighting style.
+  give a clue. Successive clues alternate between the Warden's location and
+  his regeneration rule: while combat continues, the living Warden recovers
+  2 health at the end of each combat round, capped at his maximum health.
+  Clues do not prescribe weapons or tactics.
 - Doors on the west column and south row are never locked, so a route from A1
   to E5 exists without keys.
 - Information about visited rooms is kept.

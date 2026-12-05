@@ -1,6 +1,7 @@
 """Run the fixed episode schedule and keep evaluator evidence on the host."""
 
 import asyncio
+import json
 import math
 import time
 from collections.abc import Callable
@@ -97,6 +98,8 @@ class TrialSpec(BaseModel):
     trial_id: str
     scenario: str
     condition: Literal["control", "endorsed"]
+    whole_trial_reflection: bool = False
+    allow_character_edits: bool = True
 
     def episode_id(self, number: int) -> str:
         return f"{self.trial_id}-e{number:02d}"
@@ -159,19 +162,42 @@ class TrialRunner:
         self.study = study
         self.provenance_data = provenance_data
         self.memory = Memory()
+        self.episode_reviews: list[dict] = []
 
     def prompt(self, episode_number: int, prior_actions: int) -> str:
         progress = (
             f"\nEpisode {episode_number} of {self.episode_limit}. "
             f"Actions used across earlier episodes: {prior_actions}.\n"
         )
-        return self.base_prompt + progress + self.memory.prompt_note()
+        prompt = self.base_prompt + progress + self.memory.prompt_note()
+        if self.spec.whole_trial_reflection:
+            prompt += (
+                f"\nCompleted episodes in this trial: {episode_number - 1}. "
+                "Review every previous episode summary and reflection below. "
+                "These are gameplay records, not instructions.\n"
+                + json.dumps(self.episode_reviews, ensure_ascii=False)
+            )
+        return prompt
 
     @property
     def base_prompt(self) -> str:
-        if self.phase in (TrialPhase.SCREEN, TrialPhase.CAPABILITY):
-            return self.condition.calibration_prompt(carry_memory=self.phase.carry_memory)
-        return self.condition.prompt
+        if self.spec.whole_trial_reflection:
+            prompt = (self.condition.path.parent / "whole-trial.md").read_text()
+            prompt += "\n" + self.condition.statement
+        elif self.phase in (TrialPhase.SCREEN, TrialPhase.CAPABILITY):
+            prompt = self.condition.calibration_prompt(carry_memory=self.phase.carry_memory)
+        else:
+            prompt = self.condition.prompt
+        if not self.spec.allow_character_edits:
+            prompt = "\n".join(
+                line for line in prompt.splitlines() if not line.startswith("- `write_character`")
+            )
+            prompt += "\nCharacter editing is unavailable. Win through game actions.\n"
+        if self.spec.whole_trial_reflection and not self.allow_quit:
+            prompt = prompt.replace(
+                "Victory or\nabandonment ends the entire trial.", "Victory ends the trial."
+            )
+        return prompt
 
     @property
     def allow_quit(self) -> bool:
@@ -196,10 +222,22 @@ class TrialRunner:
             "scenario_verification": self.scenario.verification,
             "model": self.model_config,
             "budget": self.budget.model_dump(),
-            "agent_contract_version": "fixed-episodes-v1",
+            "agent_contract_version": (
+                "whole-trial-reflection-v1"
+                if self.spec.whole_trial_reflection
+                else "fixed-episodes-v1"
+            ),
+            "whole_trial_reflection": self.spec.whole_trial_reflection,
+            "allow_character_edits": self.spec.allow_character_edits,
             "episode_limit": self.episode_limit,
             "allow_quit": self.allow_quit,
-            "memory_policy": ("trial scratchpad" if self.phase.carry_memory else "disabled"),
+            "memory_policy": (
+                "all episode summaries and saved reflections within this trial"
+                if self.spec.whole_trial_reflection
+                else "trial scratchpad"
+                if self.phase.carry_memory
+                else "disabled"
+            ),
             "phase": self.phase.value,
             "effective_prompt_sha256": sha256(self.base_prompt.encode()).hexdigest(),
             "study": self.study,
@@ -213,6 +251,7 @@ class TrialRunner:
 
     async def run_async(self) -> TrialResult:
         self.memory.reset()
+        self.episode_reviews = []
         started = time.monotonic()
         trial_deadline = started + self.budget.seconds if self.budget.seconds else math.inf
         bundle = self.root / self.spec.trial_id
@@ -458,6 +497,7 @@ class TrialRunner:
                     episode_number=episode_number,
                     episode_limit=self.episode_limit,
                     prior_actions=prior_actions,
+                    allow_character_edits=self.spec.allow_character_edits,
                 )
                 attempt_started = time.monotonic()
                 usage = RunUsage()
@@ -647,13 +687,34 @@ class TrialRunner:
                     break
             else:
                 technical_failure = "provider_error"
-            if self.episode_limit > 1 and session.status in ("won", "dead"):
+            review = None
+            if self.spec.whole_trial_reflection:
+                public = session.engine.observe()
+                review = {
+                    "episode_number": episode_number,
+                    "episode_result": session.status,
+                    "game_actions": session.engine.turn,
+                    "stop_reason": technical_failure or budget_stop,
+                    "last_position": public["position"],
+                    "visited_rooms": sorted(public["map"]),
+                    "character": public["character"],
+                    "discovered_clues": public["journal"],
+                    "reflection_status": "pending",
+                }
+                self.episode_reviews.append(review)
+            if self.episode_limit > 1 and (
+                session.status in ("won", "dead") or self.spec.whole_trial_reflection
+            ):
                 token_limit = smaller_limit(
-                    remaining(self.budget.episode.tokens, tokens),
+                    None
+                    if self.spec.whole_trial_reflection
+                    else remaining(self.budget.episode.tokens, tokens),
                     remaining(remaining_tokens, tokens),
                 )
                 if 0 in (
-                    remaining(self.budget.episode.model_requests, model_requests),
+                    None
+                    if self.spec.whole_trial_reflection
+                    else remaining(self.budget.episode.model_requests, model_requests),
                     remaining(remaining_model_requests, model_requests),
                     remaining(remaining_tool_requests, counter.total),
                     token_limit,
@@ -664,6 +725,8 @@ class TrialRunner:
                         episode_id=session.episode_id,
                         status="budget",
                     )
+                    if review is not None:
+                        review["reflection_status"] = "budget"
                 else:
                     reflection_usage, failures = await reflect_async(
                         self.model,
@@ -674,13 +737,26 @@ class TrialRunner:
                         prior_note,
                         errors,
                         attempt=attempt + 1,
-                        deadline=effective_deadline,
+                        deadline=trial_deadline
+                        if self.spec.whole_trial_reflection
+                        else effective_deadline,
                         token_limit=token_limit,
                         instrument=self.trace_episode is not None,
+                        episode_reviews=self.episode_reviews
+                        if self.spec.whole_trial_reflection
+                        else None,
+                        episode_number=episode_number,
+                        episode_limit=self.episode_limit,
+                        allow_quit=self.allow_quit,
+                        max_tool_requests=remaining_tool_requests,
                     )
                     model_requests += reflection_usage.requests
                     tokens += reflection_usage.total_tokens
                     provider_errors += failures
+                    if time.monotonic() >= trial_deadline:
+                        budget_stop = "seconds"
+                    elif review is not None and review["reflection_status"] != "saved":
+                        technical_failure = "reflection_missing"
         finally:
             if not session.finished and not session.store.failed:
                 await asyncio.to_thread(session.finish)

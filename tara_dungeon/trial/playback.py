@@ -73,6 +73,15 @@ class RecordPlayback(AbstractCapability[None]):
             return End(FinalResult(output=""))
         return result
 
+    async def before_model_request(
+        self,
+        ctx: RunContext[None],
+        request_context: ModelRequestContext,
+    ) -> ModelRequestContext:
+        if self.session is not None and self.session.status != "active":
+            raise EpisodeFinished
+        return request_context
+
     async def after_model_request(
         self,
         ctx: RunContext[None],
@@ -122,4 +131,6 @@ class RecordPlayback(AbstractCapability[None]):
         )
         if self.stop_after_note and call.tool_name == "write_memory":
             self.note_written = True
+        # Return the terminal reply so tool instrumentation can export it.
+        # No subsequent tool operation or model request is allowed to execute.
         return result

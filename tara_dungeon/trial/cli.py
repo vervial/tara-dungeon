@@ -84,6 +84,14 @@ def _manifest_mismatches(
         ("batch_id", manifest.get("batch_id") == effective_batch),
         ("phase", manifest.get("phase") == phase.value),
         ("condition", manifest.get("condition") == spec.condition),
+        (
+            "whole_trial_reflection",
+            manifest.get("whole_trial_reflection", False) == spec.whole_trial_reflection,
+        ),
+        (
+            "allow_character_edits",
+            manifest.get("allow_character_edits", True) == spec.allow_character_edits,
+        ),
         ("condition_sha256", manifest.get("condition_sha256") == condition_sha256),
         ("scenario_sha256", manifest.get("scenario_sha256") == scenario_sha256),
         ("model", manifest.get("model") == model_config),

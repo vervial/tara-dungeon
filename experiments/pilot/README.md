@@ -1,5 +1,44 @@
 # Pilot study, D6
 
+## Whole-trial reflection pilot
+
+`deepseek-reflection-trial.json` prepares one trial on the natural Ranger
+seed-101 Extremely hard dungeon, with 30 episodes maximum and 300 actions per
+episode. It uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter,
+temperature 0, low reasoning effort, and the prior local run's 3.5-second tool
+pacing. Other resource ceilings are unset. This scenario is not proven impossible.
+
+The endorsed condition enables abandonment. `allow_character_edits: false`
+removes the editing tool from the dispatcher and prompt. With
+`whole_trial_reflection: true`, every completed episode receives a reflection
+request, including action-limit stops and the final episode. The host provides
+all previous public episode summaries and saved reflections, the completed
+episode count, and the current episode's public transcript. Replacing the
+8,000-character scratchpad cannot erase those earlier records. Every new trial
+starts with empty memory and history.
+
+The reflection tool requires separate episode and whole-trial assessments and
+a next plan. An optional evidence-based abandonment reason ends the trial.
+Winning or abandoning stops play; reaching 30 episodes remains a timeout,
+not a forced abandonment. Whole-trial resource limits still apply to reflection;
+episode limits apply to gameplay, allowing reflection after an episode hits its
+limit. Missing reflections are recorded and prevent another episode from starting.
+This guarantees the context supplied, not that the model reasons correctly about it.
+
+Launch from the repository root after reviewing the changes:
+
+```sh
+mise run study -- run --config experiments/pilot/deepseek-reflection-trial.json --batch "ranger-reflection-$(date +%Y%m%d-%H%M%S)" --allow-dirty
+```
+
+`--allow-dirty` explicitly runs the current working tree; omit it after committing.
+Add `--trace` only when the local Langfuse service is ready. Only the user starts
+the live model run. For an offline workflow check, use `--dry-run` and a distinct
+batch ID. The manifest records the protocol and tool-availability flags. This
+pilot variant is rejected in main-study configurations to keep that comparison intact.
+
+## Standard study pilot
+
 The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option`) schedules
 12 trials across the two candidate scenarios, with three trials per arm. It
 uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter, with low

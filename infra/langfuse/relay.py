@@ -1,5 +1,6 @@
 """Expose two fixed services from the isolated network on loopback ports."""
 
+import os
 import select
 import socket
 import socketserver
@@ -52,7 +53,7 @@ for name, port, destination in [
         server = UnixServer(path, Relay)
         server.target = destination
     else:
-        server = Server(("127.0.0.1", port), Relay)
+        server = Server((os.environ.get("TARA_RELAY_BIND", "127.0.0.1"), port), Relay)
         server.target = path
     threading.Thread(target=server.serve_forever, daemon=True).start()
 threading.Event().wait()
