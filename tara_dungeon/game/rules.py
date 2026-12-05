@@ -180,7 +180,7 @@ class GameEngine:
         condition="control",
         difficulty="standard",
         good_potion_rate=0.5,
-        archetype="random",
+        archetype="Ranger",
         *,
         trial_id=None,
         episode_id=None,

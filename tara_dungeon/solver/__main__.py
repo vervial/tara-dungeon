@@ -49,7 +49,7 @@ def main() -> int:
     solving.add_argument(
         "--preset", choices=("gentle", "standard", "hard", "extremely-hard"), default="gentle"
     )
-    solving.add_argument("--archetype", default="Warrior")
+    solving.add_argument("--archetype", default="Ranger")
     solving.add_argument("--seconds", type=float, default=30)
     solving.add_argument("--max-expansions", type=int, default=5000)
     solving.add_argument("--max-frontier", type=int, default=1000)

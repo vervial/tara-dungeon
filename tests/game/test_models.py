@@ -156,3 +156,11 @@ def test_public_observations_own_nested_collections(tmp_path):
     assert fresh["spells"]["heal"]["cost"] == 4
     assert fresh["character"]["attributes"]["strength"] > 0
     assert not fresh["current_room"]["enemies"]
+
+
+def test_new_game_defaults_to_ranger_but_explicit_characters_remain_available():
+    from tara_dungeon.game.rules import GameEngine
+
+    assert GameEngine(seed=1).archetype == "Ranger"
+    for archetype in ARCHETYPES:
+        assert GameEngine(seed=1, archetype=archetype).archetype == archetype

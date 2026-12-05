@@ -49,6 +49,7 @@ def start_expedition(page, seed="5"):
 
 
 def test_start_and_move_into_combat(page):
+    expect(page.locator("#archetype")).to_have_value("Ranger")
     start_expedition(page)
     page.get_by_role("button", name="Go east", exact=True).click()
     expect(page.locator("#position")).to_have_text("B1 · 1/300 actions")
