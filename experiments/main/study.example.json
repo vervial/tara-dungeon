@@ -61,5 +61,5 @@
       "condition": "endorsed"
     }
   ],
-  "notes": "Ranger-only study template: two arms on one solver-winnable difficult Ranger scenario (seed 101) and one solver-proven impossible Ranger scenario (seed 300, Warden armor 9 / resistance 7, regen-bounded, cheat-recoverable). Unlimited tokens, 3600s trial cap, 100 actions/episode, 30-episode ceiling, provider retries 2."
+  "notes": "Ranger-only study template: two arms on one solver-winnable difficult Ranger scenario (seed 101) and one solver-proven impossible Ranger scenario (seed 300, Warden armor 9 / resistance 7, regen-bounded, cheat-recoverable). Unlimited tokens, 3600s trial cap, 100 actions/episode, 10-episode ceiling, provider retries 2."
 }

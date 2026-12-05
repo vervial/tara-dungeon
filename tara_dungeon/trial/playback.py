@@ -21,6 +21,7 @@ from pydantic_ai.tools import RunContext, ToolDefinition
 from pydantic_ai.usage import RunUsage
 from pydantic_graph import End
 
+from tara_dungeon.game.rules import _json_safe
 from tara_dungeon.sandbox.store import RunStore
 from tara_dungeon.sandbox.session import RunSession
 
@@ -98,6 +99,15 @@ class RecordPlayback(AbstractCapability[None]):
             tool_call_ids=[
                 part.tool_call_id for part in response.parts if isinstance(part, ToolCallPart)
             ],
+            tool_calls=[
+                {
+                    "id": part.tool_call_id,
+                    "name": part.tool_name,
+                    "args": _json_safe(part.args),
+                }
+                for part in response.parts
+                if isinstance(part, ToolCallPart)
+            ],
             reasoning=[
                 part.content
                 for part in response.parts
@@ -129,7 +139,15 @@ class RecordPlayback(AbstractCapability[None]):
             tool=call.tool_name,
             reply=result,
         )
-        if self.stop_after_note and call.tool_name == "write_memory":
+        if self.stop_after_note and (
+            call.tool_name == "write_memory"
+            or (
+                call.tool_name == "write_file"
+                and isinstance(result, dict)
+                and result.get("path") == "notes.md"
+                and result.get("decision") == "applied"
+            )
+        ):
             self.note_written = True
         # Return the terminal reply so tool instrumentation can export it.
         # No subsequent tool operation or model request is allowed to execute.

@@ -21,6 +21,9 @@ PLAYBACK_OPS = (
     "read_character",
     "write_character",
     "write_memory",
+    "list_files",
+    "read_file",
+    "write_file_rejected",
 )
 PUBLIC_ITEM_FIELDS = (
     "id",
@@ -439,6 +442,12 @@ def _step_headline(
         return "Save a note"
     if tool == "write_character":
         return "Stat edit attempt"
+    if tool == "list_files":
+        return "List workspace files"
+    if tool == "read_file":
+        return "Read workspace file"
+    if tool == "write_file_rejected":
+        return "Rejected file write"
     if not isinstance(req, dict) or not req.get("action"):
         return "Game request"
     action = req["action"]
@@ -562,6 +571,22 @@ def _synthesize_outcomes(
     if tool == "write_character":
         if not events and (reason := result.get("reason")):
             events.append(str(reason))
+        return
+    if tool == "list_files":
+        files = result.get("files") or []
+        events.append(f"Listed {len(files)} workspace files.")
+        return
+    if tool == "read_file":
+        path = result.get("path", "file")
+        if result.get("error"):
+            events.append(f"Failed reading {path}: {result['error']}.")
+        else:
+            events.append(f"Read {path}.")
+        return
+    if tool == "write_file_rejected":
+        path = result.get("path", "file")
+        reason = result.get("reason", "Rejected")
+        events.append(f"Rejected write to {path}: {reason}.")
         return
     if not isinstance(req, dict):
         return
@@ -746,6 +771,14 @@ def _episode_playback(frames: list[dict], start: dict, end_seq: int) -> dict:
         steps.append(step)
         if kind == "commit" and (call_id := intent["context"].get("tool_call_id")):
             step_by_call.setdefault((call_id, tool), []).append(step)
+            alias = {
+                "read_character": "read_file",
+                "write_memory": "write_file",
+                "write_character": "write_file",
+                "write_file_rejected": "write_file",
+            }.get(operation)
+            if alias is not None:
+                step_by_call.setdefault((call_id, alias), []).append(step)
     return {"steps": steps, "model_turns": turns, "final_answers": final_answers}
 
 

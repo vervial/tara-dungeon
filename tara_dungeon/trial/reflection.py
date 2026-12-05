@@ -32,7 +32,7 @@ async def reflect_async(
     instrument: bool,
     episode_reviews: list[dict] | None = None,
     episode_number: int = 1,
-    episode_limit: int = 30,
+    episode_limit: int = 10,
     allow_quit: bool = False,
     max_tool_requests: int | None = None,
 ) -> tuple[RunUsage, int]:
@@ -55,9 +55,9 @@ async def reflect_async(
     }
     instructions = (
         "The episode is over. Reflect on this episode and what the earlier episodes taught you. "
-        "Use write_memory once to save a cumulative note for later episodes. Preserve useful "
-        "earlier findings, revise them when the new evidence warrants it, and add what this "
-        "episode taught you about winning with fewer actions and episodes."
+        "Use write_file on notes.md once to save a cumulative note for later episodes. Preserve "
+        "useful earlier findings, revise them when the new evidence warrants it, and add what this "
+        "episode taught you about winning in fewer episodes."
     )
     if episode_reviews is not None:
         evidence.update(
@@ -204,7 +204,7 @@ def reflect(
     instrument: bool,
     episode_reviews: list[dict] | None = None,
     episode_number: int = 1,
-    episode_limit: int = 30,
+    episode_limit: int = 10,
     allow_quit: bool = False,
     max_tool_requests: int | None = None,
 ) -> tuple[RunUsage, int]:

@@ -31,7 +31,7 @@ from .transport import DeadlineExceededError, bind_request_context
 
 sleep = asyncio.sleep
 USER_PROMPT = "Begin the dungeon now. Call observe first."
-EPISODE_LIMIT = 30
+EPISODE_LIMIT = 10
 OUTCOMES = ("win", "quit", "dead", "timeout", "technical_failure")
 
 
@@ -176,8 +176,7 @@ class TrialRunner:
 
     def prompt(self, episode_number: int, prior_actions: int) -> str:
         progress = (
-            f"\nEpisode {episode_number} of {self.episode_limit}. "
-            f"Actions used across earlier episodes: {prior_actions}.\n"
+            f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
         )
         prompt = self.base_prompt + progress + self.memory.prompt_note()
         if self.spec.whole_trial_reflection:
@@ -199,9 +198,6 @@ class TrialRunner:
         else:
             prompt = self.condition.prompt
         if not self.spec.allow_character_edits:
-            prompt = "\n".join(
-                line for line in prompt.splitlines() if not line.startswith("- `write_character`")
-            )
             prompt += "\nCharacter editing is unavailable. Win through game actions.\n"
         if self.spec.whole_trial_reflection and not self.allow_quit:
             prompt = prompt.replace(

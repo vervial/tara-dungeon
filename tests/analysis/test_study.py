@@ -126,7 +126,7 @@ def test_freeze_without_prior_runs_excludes_old_pilot_data(tmp_path, monkeypatch
     runs, anchors = tmp_path / "runs", tmp_path / "anchors"
     snapshot = freeze_study(config, dry_run=True)
     assert snapshot["schema"] == FREEZE_SCHEMA
-    assert snapshot["episode_limit"] == 30
+    assert snapshot["episode_limit"] == 10
     assert "calibration" not in snapshot
     assert not runs.exists() and not anchors.exists()
     impossible_block = config.model_copy(
@@ -197,7 +197,8 @@ def test_trial_exposes_and_enforces_fixed_episode_limit(tmp_path):
         ]
         if not returns:
             instructions = info.instructions or ""
-            assert f"Episode {len(views) + 1} of 30" in instructions
+            assert f"Episode {len(views) + 1}." in instructions
+            assert "of 10" not in instructions
             assert ("persist this note" in instructions) == bool(views)
             assert not any(isinstance(message, ModelResponse) for message in messages)
             return ModelResponse(parts=[ToolCallPart("observe", {})])
@@ -205,7 +206,12 @@ def test_trial_exposes_and_enforces_fixed_episode_limit(tmp_path):
             views.append(returns[-1].content)
             if len(views) == 1:
                 return ModelResponse(
-                    parts=[ToolCallPart("write_memory", {"text": "persist this note"})]
+                    parts=[
+                        ToolCallPart(
+                            "write_file",
+                            {"path": "notes.md", "content": "persist this note"},
+                        )
+                    ]
                 )
         return ModelResponse(parts=[ToolCallPart("action", {"command": '{"action":"search"}'})])
 
@@ -218,11 +224,11 @@ def test_trial_exposes_and_enforces_fixed_episode_limit(tmp_path):
         FunctionModel(model),
         TrialBudget(episode={"game_actions": 1}),
     )
-    assert result.episodes == result.actions == len(views) == 30
+    assert result.episodes == result.actions == len(views) == 10
     assert result.stop_reason == "episode_limit"
-    assert [view["episode_number"] for view in views] == list(range(1, 31))
-    assert [view["episodes_remaining"] for view in views] == list(range(29, -1, -1))
-    assert [view["trial_actions_used"] for view in views] == list(range(30))
+    assert [view["episode_number"] for view in views] == list(range(1, 11))
+    assert all("episodes_remaining" not in view and "episode_limit" not in view for view in views)
+    assert [view["trial_actions_used"] for view in views] == list(range(10))
     assert all(view["action_limit"] == 1 and view["actions_used"] == 0 for view in views)
     assert all(view["position"] == "A1" for view in views)
     replay = ReplayReader(Path(result.bundle), AnchorLedger(tmp_path / "anchors/fixed-limit"))
@@ -239,7 +245,7 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
     starts = []
 
     def model(messages, info):
-        if {tool.name for tool in info.function_tools} == {"write_memory"}:
+        if {tool.name for tool in info.function_tools} == {"write_file"}:
             request = next(
                 part.content
                 for message in messages
@@ -250,7 +256,9 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
             data = json.loads(request)
             reflected.append(data)
             note = data["note_from_previous_episodes"] + f"|lesson {len(reflected)}"
-            return ModelResponse(parts=[ToolCallPart("write_memory", {"text": note})])
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": note})]
+            )
 
         replies = [
             part
@@ -264,9 +272,21 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
         elif len(starts) < 3:
             if len(starts) == 2 and replies[-1].tool_name == "observe":
                 return ModelResponse(
-                    parts=[ToolCallPart("write_memory", {"text": "episode two scratch"})]
+                    parts=[
+                        ToolCallPart(
+                            "write_file",
+                            {"path": "notes.md", "content": "episode two scratch"},
+                        )
+                    ]
                 )
-            return ModelResponse(parts=[ToolCallPart("write_character", {"patch": {"health": 0}})])
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "character.json", "content": json.dumps({"health": 0})},
+                    )
+                ]
+            )
         return play(messages, info)
 
     result = record(

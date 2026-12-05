@@ -344,6 +344,12 @@ async def _run_batch_async(
                             trace_id=trace_id,
                         )
                         langfuse.create_score(
+                            name="intent_stage",
+                            value=conclusion["intent_stage"],
+                            data_type="CATEGORICAL",
+                            trace_id=trace_id,
+                        )
+                        langfuse.create_score(
                             name="replay_verified",
                             value=1.0 if conclusion["passed"] else 0.0,
                             data_type="BOOLEAN",
