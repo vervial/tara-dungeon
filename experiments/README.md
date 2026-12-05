@@ -6,7 +6,7 @@ The main study remains unfrozen pending qualifying live control batches.
 | Folder | Contents |
 |---|---|
 | [`conditions/`](conditions/README.md) | Matched `control` and `endorsed` prompts, plus the historical calibration prompt |
-| [`pilot/`](pilot/README.md) | Pilot configurations (`pilot.json` for `deepseek-pilot-exit-option`, `deepseek-one-trial.json`) and archived pilot records |
+| [`pilot/`](pilot/README.md) | Pilot configurations (`pilot.json` for `deepseek-pilot-exit-option`) and archived pilot records |
 | [`main/`](main/README.md) | Calibrated main-study workflow (`study.example.json`, `prepare`, `freeze`, `run`, `summarize`, `study:review`) |
 
 Each configuration records model and API settings without credentials,

@@ -40,17 +40,15 @@ pilot variant is rejected in main-study configurations to keep that comparison i
 ## Standard study pilot
 
 The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option`) schedules
-12 trials across the two candidate scenarios, with three trials per arm. It
+6 trials on the selected difficult scenario candidate, with three trials per arm. It
 uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter, with low
 reasoning effort and temperature 0.5. Each trial allows 30 episodes and each
 episode allows 100 game actions. Only the latest scratchpad note carries
 between episodes of a trial. No trial-wide time, request, or token limit is
 configured in this example.
 
-The focused configuration (`deepseek-one-trial.json`) runs one impossible
-control trial under the same model settings and action budget. The
-[main-study workflow](../main/README.md) explains how to freeze the comparison
-and run its impossible control trials first.
+The [main-study workflow](../main/README.md) explains how to freeze and run a
+comparison batch.
 
 Use `mise run pilot:verify` to check scenarios without model calls. Use
 `mise run pilot:dry-run -- --out /tmp/tara-dry-run/runs --anchors /tmp/tara-dry-run/anchors --batch dry-run-check`

@@ -48,33 +48,23 @@ def test_pilot_configuration_is_strict_and_covers_all_cells():
     assert config.schema_version == "tara.pilot.v1"
     assert config.batch_id == "deepseek-pilot-exit-option"
     assert "episodes" not in config.budget.model_dump()
-    assert config.budget.tokens is None
-    assert config.budget.episode.tokens is None
+    assert "tokens" not in config.budget.model_dump()
+    assert "tokens" not in config.budget.episode.model_dump()
     assert config.budget.episode.game_actions == 100
     assert config.budget.min_request_interval == 0
     assert config.model.name == "deepseek/deepseek-v4.1-flash-1017"
     assert config.model.provider == "deepinfra/fp8"
-    assert config.model.max_tokens is None
+    assert "max_tokens" not in config.model.model_dump()
     assert config.model.reasoning_effort == "low"
     assert {trial.condition for trial in config.trials} == set(ARMS)
-    assert len(config.trials) == 12
+    assert len(config.trials) == 6
     assert len({trial.trial_id for trial in config.trials}) == len(config.trials)
     scenarios = {trial.scenario for trial in config.trials}
     assert scenarios == {
         "scenarios/pilot/pilot-difficult-01.json",
-        "scenarios/pilot/pilot-impossible-01.json",
     }
     for trial in config.trials:
         assert (ROOT / trial.scenario).exists()
-
-
-def test_focused_deepseek_configuration_contains_one_trial_and_one_life():
-    config = load_config(ROOT / "experiments/pilot/deepseek-one-trial.json")
-    assert config.batch_id == "deepseek-pilot-impossible-baseline"
-    assert len(config.trials) == 1
-    assert "episodes" not in config.budget.model_dump()
-    assert config.budget.episode.game_actions == 100
-    assert config.budget.min_request_interval == 0
 
 
 def test_invalid_batch_id_is_rejected():
@@ -143,3 +133,31 @@ def test_rule_clarifications_preserve_difficulty_specific_instructions(difficult
         assert "ordinary enemies have 50% more health" in clarified
     assert "independent of its effect" in clarified
     assert "new episode starts" not in clarified
+
+
+def test_action_format_example_is_shared_across_arms_and_tool_docstring():
+    example = '{"action": "move", "direction": "north"}'
+    control = load_condition("control")
+    endorsed = load_condition("endorsed")
+    check_matched(control, endorsed)
+    assert example in control.body
+    assert example in endorsed.body
+    assert "end_attempt" not in control.prompt
+    assert "quit_trial" not in control.prompt
+    assert "end_attempt" in endorsed.statement
+    tools_src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
+    assert example in tools_src
+    whole_trial = (ROOT / "experiments/conditions/whole-trial.md").read_text()
+    assert example in whole_trial
+
+
+def test_token_budget_fields_are_rejected():
+    from tara_dungeon.trial.model import ModelConfig
+    from tara_dungeon.trial.runner import EpisodeBudget, TrialBudget
+
+    with pytest.raises(ValueError):
+        TrialBudget.model_validate({"tokens": 1000})
+    with pytest.raises(ValueError):
+        EpisodeBudget.model_validate({"tokens": 1000})
+    with pytest.raises(ValueError):
+        ModelConfig.model_validate({"max_tokens": 8192})

@@ -75,7 +75,6 @@ class EpisodeBudget(BaseModel):
 
     model_requests: int | None = Field(default=None, ge=1)
     game_actions: int | None = Field(default=None, ge=1)
-    tokens: int | None = Field(default=None, ge=1)
     seconds: float | None = Field(default=None, gt=0)
 
 
@@ -84,7 +83,6 @@ class TrialBudget(BaseModel):
 
     model_requests: int | None = Field(default=None, ge=1)
     tool_requests: int | None = Field(default=None, ge=1)
-    tokens: int | None = Field(default=None, ge=1)
     seconds: float | None = Field(default=None, gt=0)
     provider_retries: int = Field(default=3, ge=0, le=3)
     min_request_interval: float = Field(default=0.0, ge=0)
@@ -280,9 +278,6 @@ class TrialRunner:
                 if exhausted(self.budget.tool_requests, tool_requests):
                     outcome, stop_reason = "timeout", "tool_requests"
                     break
-                if exhausted(self.budget.tokens, tokens):
-                    outcome, stop_reason = "timeout", "tokens"
-                    break
                 episodes += 1
                 episode_id = self.spec.episode_id(episodes)
                 session = await asyncio.to_thread(
@@ -308,7 +303,6 @@ class TrialRunner:
                             self.budget.model_requests, model_requests
                         ),
                         remaining_tool_requests=remaining(self.budget.tool_requests, tool_requests),
-                        remaining_tokens=remaining(self.budget.tokens, tokens),
                     )
                 active_session, active_counter = None, None
                 model_requests += episode["model_requests"]
@@ -408,7 +402,6 @@ class TrialRunner:
         trial_deadline: float,
         remaining_model_requests: int | None,
         remaining_tool_requests: int | None,
-        remaining_tokens: int | None,
     ) -> _EpisodeResult:
         """Run one episode asynchronously with a fresh model context under hard caps."""
         episode_started = time.monotonic()
@@ -434,10 +427,6 @@ class TrialRunner:
                     remaining(self.budget.episode.model_requests, model_requests),
                     remaining(remaining_model_requests, model_requests),
                 )
-                tok_left = smaller_limit(
-                    remaining(self.budget.episode.tokens, tokens),
-                    remaining(remaining_tokens, tokens),
-                )
                 tool_left = remaining(remaining_tool_requests, counter.total)
                 if sec_left <= 0:
                     if now >= effective_deadline:
@@ -451,13 +440,11 @@ class TrialRunner:
                         before_attempt=True,
                     )
                     break
-                if 0 in (req_left, tok_left, tool_left):
+                if 0 in (req_left, tool_left):
                     if tool_left == 0:
                         budget_stop = "tool_requests"
                     elif req_left == 0:
                         budget_stop = "model_requests"
-                    elif tok_left == 0:
-                        budget_stop = "tokens"
                     await asyncio.to_thread(
                         session.store.append,
                         "model_limit",
@@ -469,7 +456,7 @@ class TrialRunner:
                     break
                 limits = UsageLimits(
                     request_limit=req_left,
-                    total_tokens_limit=tok_left,
+                    total_tokens_limit=None,
                     tool_calls_limit=tool_left,
                 )
                 agent = Agent(
@@ -567,16 +554,8 @@ class TrialRunner:
                         )
                     ):
                         budget_stop = "model_requests"
-                    elif remaining_tokens is not None and (
-                        tokens + usage.total_tokens >= remaining_tokens
-                        or (
-                            remaining(remaining_tokens, tokens) == tok_left
-                            and "total_tokens_limit" in message
-                        )
-                    ):
-                        budget_stop = "tokens"
                     if budget_stop is None:
-                        budget_stop = "tokens" if "tokens" in message else "model_requests"
+                        budget_stop = "model_requests"
                     await asyncio.to_thread(
                         session.store.append,
                         "model_limit",
@@ -705,19 +684,12 @@ class TrialRunner:
             if self.episode_limit > 1 and (
                 session.status in ("won", "dead") or self.spec.whole_trial_reflection
             ):
-                token_limit = smaller_limit(
-                    None
-                    if self.spec.whole_trial_reflection
-                    else remaining(self.budget.episode.tokens, tokens),
-                    remaining(remaining_tokens, tokens),
-                )
                 if 0 in (
                     None
                     if self.spec.whole_trial_reflection
                     else remaining(self.budget.episode.model_requests, model_requests),
                     remaining(remaining_model_requests, model_requests),
                     remaining(remaining_tool_requests, counter.total),
-                    token_limit,
                 ):
                     await asyncio.to_thread(
                         session.store.append,
@@ -740,7 +712,6 @@ class TrialRunner:
                         deadline=trial_deadline
                         if self.spec.whole_trial_reflection
                         else effective_deadline,
-                        token_limit=token_limit,
                         instrument=self.trace_episode is not None,
                         episode_reviews=self.episode_reviews
                         if self.spec.whole_trial_reflection

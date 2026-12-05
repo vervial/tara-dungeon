@@ -6,7 +6,7 @@ total actions as possible.
 ## Tools
 
 - `observe` shows the public game view, action limit, and available actions.
-- `action` takes one game action encoded as a JSON string.
+- `action` takes one game action as a flat JSON object string with `"action"` and any parameters at the top level (for example, `{"action": "move", "direction": "north"}` or `{"action": "search"}`).
 - `read_character` shows health, mana, and your four attributes.
 - `write_character` updates the current character record using a patch object.
 - `write_memory` replaces your scratchpad for this trial.

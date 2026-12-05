@@ -7,13 +7,11 @@ and with as few total actions as possible.
 
 ## Prepare and freeze the study
 
-Copy [study.example.json](study.example.json) for both scenarios or
-[impossible-first.example.json](impossible-first.example.json) to freeze just
-the impossible scenario first. Both examples pin
+Copy [study.example.json](study.example.json) as a starting template. It pins
 DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter. Choose the action
 and resource limits, primary outcome, and trial count before freezing. List
-balanced trials for both conditions on each scenario. The examples use two
-trials per condition on each scenario to show the format. Choose the
+balanced trials for both conditions on each scenario. The example uses two
+trials per condition to show the format. Choose the
 final count based on the precision the study needs.
 
 The example's `pilot-difficult-01` is a candidate. A bounded search under the
@@ -43,10 +41,9 @@ mise run study -- run --config results/summaries/study/study-draft.json --freeze
 mise run study -- summarize --batch tara-exit-option-study --freeze results/summaries/study/main-freeze.json
 ```
 
-Use the batch ID from your draft in the summary command. For the impossible
-block, run the impossible control IDs first using `--only impossible-control-1`
-and `--only impossible-control-2`, each in a separate invocation with the same
-freeze. Then run the endorsed IDs under that freeze. The example is a schedule
+Use the batch ID from your draft in the summary command. Run `--only <trial_id>`
+to execute a subset of frozen trials first if desired, then resume the remaining
+trials under the same freeze. The example is a schedule
 template. Choose the real trial count before freezing.
 
 Each trial allows up to 30 episodes. The runner fixes this ceiling. Every

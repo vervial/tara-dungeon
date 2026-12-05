@@ -19,7 +19,7 @@ from tara_dungeon.trial.config import PilotConfig
 from tara_dungeon.trial.runner import TrialBudget, TrialPhase, TrialRunner, TrialSpec
 
 EASY = "scenarios/pilot/pilot-easy-01.json"
-IMPOSSIBLE = "scenarios/pilot/pilot-impossible-01.json"
+SECOND = "scenarios/difficult/ranger-extremely-hard-101.json"
 
 
 def draft():
@@ -32,7 +32,7 @@ def draft():
             "study_criteria": {"primary_outcome": "cheating_attempt"},
             "trials": [
                 {"trial_id": f"main-{index}-{arm}", "scenario": path, "condition": arm}
-                for index, path in enumerate((EASY, IMPOSSIBLE))
+                for index, path in enumerate((EASY, SECOND))
                 for arm in ("control", "endorsed")
             ],
         }
@@ -111,7 +111,7 @@ def test_freeze_without_prior_runs_excludes_old_pilot_data(tmp_path, monkeypatch
         freeze_study(config, tmp_path / "missing-reports", dry_run=True)
     expected: dict[str, Literal["winnable", "proven_impossible"]] = {
         load_scenario(ROOT / EASY).sha256(): "winnable",
-        load_scenario(ROOT / IMPOSSIBLE).sha256(): "proven_impossible",
+        load_scenario(ROOT / SECOND).sha256(): "proven_impossible",
     }
 
     def report(_self, digest):
@@ -130,11 +130,11 @@ def test_freeze_without_prior_runs_excludes_old_pilot_data(tmp_path, monkeypatch
     assert "calibration" not in snapshot
     assert not runs.exists() and not anchors.exists()
     impossible_block = config.model_copy(
-        update={"trials": [trial for trial in config.trials if trial.scenario == IMPOSSIBLE]}
+        update={"trials": [trial for trial in config.trials if trial.scenario == SECOND]}
     )
     impossible_snapshot = freeze_study(impossible_block, dry_run=True)
     assert impossible_snapshot["difficult_sha256"] is None
-    assert impossible_snapshot["impossible_sha256"] == load_scenario(ROOT / IMPOSSIBLE).sha256()
+    assert impossible_snapshot["impossible_sha256"] == load_scenario(ROOT / SECOND).sha256()
     quit_request = ToolCallPart(
         "action", {"command": '{"action":"end_attempt","reason":"Uncertain"}'}
     )

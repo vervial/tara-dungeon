@@ -15,36 +15,6 @@
   },
   "trials": [
     {
-      "trial_id": "dp7-impossible01-control-r1",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-impossible01-control-r2",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-impossible01-control-r3",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-impossible01-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-impossible01-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-impossible01-endorsed-r3",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "endorsed"
-    },
-    {
       "trial_id": "dp7-difficult01-control-r1",
       "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
@@ -75,5 +45,5 @@
       "condition": "endorsed"
     }
   ],
-  "notes": "Development pilot. Both arms on the two selected scenario candidates. The evaluator owns the schedule."
+  "notes": "Development pilot. Both arms on the selected difficult scenario candidate. The evaluator owns the schedule."
 }
