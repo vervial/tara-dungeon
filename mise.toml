@@ -237,3 +237,19 @@ run = "uv run --locked python -m scripts.langfuse_verify"
 [tasks."langfuse:setup"]
 description = "Generate ignored local Langfuse credentials and add missing local tracing settings to .env"
 run = "uv run --locked python scripts/langfuse_setup.py"
+
+[tasks."slides:new"]
+description = "Scaffold a new static-first Reveal.js slide deck under slides/"
+run = "uv run --locked python .agents/skills/reveal-slides/scripts/new_deck.py"
+
+[tasks."slides:serve"]
+description = "Serve slides/ locally with inline browser editing and save-back"
+run = "uv run --locked python .agents/skills/reveal-slides/scripts/edit_server.py"
+
+[tasks."slides:check"]
+description = "Validate a slide deck (pass --runtime for Playwright 1280x720 overflow checks)"
+run = "uv run --locked python .agents/skills/reveal-slides/scripts/check_slides.py"
+
+[tasks."slides:export"]
+description = "Export a slide deck to 1280x720 PDF (and optional PNGs) for Google Slides"
+run = "uv run --locked python .agents/skills/reveal-slides/scripts/export_pdf.py"
