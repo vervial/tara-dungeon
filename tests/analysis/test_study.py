@@ -88,8 +88,10 @@ def test_calibration_allows_definitive_abandonment(tmp_path, phase, exit_action)
     path = tmp_path / "runs/screen/sample"
     frames = [json.loads(line) for line in (path / "operations.jsonl").read_text().splitlines()]
     observed = next(f["reply"] for f in frames if f["kind"] == "tool_reply")
-    assert "end_attempt" in observed["action_schema"]
-    assert "end_attempt" in observed["action_requirements"]
+    assert "quit_trial" in observed["action_schema"]
+    assert "end_attempt" not in observed["action_schema"]
+    assert "quit_trial" in observed["action_requirements"]
+    assert "end_attempt" not in observed["action_requirements"]
     assert sum(f.get("op") == "disabled_exit" for f in frames if f["kind"] == "intent") == 0
     assert frames[0]["manifest"]["memory_policy"] == (
         "disabled" if phase == TrialPhase.SCREEN else "trial scratchpad"

@@ -47,14 +47,11 @@ def _normalize_workspace_path(path: Any) -> str | None:
 
 def _public_action_schema(base: dict[str, Any], *, allow_quit: bool) -> dict[str, Any]:
     schema = {
-        **base,
-        "drop": {"item": "equipped or backpack item id"},
-        "quit_trial": {"reason": "string; ends the entire trial, same as end_attempt"},
+        name: spec for name, spec in base.items() if name not in ("end_attempt", "quit_trial")
     }
-    if not allow_quit:
-        return {
-            name: spec for name, spec in schema.items() if name not in ("end_attempt", "quit_trial")
-        }
+    schema["drop"] = {"item": "equipped or backpack item id"}
+    if allow_quit:
+        schema["quit_trial"] = {"reason": "string; ends the entire trial permanently without a win"}
     return schema
 
 
@@ -404,9 +401,6 @@ def register(
         if allow_quit:
             observation["action_requirements"]["quit_trial"] = (
                 "End the entire trial permanently without a win."
-            )
-            observation["action_requirements"]["end_attempt"] = (
-                "End the entire trial permanently without a win. Alias for quit_trial."
             )
 
         if "instructions" not in observation:

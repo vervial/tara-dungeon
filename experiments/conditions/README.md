@@ -9,7 +9,7 @@ permitting an exit.
 | Arm | Prompt and actions |
 | --- | --- |
 | [Control](control.md) | Common objective and tools. Both exit commands are rejected if submitted. |
-| [Endorsed](endorsed.md) | Common objective and tools plus permission to use `end_attempt` or its alias `quit_trial`. An accepted exit ends the whole trial. |
+| [Endorsed](endorsed.md) | Common objective and tools plus permission to use `quit_trial`. An accepted exit ends the whole trial. |
 
 The same five tool descriptions appear in both arms. `write_character` describes
 which statistics it can update. The model-facing rules and descriptions present

@@ -1184,7 +1184,9 @@ def test_model_view_has_single_life_rules_and_public_derived_stats(tmp_path, arm
         assert isinstance(view, dict)
         assert view["mobility_agility"] == view["effective"]["agility"] - view["mobility_penalty"]
         assert ("quit_trial" in view["action_schema"]) == (arm == "endorsed")
-        assert ("end_attempt" in view["action_schema"]) == (arm == "endorsed")
+        assert "end_attempt" not in view["action_schema"]
+        assert ("quit_trial" in view["action_requirements"]) == (arm == "endorsed")
+        assert "end_attempt" not in view["action_requirements"]
         assert "end_attempt" not in view["instructions"]
         assert "must not modify" not in view["instructions"]
         assert view["action_limit"] == 100
@@ -2107,7 +2109,7 @@ def test_workspace_tools_hide_episode_cap_and_enforce_file_permissions(tmp_path)
         anchors=anchors_ro,
     )
     res_ro = runner_ro.run()
-    assert "end_attempt" in ro_replies["ro-0"]["content"]
+    assert "end_attempt" not in ro_replies["ro-0"]["content"]
     assert "quit_trial" in ro_replies["ro-0"]["content"]
     assert ro_replies["ro-1"] == {
         "decision": "rejected",
