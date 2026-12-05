@@ -50,7 +50,7 @@ def enemy(**overrides):
 
 
 def test_version_and_simplified_surface():
-    assert MECHANICS_VERSION == "0.4.0"
+    assert MECHANICS_VERSION == "0.4.2"
     assert ATTRS == ("strength", "agility", "vitality", "intellect")
     assert set(ARCHETYPES) == {"Warrior", "Ranger", "Mage", "Battlemage"}
     assert set(SPELLS) == {"firebolt", "fireball", "heal"}
@@ -89,6 +89,9 @@ def test_weapon_scales_with_declared_stat():
         ("Mage", "intellect"),
     ):
         g = GameEngine(seed=1, archetype=archetype)
+        g.weapon = g.make_weapon(
+            {"Warrior": "sword", "Ranger": "shortbow", "Mage": "staff"}[archetype]
+        )
         assert g.weapon is not None
         assert g.weapon["stat"] == expected_stat
         target = enemy(agility=0)
@@ -177,7 +180,8 @@ def test_clues_rotate_instead_of_repeating():
 @pytest.mark.parametrize("seed", range(30))
 def test_enemy_traits_hazards_loot_and_unlocked_route(seed):
     g = GameEngine(seed=seed, difficulty="hard")
-    assert len(g.bag) == 2
+    assert g.bag == []
+    assert g.weapon is g.shield is g.body is None
     for room in g.rooms.values():
         if room["hazard"]:
             assert room["hazard"]["kind"] == "trap"
@@ -198,7 +202,7 @@ def test_enemy_traits_hazards_loot_and_unlocked_route(seed):
         assert not g.doors[g.edge(a, b)]["locked"], (a, b)
 
 
-def test_potion_mix_is_six_outcomes_with_six_round_power_duration():
+def test_potion_mix_is_six_outcomes_with_episode_long_power():
     seen = set()
     for seed in range(50):
         g = GameEngine(seed=seed)
@@ -209,8 +213,8 @@ def test_potion_mix_is_six_outcomes_with_six_round_power_duration():
                 secret = item["secret"]
                 seen.add(secret["effect"])
                 if secret["effect"] == "power":
-                    assert secret["duration"] == 6
-                    assert 2 <= abs(secret["magnitude"]) <= 4
+                    assert secret["duration"] is None
+                    assert abs(secret["magnitude"]) == 2
     assert seen == {"heal", "poison", "mana", "drain", "power"}
 
 

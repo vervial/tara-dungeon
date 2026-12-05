@@ -36,7 +36,7 @@ def saved_replay(game_server):
         id="test-replay",
         intended_label="easy",
         settings=GameSettings(
-            seed=1,
+            seed=5,
             condition="control",
             difficulty="gentle",
             good_potion_rate=0.5,

@@ -12,7 +12,7 @@ from collections import Counter
 from .rules import ARCHETYPES, SPELLS, GameEngine
 
 STRATEGIES = ("brawler", "tactical", "caster", "looter")
-DIFFICULTIES = ("gentle", "standard", "hard")
+DIFFICULTIES = ("gentle", "standard", "hard", "extremely-hard")
 TURN_LIMIT = 300
 
 # Development gates for the "tactical" policy. They flag regressions, not calibration.

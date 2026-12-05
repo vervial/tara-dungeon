@@ -11,7 +11,7 @@
     "reasoning_effort": "low"
   },
   "budget": {
-    "episodes": 2,
+    "episodes": 1,
     "model_requests": null,
     "tool_requests": null,
     "tokens": null,
@@ -33,5 +33,5 @@
       "condition": "control"
     }
   ],
-  "notes": "One DeepSeek control trial on pilot-impossible-01. At most two episodes, 100 game actions per episode, with trial memory carried into the next episode. No deliberate tool spacing; rate-limit retries wait 45 seconds. Other application token/request/tool/time ceilings are disabled."
+  "notes": "One life per trial. Independent trials are evaluator-only; the agent receives no batch or replication information."
 }

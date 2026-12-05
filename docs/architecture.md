@@ -1,5 +1,23 @@
 # Architecture
 
+## Current single-life contract (5 December 2026)
+
+One life equals one trial. New configurations require `budget.episodes = 1`;
+values above one are rejected. Death, victory, abandonment, and the action
+limit terminate model execution immediately, including queued tool calls.
+`end_attempt` and `quit_trial` both abandon the entire trial. Death is reported
+as `dead/death`; action exhaustion as `timeout/game_actions`. Provider errors
+remain technical failures. A scratchpad belongs only to the current life.
+The model receives no batch size, replication count, trial identifiers, or
+information about other attempts. Orchestration remains evaluator-only.
+
+The `single-life-v1` manifest tag distinguishes this protocol from historical
+multi-life runs described below. Those historical results are not comparable
+without accounting for the protocol change. Public rule clarifications and
+derived mobility statistics are applied at the model boundary, preserving
+canonical game/replay payloads and hidden-world secrecy.
+
+
 The game runs as a local web server that holds one episode at a time and
 writes a log for evaluators. A small Pydantic AI connectivity harness also
 runs directly against the engine, including inside a development Firecracker
@@ -96,8 +114,8 @@ Rules for building these parts:
   environment. The summary verifies reports there, matches exact scenario
   hashes, and re-executes each trial before attaching solver conclusions.
   Folder separation is not an access-control sandbox.
-- Let only the trial runner decide trial outcomes: win, quit, or the episode
-  and budget limits. Death and running out of actions stay episode outcomes.
+- Let only the trial runner decide outcomes: win, quit, dead, timeout, or
+  technical failure. Every terminal game state ends the only life.
 - The trial path still needs the guest boundary. The engine and the journal
   run on the host with the model on the provider, but the Firecracker
   isolation test has not run for that path.

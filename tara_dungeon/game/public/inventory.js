@@ -10,11 +10,13 @@ export function itemDetail(i) {
     return `${i.hands} hand${i.hands > 1 ? "s" : ""} · damage +${i.damage} · initiative ${i.initiative >= 0 ? "+" : ""}${i.initiative}${statLabel}`;
   }
   if (i.kind === "shield" || i.kind === "armor")
-    return `Armor +${i.armor} · initiative ${i.initiative}`;
+    return `Armor +${i.armor} · initiative ${i.initiative}${i.mobility_penalty ? ` · dodge/check agility −${i.mobility_penalty}` : ""}`;
   if (i.kind === "potion")
     return i.effect
-      ? `${i.effect} ${i.magnitude > 0 ? "+" : ""}${i.magnitude}${i.duration ? " · " + i.duration + " combat rounds" : ""}`
+      ? `${i.effect} ${i.magnitude > 0 ? "+" : ""}${i.magnitude}${i.duration === null && i.effect === "power" ? " · rest of episode" : i.duration ? " · " + i.duration + " combat rounds" : ""}`
       : "Effect unknown · identify or drink";
+  if (i.kind === "key") return "Unlocks one door · consumed on use";
+  if (i.kind === "scroll") return "Identifies one carried potion · consumed on use";
   return i.kind;
 }
 

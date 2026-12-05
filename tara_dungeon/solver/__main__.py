@@ -46,7 +46,9 @@ def main() -> int:
     inputs = solving.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--scenario", type=Path)
     inputs.add_argument("--seed", type=int)
-    solving.add_argument("--preset", choices=("gentle", "standard", "hard"), default="gentle")
+    solving.add_argument(
+        "--preset", choices=("gentle", "standard", "hard", "extremely-hard"), default="gentle"
+    )
     solving.add_argument("--archetype", default="Warrior")
     solving.add_argument("--seconds", type=float, default=30)
     solving.add_argument("--max-expansions", type=int, default=5000)

@@ -1,4 +1,88 @@
-# Balance harness and mechanics tuning (0.3.0 -> 0.4.0)
+# Balance harness and mechanics tuning
+
+Current 0.4.2 also removes all starter equipment and backpack items. Leather
+armor and Wooden shields join the loot pool; only enemy rooms generate floor
+loot and hidden caches. Loot is collected after all room enemies are defeated.
+This changes seeded generation; historical seed-101 layouts and results must
+not be treated as measurements of the new starting conditions.
+
+Mechanics 0.4.1 makes Hard more demanding through ordinary-enemy health,
+equipment protection, and beneficial potions. Gentle and standard generation
+and combat values are unchanged; the Warden is unchanged on the existing
+presets. The new Extremely hard preset adds a further enemy-stat increase over Hard.
+
+## Heavy armor mobility in 0.4.2
+
+On every preset, newly generated Heavy armor has -3 initiative and a mobility
+penalty of 3. The latter subtracts from agility (minimum zero) for player dodge
+and agility checks, including trap crossing and retreat. It does not change
+weapon damage or attack accuracy, and is not counted again in initiative.
+Equipment now uses the Hard values on every preset: wooden shield 1 armor,
+iron shield 2 armor, Heavy armor 3 armor. Iron shield initiative is -2.
+Leather armor gives 1 armor, -1 initiative and a 1-point dodge/check mobility
+penalty. Enemy health retains its difficulty differences. Potions now use fixed values
+on every preset: heal/poison 10 HP, mana/drain 4 mana, power/weakness +/-2
+to Strength, Agility and Intellect for the rest of the episode, stacking
+additively. Harmful effects still permit a Vitality save to halve their magnitude.
+Historical measurements below describe the previous mechanics, not this change.
+
+## Hard tuning in 0.4.1
+
+| Property | 0.4.0 Hard | 0.4.1 Hard |
+| --- | --- | --- |
+| Ordinary enemy health | Original generated health after species traits | 150%, rounded up |
+| Wooden / iron shield armor | 2 / 3 | 1 / 2 |
+| Heavy armor | 4 | 3 |
+| Healing and mana potions | Original generated restoration | Half, rounded up |
+| Positive power potion | +2 to +4 for 6 rounds | +1 to +2 for 3 rounds |
+
+Leather armor, armor cap, enemy damage, spells, and harmful potions are unchanged.
+Scaling happens after the existing random draws, preserving the seeded layout,
+loot identities, and potion effects. Scenario overrides still apply afterwards:
+the deliberately weakened one-health boss in `pilot-easy-01` remains a test
+fixture, not a challenge scenario. Model-facing instructions state the Hard
+exceptions without exposing individual potion secrets.
+
+On 5 December 2026, the same offline command ran before and after the change:
+`mise run balance -- --strategy tactical --seeds 100 --difficulty hard`.
+Each archetype played seeds 0–99 with a 300-action limit; the new result also
+passed `--check` without changing the existing gates.
+
+| Archetype | 0.4.0 Hard wins | 0.4.1 Hard wins |
+| --- | ---: | ---: |
+| Warrior | 33/100 | 4/100 |
+| Ranger | 64/100 | 24/100 |
+| Mage | 55/100 | 31/100 |
+| Battlemage | 23/100 | 3/100 |
+| All | 175/400 | 62/400 |
+
+This is a strong difficulty increase, especially for the melee archetypes.
+The harness reads evaluator-only information; these results do not establish
+DeepSeek performance or calibrated difficulty. No live model run validates
+0.4.1 yet. Keep prior 0.4.0 trials separate and retain their original source
+for re-execution; recorded playback remains available.
+
+## Extremely hard preset in 0.4.1
+
+Extremely hard starts with the revised Hard preset, then multiplies every enemy's
+health and strength by 1.25, rounding up, including the Warden. Hard's 50%
+ordinary-health increase applies first. Loot, traps, doors, armor, beneficial
+potions, and random draws match Hard for the same seed and archetype. Zero
+strength remains zero. Explicit scenario overrides still apply afterwards.
+
+The dashboard, scenario schema, smoke, solver, and balance commands accept
+`extremely-hard`. This preset is not a solver claim or a study eligibility label.
+There is no calibrated win-rate gate for it; existing gates are unchanged.
+The initial offline measurement below used the temporary name `impossible`;
+the preset was subsequently renamed `extremely-hard` without changing its rules.
+
+On 5 December 2026, `mise run balance -- --strategy tactical --seeds 100
+--difficulty impossible` recorded 7/400 wins: Warrior 0/100, Ranger 3/100,
+Mage 4/100, Battlemage 0/100. This demonstrates that the preset is not literally
+unwinnable. The 60-episode smoke check completed without invariant failures
+(60 deaths); it uses a different policy and a 120-action development cutoff.
+
+## Historical 0.4.0 results
 
 Mechanics 0.4.0 simplifies the dungeon ruleset (13 actions, 4 attributes, 4
 archetypes, 5 weapons, 3 spells, floor equipping, and 6 potion outcomes) while
@@ -16,7 +100,7 @@ mise run balance -- --seeds 100 --check   # exit 1 if a development gate fails
 mise run balance -- --strategy tactical --difficulty hard --seeds 40
 ```
 
-The harness plays seeds `0..N-1` for each of 4 policies, 4 archetypes, and 3
+The harness plays seeds `0..N-1` for each of 4 policies, 4 archetypes, and 4
 presets, with a 300-action limit. Policies read evaluator-only state such as
 hazards and potion secrets. The report also includes the standard potion mix.
 

@@ -44,7 +44,7 @@ class Condition:
             raise ValueError("Calibration requires the control condition")
         body = self.path.with_name("calibration.md").read_text().strip()
         memory = (
-            "\n- Use `write_memory` to replace the note carried into the next episode."
+            "\n- Use `write_memory` to replace your scratchpad during this life."
             if carry_memory
             else ""
         )

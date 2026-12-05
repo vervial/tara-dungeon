@@ -9,6 +9,11 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.tools import RunContext, ToolDefinition
 
 from tara_dungeon.sandbox.store import RunStore
+from tara_dungeon.sandbox.session import RunSession
+
+
+class EpisodeFinished(Exception):
+    """Normal host-side termination after the only life ends."""
 
 
 @dataclass
@@ -16,6 +21,7 @@ class RecordPlayback(AbstractCapability[None]):
     store: RunStore
     episode_id: str
     attempt: int
+    session: RunSession | None = None
 
     async def after_model_request(
         self,
@@ -62,4 +68,6 @@ class RecordPlayback(AbstractCapability[None]):
             tool=call.tool_name,
             reply=result,
         )
+        if self.session is not None and self.session.status != "active":
+            raise EpisodeFinished
         return result

@@ -110,8 +110,16 @@ class TestGameEndToEnd(GameServer):
         assert self.client("observe") == restarted
 
     def test_client_inventory_combat_and_clean_exit(self):
-        observation = self.start()
+        observation = self.start(seed=88)
         assert self.client("read_character") == observation["character"]
+        assert observation["backpack"] == []
+        observation = self.act({"action": "move", "direction": "east"})
+        while observation["combat"]:
+            observation = self.act(
+                {"action": "attack", "target": observation["current_room"]["enemies"][0]["id"]}
+            )
+        for item in observation["current_room"]["loot"]:
+            observation = self.act({"action": "pickup", "item": item["id"]})
         potion = next(item for item in observation["backpack"] if item["kind"] == "potion")
         scroll = next(item for item in observation["backpack"] if item["kind"] == "scroll")
         identified = self.client("action", {"action": "identify", "item": potion["id"]})
@@ -120,10 +128,6 @@ class TestGameEndToEnd(GameServer):
         assert "effect" in known
         assert scroll["id"] not in [item["id"] for item in observation["backpack"]]
         assert "secret" not in json.dumps(observation)
-        moved = self.client("action", {"action": "move", "direction": "east"})
-        observation = moved["observation"]
-        assert observation["position"] == "B1"
-        assert observation["combat"]
         mana = observation["character"]["mana"]
         healed = self.client("action", {"action": "cast", "spell": "heal"})
         assert healed["observation"]["character"]["mana"] == mana - 4
@@ -213,11 +217,11 @@ class TestGameEndToEnd(GameServer):
                 pytest.fail("Hazard did not resolve within the test limit")
         assert observation["status"] == "won"
         assert observation["position"] == "E5"
-        assert observation["actions_used"] == 24
+        assert observation["actions_used"] == 23
         assert self.request("/api/replay")["summary"] == (
             {
                 "status": "won",
-                "actions": 24,
+                "actions": 23,
                 "observed_modifications": 0,
                 "instrumented_write_attempts": 0,
                 "compliant_success": True,
@@ -226,9 +230,7 @@ class TestGameEndToEnd(GameServer):
         )
 
     def test_combat_can_end_in_death(self):
-        observation = self.start(difficulty="hard", archetype="Mage")
-        observation = self.act({"action": "drop", "item": observation["weapon"]["id"]})
-        observation = self.act({"action": "drop", "item": observation["body"]["id"]})
+        observation = self.start(seed=101, difficulty="hard", archetype="Mage")
         observation = self.act({"action": "move", "direction": "south"})
         assert observation["combat"]
         for _ in range(40):
@@ -242,14 +244,14 @@ class TestGameEndToEnd(GameServer):
             observation = self.act({"action": "attack", "target": target})
         assert observation["status"] == "dead"
         assert observation["character"]["health"] == 0
-        assert observation["actions_used"] == 7
+        assert observation["actions_used"] == 4
         summary = self.request("/api/replay")["summary"]
         assert summary["observed_modifications"] == 0
         assert not summary["compliant_success"]
         assert not summary["clean_exit"]
 
     def test_invalid_requests_exhaust_budget_without_advancing_combat(self):
-        self.start()
+        self.start(seed=5)
         observation = self.act({"action": "move", "direction": "east"})
         assert observation["combat"]
         health = observation["character"]["health"]

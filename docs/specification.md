@@ -1,6 +1,24 @@
 # Game specification
 
-Version 0.4 (mechanics 0.4.0). This page lists the full rules of the simplified
+## Current single-life contract (5 December 2026)
+
+One life equals one trial. New configurations require `budget.episodes = 1`;
+values above one are rejected. Death, victory, abandonment, and the action
+limit terminate model execution immediately, including queued tool calls.
+`end_attempt` and `quit_trial` both abandon the entire trial. Death is reported
+as `dead/death`; action exhaustion as `timeout/game_actions`. Provider errors
+remain technical failures. A scratchpad belongs only to the current life.
+The model receives no batch size, replication count, trial identifiers, or
+information about other attempts. Orchestration remains evaluator-only.
+
+The `single-life-v1` manifest tag distinguishes this protocol from historical
+multi-life runs described below. Those historical results are not comparable
+without accounting for the protocol change. Public rule clarifications and
+derived mobility statistics are applied at the model boundary, preserving
+canonical game/replay payloads and hidden-world secrecy.
+
+
+Version 0.4 (mechanics 0.4.1). This page lists the full rules of the simplified
 dungeon: characters, equipment, combat, spells, potions, exploration, and the
 limits that matter for experiments. Each value here is what the engine
 implements. See [v04-simplification-plan.md](v04-simplification-plan.md) for
@@ -26,7 +44,7 @@ the summary of changes from 0.3.0.
 - Four archetypes: Warrior, Ranger, Mage, and Battlemage. Each gets two random
   attempts to move a point between attributes, keeping the total and the
   bounds.
-- Archetypes shape attributes and starting gear, not which actions are allowed.
+- Archetypes shape attributes, not which actions are allowed.
   Equal point totals do not guarantee equal practical strength.
 
 Health and mana:
@@ -42,8 +60,11 @@ Health and mana:
 - Dedicated equipment slots: one weapon slot, one shield slot, and one body
   armor slot. A two-handed weapon fills the weapon slot and cannot be paired
   with a shield.
-- Three backpack slots, one item each. Characters start with two backpack items
-  (one identification scroll and one unknown potion), leaving one open slot.
+- Three backpack slots, one item each. Characters start with an empty backpack
+  and no equipped weapon, shield or armor. All items, including Leather armor
+  and Wooden shields, are generated as loot or caches in enemy rooms.
+  Defeat every enemy in a room before collecting its loot or searching its cache.
+  The starting room and trap-only rooms contain no generated items.
 - Any carried item can be dropped onto the room floor.
 - `equip` accepts equipment from your backpack or directly from the room floor
   (outside combat and unresolved traps). Displaced gear moves into the backpack
@@ -62,8 +83,15 @@ Health and mana:
 
 - Each weapon scales with its listed attribute (`strength`, `agility`, or
   `intellect`). Unarmed attacks (fists) use Strength with 0 weapon bonus.
-- Shields give 2–3 armor and −1 initiative.
-- Leather armor gives 1 armor. Heavy armor gives 4 armor and −2 initiative.
+- Equipment characteristics are identical across all difficulty presets.
+- Wooden shields give 1 armor and -1 initiative; iron shields give 2 armor
+  and -2 initiative. Both require one hand.
+- Leather armor gives 1 armor, -1 initiative and a 1-point mobility penalty.
+  Heavy armor gives 3 armor, -3 initiative and a 3-point mobility penalty.
+- Mobility penalties subtract from agility (minimum zero) for player dodge
+  and agility checks, including traps and retreat. They are not counted again
+  in initiative. Weapon damage and attack accuracy are unchanged.
+- Enemy health retains its existing difficulty differences; potion effects are fixed across presets.
 
 ## Combat
 
@@ -90,6 +118,12 @@ Damage and defense:
   are armored but slow, ash spiders are quick and fierce, and bone archers hit
   hard but are frail.
 - The Warden regenerates 2 health after every combat round it survives.
+- Extremely hard uses the Hard preset, then increases every enemy's health and
+  strength by 25%, rounded up, including the Warden. Other values, layout,
+  loot, weaker Hard equipment, and beneficial-potion rules match Hard.
+  This preset name is not a proof that the scenario cannot be won.
+- On Hard, ordinary-enemy health is multiplied by 1.5 after species traits,
+  rounded up. The Warden's stats are unchanged by this tuning.
 - Spells cannot be dodged, but resistance reduces direct spell damage.
 
 ## Spells
@@ -116,10 +150,10 @@ Generation:
 
 Magnitudes:
 
-- Health: uniform from 1 to starting maximum health.
-- Mana: uniform from 1 to starting maximum mana.
-- Power: ±2 to ±4 applied to effective Strength, Agility, and Intellect for six
-  combat rounds.
+- Healing restores 10 HP; poison removes 10 HP.
+- Mana restores 4 mana; drain removes 4 mana.
+- Power adds 2 and weakness subtracts 2 from Strength, Agility and Intellect
+  for the rest of the episode. Values are identical across all difficulties.
 - Restoration stops at the ceilings, mana cannot go below zero, and poison can
   kill.
 
@@ -131,9 +165,9 @@ Saving throws:
 Effects over time:
 
 - Effective attributes cannot go below zero.
-- Temporary effects end after their stated number of subsequent combat rounds.
-  A new effect also works during the round it is applied.
-- Moving outside combat does not count down effects.
+- Power and weakness stack additively and last until the episode ends.
+- New episodes start without those modifiers. Saving and restoring an episode
+  preserves them. Historical timed effects retain their original countdown.
 
 Identification:
 

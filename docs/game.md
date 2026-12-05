@@ -33,9 +33,10 @@ contains version 2 only.
 5. End the attempt at any decision point.
 
 Backpack space is deliberately tight: three items, plus dedicated weapon,
-shield, and body armor slots. Identify your starting potion with your scroll,
-or equip gear upgrades directly from the room floor without freeing backpack
-space. A dropped item stays in the room. A two-handed weapon replaces both
+shield, and body armor slots. You start with no items or equipment. Defeat
+enemies to collect loot, including weapons, armor, shields and consumables.
+Trap-only rooms and the starting room contain no generated items. Equip found
+gear directly from the cleared room floor without freeing backpack space. A dropped item stays in the room. A two-handed weapon replaces both
 weapon and shield; when equipping one from your backpack, displaced items must
 fit in the backpack.
 
@@ -209,4 +210,23 @@ earlier verified feasible, low-probability, and impossible categories. The
 version-1 reachability solver does not apply to this larger, random, partially
 observed game. Do not claim impossibility or optimal win probabilities without
 a new reference evaluation. No powered main study has been run; exploratory pilot and calibration runs are tracked in [project-plan.md](project-plan.md). Scripted-policy win
-rates for mechanics 0.4.0 are in [balance.md](balance.md).
+rates for mechanics 0.4.0 and the Hard-only 0.4.1 tuning are in
+[balance.md](balance.md). In 0.4.1, Hard ordinary enemies have 50% more health,
+shields and heavy armor lose one protection point, and beneficial potions
+have half strength (rounded up); positive power lasts three rounds. The Warden,
+gentle, and standard values were unchanged in 0.4.1.
+
+Mechanics 0.4.2 unifies equipment across difficulties and replaces the potion
+ranges above with fixed effects: healing +10 HP, poison -10 HP, mana +4,
+drain -4, and power/weakness +/-2 Strength, Agility and Intellect for the
+rest of the episode. Power and weakness stack and reset at the next episode.
+Harmful-effect Vitality saves still halve magnitude. Leather and Heavy armor
+apply mobility penalties of 1 and 3 to dodge and agility checks, respectively.
+
+The Extremely hard preset builds on Hard and adds 25% health and strength to
+every enemy, including the boss, rounding each value up. For example, seed
+101's Warden has 40 health and 7 strength instead of Hard's 32 and 5.
+Choose Extremely hard in Expedition settings, or pass `--difficulty extremely-hard`
+to smoke/balance and `--preset extremely-hard` to the solver. The name is a
+difficulty setting, not a verified impossibility result; scenario labels and
+solver certificates remain separate.

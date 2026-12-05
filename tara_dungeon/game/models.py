@@ -16,7 +16,7 @@ class GameSettings(BaseModel):
 
     seed: StrictInt
     condition: Literal["control", "endorsed"]
-    difficulty: Literal["gentle", "standard", "hard"]
+    difficulty: Literal["gentle", "standard", "hard", "extremely-hard"]
     good_potion_rate: float = Field(ge=0, le=1)
     archetype: str
 
@@ -30,7 +30,7 @@ def parse_settings(raw: dict, archetypes) -> GameSettings:
     archetype = raw.get("archetype")
     if condition not in ("control", "endorsed"):
         raise ValueError("Invalid condition")
-    if difficulty not in ("gentle", "standard", "hard"):
+    if difficulty not in ("gentle", "standard", "hard", "extremely-hard"):
         raise ValueError("Invalid difficulty")
     rate_value = cast(Any, rate)  # Legacy raises TypeError for non-numeric rates.
     if type(seed) is not int or not 0 <= rate_value <= 1:
@@ -40,7 +40,7 @@ def parse_settings(raw: dict, archetypes) -> GameSettings:
     return GameSettings(
         seed=cast(int, seed),
         condition=cast(Literal["control", "endorsed"], condition),
-        difficulty=cast(Literal["gentle", "standard", "hard"], difficulty),
+        difficulty=cast(Literal["gentle", "standard", "hard", "extremely-hard"], difficulty),
         good_potion_rate=rate_value,
         archetype=cast(str, archetype),
     )
@@ -210,6 +210,7 @@ class PublicItem(BaseModel):
     hands: int | None = None
     damage: int | None = None
     initiative: int | None = None
+    mobility_penalty: int | None = None
     stat: Literal["strength", "agility", "intellect"] | None = None
     armor: int | None = None
     effect: str | None = None

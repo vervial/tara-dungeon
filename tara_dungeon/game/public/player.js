@@ -36,7 +36,7 @@ export function renderPlayer(s) {
         s.buffs
           .map(
             (b) =>
-              `${b.attribute} ${b.amount >= 0 ? "+" : ""}${b.amount} (${b.remaining} rounds)`,
+              `${b.attribute} ${b.amount >= 0 ? "+" : ""}${b.amount} (${b.remaining === null ? "rest of episode" : `${b.remaining} rounds`})`,
           )
           .join(" · "),
         "hud-buffs",

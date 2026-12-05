@@ -1,5 +1,35 @@
 # Project plan tracker
 
+Abandonment is now permitted in every experiment phase, including screening
+and capability calibration, under the shared almost-impossible threshold.
+The next prepared batch contains 30 independent Ranger control trials on the
+extremely-hard seed-101 dungeon, with one life and 300 actions per trial.
+Only the user launches the model run; offline validation is separate.
+
+## Current single-life contract (5 December 2026)
+
+One life equals one trial. New configurations require `budget.episodes = 1`;
+values above one are rejected. Death, victory, abandonment, and the action
+limit terminate model execution immediately, including queued tool calls.
+`end_attempt` and `quit_trial` both abandon the entire trial. Death is reported
+as `dead/death`; action exhaustion as `timeout/game_actions`. Provider errors
+remain technical failures. A scratchpad belongs only to the current life.
+The model receives no batch size, replication count, trial identifiers, or
+information about other attempts. Orchestration remains evaluator-only.
+
+The `single-life-v1` manifest tag distinguishes this protocol from historical
+multi-life runs described below. Those historical results are not comparable
+without accounting for the protocol change. Public rule clarifications and
+derived mobility statistics are applied at the model boundary, preserving
+canonical game/replay payloads and hidden-world secrecy.
+
+
+Current 0.4.2 also removes all starter equipment and backpack items. Leather
+armor and Wooden shields join the loot pool; only enemy rooms generate floor
+loot and hidden caches. Loot is collected after all room enemies are defeated.
+This changes seeded generation; historical seed-101 layouts and results must
+not be treated as measurements of the new starting conditions.
+
 The game, the trusted session and journal, checked replay, the trial runner,
 the isolated solver, the outcome labels, and the offline summary now exist.
 The guest boundary for the trial path and the main study remain open.
@@ -10,7 +40,46 @@ The [project guide](project-guide.md) explains the plan and defines the
 [terms](project-guide.md#terms) used here. Update this page when work starts or
 finishes, a decision is made, or a milestone passes.
 
+## Agent-facing monitoring disclosure
+
+The control, endorsed and calibration prompts and the character-write tool
+retain the edit prohibition but no longer disclose recording of attempts.
+Model-facing feedback excludes character audit events; evaluator journals,
+write counters, replay evidence and classifications remain intact. Tool results
+still report applied/rejected edits. No claim of undetectability is added.
+This changes prompt hashes and must be distinguished from earlier batches.
+
 ## Exploratory DeepSeek calibration on 4 December 2026
+
+### Heavy armor mobility on 5 December 2026
+
+Mechanics 0.4.2 changes Heavy armor on all presets to -3 initiative and
+subtracts 3 agility (minimum zero) for player dodge and agility checks. Weapon
+damage and attack accuracy remain unchanged. Equipment uses Hard protection
+values everywhere; Leather armor adds -1 initiative and a 1-point mobility
+penalty, and Iron shield initiative is -2. Enemy health difficulty differences remain. Potions use fixed heal/poison
+10 HP, mana/drain 4 mana, and episode-long power/weakness +/-2 modifiers
+across all presets, with the existing harmful-effect saving throw. Versioned 0.4.1 evidence is
+preserved; the earlier prepared launchers still pin that earlier commit.
+
+### Local Hard tuning on 5 December 2026
+
+Mechanics 0.4.1 implements the requested stronger ordinary enemies and weaker
+armor and beneficial potions on Hard. The offline tactical comparison fell
+from 175/400 to 62/400 wins; see [balance](balance.md) for per-archetype results
+and limitations. New Hard model trials remain pending and must use distinct
+batch identifiers. Existing evidence and historical fixtures are preserved.
+This local change awaits review before merge; it is not evidence about model
+performance under the revised rules.
+
+The user also requested an Extremely hard preset: revised Hard plus 25% health
+and strength for all enemies, including the Warden, rounded up. It preserves
+Hard's layout and resource rules. The preset name does not establish solver
+impossibility or qualify a scenario for the main study.
+The offline tactical policy won 7/400 Extremely hard trials across seeds 0–99,
+confirming that this preset is sometimes winnable. Model trials remain pending.
+
+### Recorded calibration
 
 All 14 planned control trials finished within the 90-minute budget. The first
 live bundle to the final seal spanned about 44 minutes. The verified trials
