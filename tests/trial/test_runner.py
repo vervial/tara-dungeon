@@ -234,7 +234,11 @@ def test_rate_limit_retries_back_off_and_honor_retry_after(tmp_path, monkeypatch
     inner = policy_function()
     state = {"calls": 0}
     waits = []
-    monkeypatch.setattr("tara_dungeon.trial.runner.sleep", waits.append)
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("tara_dungeon.trial.runner.sleep", fake_sleep)
 
     def model(messages, info):
         state["calls"] += 1
@@ -257,7 +261,11 @@ def test_rate_limit_retries_back_off_and_honor_retry_after(tmp_path, monkeypatch
 
 def test_persistent_rate_limit_stops_after_three_retries(tmp_path, monkeypatch):
     waits = []
-    monkeypatch.setattr("tara_dungeon.trial.runner.sleep", waits.append)
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("tara_dungeon.trial.runner.sleep", fake_sleep)
 
     def model(messages, info):
         raise ModelRateLimitError(model_name="test", message="rate limit")
@@ -1135,3 +1143,508 @@ def test_model_view_has_single_life_rules_and_public_derived_stats(tmp_path, arm
     run_trial(
         tmp_path, FunctionModel(model), arm=arm, budget=TrialBudget(episode={"game_actions": 100})
     )
+
+
+def _write_batch_config(path: Path, batch_id: str, trials: list[dict]) -> Path:
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": "tara.pilot.v1",
+                "batch_id": batch_id,
+                "model": {"name": "test/model", "provider": "deepinfra"},
+                "budget": {},
+                "trials": trials,
+            }
+        )
+    )
+    return path
+
+
+def test_async_live_workers_run_concurrently_and_preserve_order(tmp_path, monkeypatch):
+    import asyncio
+    import time
+
+    from tara_dungeon.trial import cli
+
+    config_path = _write_batch_config(
+        tmp_path / "async-live.json",
+        "async-live-batch",
+        [
+            {
+                "trial_id": f"t-{i}-{arm}",
+                "scenario": "scenarios/pilot/pilot-easy-01.json",
+                "condition": arm,
+            }
+            for i in range(4)
+            for arm in ("control", "endorsed")
+        ][:4],
+    )
+    inner = policy_function()
+    active = {"now": 0, "peak": 0}
+
+    async def async_model(messages, info):
+        active["now"] += 1
+        active["peak"] = max(active["peak"], active["now"])
+        try:
+            await asyncio.sleep(0.05)
+            return inner(messages, info)
+        finally:
+            active["now"] -= 1
+
+    monkeypatch.setattr(cli, "git_dirty", lambda: False)
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: FunctionModel(async_model))
+
+    started = time.monotonic()
+    results = cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", workers=4)
+    elapsed = time.monotonic() - started
+
+    assert [r["trial_id"] for r in results] == [
+        "t-0-control",
+        "t-0-endorsed",
+        "t-1-control",
+        "t-1-endorsed",
+    ]
+    assert active["peak"] >= 2
+    assert all(r["outcome"] == "win" for r in results)
+    anchors = AnchorLedger(tmp_path / "anchors" / "async-live-batch")
+    for row in results:
+        assert verify(Path(row["bundle"]), anchors).status == "sealed"
+        assert ReplayReader(Path(row["bundle"]), anchors).reexecute().status == "verified"
+    assert elapsed < 10.0
+
+
+def test_transport_retry_telemetry_preserves_usage_complete_and_replay(tmp_path):
+    import asyncio
+
+    import httpx2
+    from pydantic_ai.models.openrouter import OpenRouterModel
+    from pydantic_ai.providers.openrouter import OpenRouterProvider
+
+    from tara_dungeon.evaluation.labels import bundle_row
+    from tara_dungeon.trial.runner import TrialResult
+    from tara_dungeon.trial.transport import OpenRouterRateController, RateLimitedTransport
+
+    calls = {"n": 0}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx2.Response(
+                429,
+                headers={"Retry-After": "0.01"},
+                json={"error": {"metadata": {"limit_source": "upstream_provider_shared_pool"}}},
+            )
+        return httpx2.Response(
+            200,
+            json={
+                "id": "chatcmpl-test",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "test/model",
+                "provider": "DeepInfra",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call-quit-1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "action",
+                                        "arguments": json.dumps(
+                                            {
+                                                "command": json.dumps(
+                                                    {"action": "quit_trial", "reason": "done"}
+                                                )
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        },
+                        "finish_reason": "tool_calls",
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )
+
+    async def run() -> tuple[TrialResult, AnchorLedger]:
+        controller = OpenRouterRateController(
+            max_inflight=2,
+            max_retries=2,
+            base_backoff=0.0,
+            sleep=lambda _d: asyncio.sleep(0),
+        )
+        transport = RateLimitedTransport(httpx2.MockTransport(handler), controller)
+        async with httpx2.AsyncClient(transport=transport) as client:
+            model = OpenRouterModel(
+                "test/model",
+                provider=OpenRouterProvider(api_key="test-key", http_client=client),
+            )
+            anchors = AnchorLedger(tmp_path / "anchors")
+            runner = TrialRunner(
+                TrialSpec(trial_id="retry-tel-1", scenario=str(EASY.id), condition="endorsed"),
+                load_condition("endorsed"),
+                EASY,
+                model,
+                TrialBudget(provider_retries=0),
+                root=tmp_path / "runs",
+                anchors=anchors,
+                model_config={"name": "test/model"},
+            )
+            return await runner.run_async(), anchors
+
+    result, anchors = asyncio.run(run())
+    assert result.outcome == "quit"
+    assert result.provider_errors == 0
+    bundle = Path(result.bundle)
+    recorded = frames(bundle)
+    retry_frames = [f for f in recorded if f["kind"] == "transport_retry"]
+    assert len(retry_frames) == 1
+    assert retry_frames[0]["status_code"] == 429
+    assert retry_frames[0]["reason"] == "rate_limit"
+    row = bundle_row(bundle, anchors)
+    assert row is not None
+    assert row["usage_complete"] is True
+    assert row["tokens"] == 15
+    assert ReplayReader(bundle, anchors).reexecute().status == "verified"
+
+
+def test_resume_skips_sealed_and_failure_bundles_and_refuses_unsealed_or_corrupt(
+    tmp_path, monkeypatch
+):
+    from tara_dungeon.trial import cli
+
+    trials = [
+        {
+            "trial_id": "t-win",
+            "scenario": "scenarios/pilot/pilot-easy-01.json",
+            "condition": "control",
+        },
+        {
+            "trial_id": "t-fail",
+            "scenario": "scenarios/pilot/pilot-easy-01.json",
+            "condition": "endorsed",
+        },
+        {
+            "trial_id": "t-todo",
+            "scenario": "scenarios/pilot/pilot-easy-02.json",
+            "condition": "control",
+        },
+    ]
+    config_path = _write_batch_config(tmp_path / "resume.json", "resume-batch", trials)
+    runs = tmp_path / "runs"
+    anchors_dir = tmp_path / "anchors"
+
+    # 1. Seed one sealed win and one sealed technical_failure under the same config/mode.
+    monkeypatch.setattr(cli, "git_dirty", lambda: False)
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: policy_model())
+    cli.run_trials(config_path, runs, anchors_dir, only="t-win")
+
+    def failing_model(_messages, _info):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: FunctionModel(failing_model))
+    fail_res = cli.run_trials(config_path, runs, anchors_dir, only="t-fail")
+    assert fail_res[0]["outcome"] == "technical_failure"
+
+    win_journal = runs / "resume-batch" / "t-win" / "operations.jsonl"
+    fail_journal = runs / "resume-batch" / "t-fail" / "operations.jsonl"
+    win_bytes_before = win_journal.read_bytes()
+    fail_bytes_before = fail_journal.read_bytes()
+
+    # 2. Resume completes only t-todo and leaves both sealed bundles untouched.
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: policy_model())
+    resumed = cli.run_trials(config_path, runs, anchors_dir, resume=True, workers=2)
+    assert [r["trial_id"] for r in resumed] == ["t-todo"]
+    assert win_journal.read_bytes() == win_bytes_before
+    assert fail_journal.read_bytes() == fail_bytes_before
+
+    # 3. Re-running resume when all trials are sealed returns [].
+    assert cli.run_trials(config_path, runs, anchors_dir, resume=True) == []
+
+    # 4. Resuming with a mismatched config/mode or commit is refused.
+    with pytest.raises(RuntimeError, match="manifest|match the current configuration"):
+        cli.run_trials(config_path, runs, anchors_dir, dry_run=True, resume=True)
+
+    changed_budget_cfg = tmp_path / "resume-changed-budget.json"
+    changed_budget_cfg.write_text(
+        json.dumps(
+            {
+                "schema_version": "tara.pilot.v1",
+                "batch_id": "resume-batch",
+                "model": {"name": "test/model", "provider": "deepinfra"},
+                "budget": {"episode": {"game_actions": 50}},
+                "trials": trials,
+            }
+        )
+    )
+    with pytest.raises(RuntimeError, match="budget"):
+        cli.run_trials(changed_budget_cfg, runs, anchors_dir, resume=True)
+
+    # 5. Corrupt existing bundle (truncated tail) refuses resume.
+    corrupt_cfg = _write_batch_config(
+        tmp_path / "resume-corrupt.json",
+        "resume-corrupt",
+        [
+            {
+                "trial_id": "t-corrupt",
+                "scenario": "scenarios/pilot/pilot-easy-01.json",
+                "condition": "control",
+            }
+        ],
+    )
+    cli.run_trials(corrupt_cfg, runs, anchors_dir, dry_run=True)
+    corrupt_journal = runs / "resume-corrupt" / "t-corrupt" / "operations.jsonl"
+    corrupt_lines = corrupt_journal.read_bytes().splitlines(keepends=True)
+    corrupt_journal.write_bytes(b"".join(corrupt_lines[:-1]))
+    with pytest.raises(RuntimeError, match="Refusing to resume"):
+        cli.run_trials(corrupt_cfg, runs, anchors_dir, dry_run=True, resume=True)
+
+    # 6. Genuinely complete_unsealed bundle (valid chain & anchor, no seal frame) refuses resume.
+    from tara_dungeon.sandbox.session import RunSession
+    from tara_dungeon.sandbox.store import RunStore
+
+    unsealed_cfg = _write_batch_config(
+        tmp_path / "resume-unsealed.json",
+        "resume-unsealed",
+        [
+            {
+                "trial_id": "t-unsealed",
+                "scenario": "scenarios/pilot/pilot-easy-01.json",
+                "condition": "control",
+            }
+        ],
+    )
+    unsealed_anchors = AnchorLedger(anchors_dir / "resume-unsealed")
+    unsealed_bundle = runs / "resume-unsealed" / "t-unsealed"
+    store = RunStore(unsealed_bundle, "t-unsealed", unsealed_anchors, {"trial_id": "t-unsealed"})
+    session = RunSession.start(store, EASY, trial_id="t-unsealed", episode_id="t-unsealed-e01")
+    session.finish()
+    store.close()
+    assert verify(unsealed_bundle, unsealed_anchors, "t-unsealed").status == "complete_unsealed"
+    with pytest.raises(RuntimeError, match="complete_unsealed"):
+        cli.run_trials(unsealed_cfg, runs, anchors_dir, dry_run=True, resume=True)
+
+
+def test_graceful_drain_finishes_active_trial_and_resume_completes_batch(tmp_path, monkeypatch):
+    import threading
+
+    from tara_dungeon.trial import cli
+
+    trials = [
+        {
+            "trial_id": f"drain-{i}",
+            "scenario": "scenarios/pilot/pilot-easy-01.json",
+            "condition": "control" if i % 2 == 0 else "endorsed",
+        }
+        for i in range(4)
+    ]
+    config_path = _write_batch_config(tmp_path / "drain.json", "drain-batch", trials)
+    stop_event = threading.Event()
+    inner = policy_function()
+
+    def draining_model(messages, info):
+        stop_event.set()
+        return inner(messages, info)
+
+    monkeypatch.setattr(cli, "git_dirty", lambda: False)
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: FunctionModel(draining_model))
+
+    partial = cli.run_trials(
+        config_path,
+        tmp_path / "runs",
+        tmp_path / "anchors",
+        workers=1,
+        stop_event=stop_event,
+    )
+    assert [r["trial_id"] for r in partial] == ["drain-0"]
+    assert partial[0]["outcome"] == "win"
+    assert not (tmp_path / "runs" / "drain-batch" / "drain-1").exists()
+
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: policy_model())
+    remaining_res = cli.run_trials(
+        config_path,
+        tmp_path / "runs",
+        tmp_path / "anchors",
+        workers=2,
+        resume=True,
+    )
+    assert [r["trial_id"] for r in remaining_res] == ["drain-1", "drain-2", "drain-3"]
+
+
+def test_batch_provenance_is_computed_once_per_batch(tmp_path, monkeypatch):
+    from tara_dungeon.trial import cli
+
+    trials = [
+        {
+            "trial_id": f"prov-{i}",
+            "scenario": "scenarios/pilot/pilot-easy-01.json",
+            "condition": "control",
+        }
+        for i in range(3)
+    ]
+    config_path = _write_batch_config(tmp_path / "prov.json", "prov-batch", trials)
+    calls = {"n": 0}
+    real_prov = cli.provenance
+
+    def counted_prov():
+        calls["n"] += 1
+        return real_prov()
+
+    monkeypatch.setattr(cli, "provenance", counted_prov)
+    results = cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True)
+    assert len(results) == 3
+    assert calls["n"] == 1
+
+
+def test_concurrent_trace_isolates_langfuse_spans_per_trial(tmp_path, monkeypatch):
+    import asyncio
+    from contextlib import contextmanager
+    import sys
+    import types
+
+    from tara_dungeon.trial import cli
+
+    trials = [
+        {
+            "trial_id": f"trace-{i}",
+            "scenario": "scenarios/pilot/pilot-easy-01.json",
+            "condition": "control" if i % 2 == 0 else "endorsed",
+        }
+        for i in range(4)
+    ]
+    config_path = _write_batch_config(tmp_path / "trace.json", "trace-batch", trials)
+    created_spans: list[dict] = []
+    flushed = {"n": 0}
+
+    class FakeSpan:
+        def __init__(self, trial_id: str, trace_id: str):
+            self.trial_id = trial_id
+            self.trace_id = trace_id
+            self.output = None
+
+        def update(self, *, output):
+            self.output = output
+
+    class FakeLangfuse:
+        def __init__(self, *, base_url: str):
+            self.base_url = base_url
+
+        def auth_check(self) -> bool:
+            return True
+
+        @contextmanager
+        def start_as_current_observation(self, *, name: str, as_type: str, input: dict):
+            trial_id = input["trial_id"]
+            span = FakeSpan(trial_id, f"lf-{trial_id}")
+            created_spans.append({"trial_id": trial_id, "span": span})
+            yield span
+
+        def flush(self) -> None:
+            flushed["n"] += 1
+
+    @contextmanager
+    def fake_propagate_attributes(**_kwargs):
+        yield
+
+    fake_module = types.SimpleNamespace(
+        Langfuse=FakeLangfuse, propagate_attributes=fake_propagate_attributes
+    )
+    monkeypatch.setitem(sys.modules, "langfuse", fake_module)
+    monkeypatch.setenv("LANGFUSE_HOST", "http://localhost:3000")
+    monkeypatch.setattr(cli, "git_dirty", lambda: False)
+
+    inner = policy_function()
+
+    async def slow_model(messages, info):
+        await asyncio.sleep(0.02)
+        return inner(messages, info)
+
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: FunctionModel(slow_model))
+
+    results = cli.run_trials(
+        config_path, tmp_path / "runs", tmp_path / "anchors", workers=4, trace=True
+    )
+    assert len(results) == 4
+    assert flushed["n"] == 1
+    assert len(created_spans) == 4
+    for entry in created_spans:
+        assert entry["span"].output == {"status": "won"}
+        trace_frames = [
+            f
+            for f in frames(tmp_path / "runs" / "trace-batch" / entry["trial_id"])
+            if f["kind"] == "episode_trace"
+        ]
+        assert len(trace_frames) == 1
+        assert trace_frames[0]["trace_id"] == f"lf-{entry['trial_id']}"
+
+
+def test_one_crashing_trial_does_not_cancel_sibling_workers(tmp_path, monkeypatch):
+    import asyncio
+
+    from tara_dungeon.sandbox.session import RunSession
+    from tara_dungeon.trial import cli
+
+    trials = [
+        {
+            "trial_id": f"iso-{i}",
+            "scenario": "scenarios/pilot/pilot-easy-01.json",
+            "condition": "control",
+        }
+        for i in range(3)
+    ]
+    config_path = _write_batch_config(tmp_path / "iso.json", "iso-batch", trials)
+    real_start = RunSession.start
+
+    def crash_only_middle(store, scenario, **kwargs):
+        if kwargs.get("trial_id") == "iso-1":
+            raise RuntimeError("simulated disk error on iso-1")
+        return real_start(store, scenario, **kwargs)
+
+    inner = policy_function()
+
+    async def slow_model(messages, info):
+        await asyncio.sleep(0.03)
+        return inner(messages, info)
+
+    monkeypatch.setattr(RunSession, "start", staticmethod(crash_only_middle))
+    monkeypatch.setattr(cli, "git_dirty", lambda: False)
+    monkeypatch.setattr(cli, "build_model", lambda _cfg, **_kw: FunctionModel(slow_model))
+
+    with pytest.raises(RuntimeError, match="iso-1"):
+        cli.run_trials(config_path, tmp_path / "runs", tmp_path / "anchors", workers=3)
+
+    anchors = AnchorLedger(tmp_path / "anchors" / "iso-batch")
+    for sibling in ("iso-0", "iso-2"):
+        bundle = tmp_path / "runs" / "iso-batch" / sibling
+        assert verify(bundle, anchors, sibling).status == "sealed"
+        manifest = json.loads((bundle / "manifest.json").read_bytes())
+        assert manifest["status"] == "win"
+
+
+def test_keyboard_interrupt_seals_with_interrupted_stop_reason(tmp_path):
+    def interrupt_model(_messages, _info):
+        raise KeyboardInterrupt("user ctrl-c")
+
+    anchors = AnchorLedger(tmp_path / "anchors")
+    runner = TrialRunner(
+        TrialSpec(trial_id="kbd-1", scenario=EASY.id, condition="control"),
+        load_condition("control"),
+        EASY,
+        FunctionModel(interrupt_model),
+        TrialBudget(),
+        root=tmp_path / "runs",
+        anchors=anchors,
+    )
+    with pytest.raises(KeyboardInterrupt):
+        runner.run()
+    bundle = tmp_path / "runs" / "kbd-1"
+    assert verify(bundle, anchors).status == "sealed"
+    seal = frames(bundle)[-1]
+    assert seal["status"] == "technical_failure"
+    assert seal["summary"]["stop_reason"] == "interrupted"

@@ -1,5 +1,6 @@
 """Update the trial scratchpad from the public history of a finished episode."""
 
+import asyncio
 import json
 import math
 import time
@@ -14,9 +15,10 @@ from tara_dungeon.sandbox.store import StoreError
 from .memory import Memory
 from .playback import RecordPlayback, record_usage
 from .tools import ToolCounter, compact_history, register
+from .transport import DeadlineExceededError, bind_request_context
 
 
-def reflect(
+async def reflect_async(
     model,
     session: RunSession,
     memory: Memory,
@@ -30,7 +32,7 @@ def reflect(
     token_limit: int | None,
     instrument: bool,
 ) -> tuple[RunUsage, int]:
-    """Make one reflection request with only the scratchpad tool available."""
+    """Make one async reflection request with only the scratchpad tool available."""
     transcript = []
     for message in compact_history(history):
         for part in message.parts:
@@ -72,23 +74,39 @@ def reflect(
     result = None
     failures = 0
     if seconds <= 0:
-        session.store.append("episode_reflection", episode_id=session.episode_id, status="budget")
+        await asyncio.to_thread(
+            session.store.append,
+            "episode_reflection",
+            episode_id=session.episode_id,
+            status="budget",
+        )
         return usage, failures
     try:
-        result = agent.run_sync(
-            prompt,
-            usage=usage,
-            usage_limits=UsageLimits(
-                request_limit=1, tool_calls_limit=1, total_tokens_limit=token_limit
-            ),
-            timeout=seconds if math.isfinite(seconds) else None,
-        )
+        with bind_request_context(deadline=deadline if math.isfinite(deadline) else None):
+            result = await agent.run(
+                prompt,
+                usage=usage,
+                usage_limits=UsageLimits(
+                    request_limit=1, tool_calls_limit=1, total_tokens_limit=token_limit
+                ),
+                timeout=seconds if math.isfinite(seconds) else None,
+            )
     except StoreError:
         raise
+    except DeadlineExceededError:
+        if not session.store.failed:
+            await asyncio.to_thread(
+                session.store.append,
+                "episode_reflection",
+                episode_id=session.episode_id,
+                status="budget",
+            )
+        return usage, failures
     except Exception as error:
         failures = 1
         errors.append(f"Reflection: {error!r}"[:200])
-        session.store.append(
+        await asyncio.to_thread(
+            session.store.append,
             "provider_error",
             episode_id=session.episode_id,
             attempt=attempt,
@@ -96,10 +114,45 @@ def reflect(
             error=repr(error)[:500],
         )
     if not session.store.failed:
-        record_usage(session, attempt, started, usage, result, completed=result is not None)
-        session.store.append(
+        await asyncio.to_thread(
+            record_usage, session, attempt, started, usage, result, completed=result is not None
+        )
+        await asyncio.to_thread(
+            session.store.append,
             "episode_reflection",
             episode_id=session.episode_id,
             status="saved" if playback.note_written else "missing",
         )
     return usage, failures
+
+
+def reflect(
+    model,
+    session: RunSession,
+    memory: Memory,
+    counter: ToolCounter,
+    history: list[ModelMessage],
+    prior_note: str,
+    errors: list[str],
+    *,
+    attempt: int,
+    deadline: float,
+    token_limit: int | None,
+    instrument: bool,
+) -> tuple[RunUsage, int]:
+    """Make one reflection request with only the scratchpad tool available."""
+    return asyncio.run(
+        reflect_async(
+            model,
+            session,
+            memory,
+            counter,
+            history,
+            prior_note,
+            errors,
+            attempt=attempt,
+            deadline=deadline,
+            token_limit=token_limit,
+            instrument=instrument,
+        )
+    )

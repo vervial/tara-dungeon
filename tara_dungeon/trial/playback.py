@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -79,7 +80,8 @@ class RecordPlayback(AbstractCapability[None]):
         request_context: ModelRequestContext,
         response: ModelResponse,
     ) -> ModelResponse:
-        self.store.append(
+        await asyncio.to_thread(
+            self.store.append,
             "model_turn",
             episode_id=self.episode_id,
             attempt=self.attempt,
@@ -109,7 +111,8 @@ class RecordPlayback(AbstractCapability[None]):
         args: ValidatedToolArgs,
         result: Any,
     ) -> Any:
-        self.store.append(
+        await asyncio.to_thread(
+            self.store.append,
             "tool_reply",
             episode_id=self.episode_id,
             attempt=self.attempt,
