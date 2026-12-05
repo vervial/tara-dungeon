@@ -15,10 +15,30 @@ Each module owns one decision:
 | `memory.py` | One note, carried inside a trial and cleared between trials |
 | `tools.py` | The five model-facing tools over a trusted session |
 | `model.py` | The pinned provider route and its credentials from the environment |
+| `transport.py` | Shared async HTTP retry, OpenRouter backoff, and AIMD concurrency control |
 | `playback.py` | Episode playback helpers over sealed journals |
 | `scripted.py` | A public-information policy used to check the path without a provider |
 | `provenance.py` | Commit, interpreter, lock, and contract versions for the manifest |
 | `cli.py` | Running pilot and study phases (`freeze`, `run`, `summarize`) |
+
+## Concurrency, rate limits, and recovery
+
+Use `run` flags to parallelize arms and scenarios safely without changing frozen
+study budgets:
+
+- `--workers N`: Run up to `N` trials concurrently in one `asyncio` batch with a
+  shared `httpx2.AsyncClient` connection pool.
+- `--max-inflight N`: Cap simultaneous HTTP requests across workers (defaults to
+  `--workers`), with AIMD throttling on OpenRouter `429` and transient `402`
+  (`openrouter_in_flight_budget`) responses.
+- `--max-rpm R`: Pace request starts across all workers on low-RPM routes.
+- `--http-retries N`: Retry transient `429`, `openrouter_in_flight_budget` `402`,
+  `5xx`, and network errors inside the current turn so episode history stays intact.
+- `--resume`: Skip already-sealed trials (including sealed `technical_failure`
+  bundles) and run only pending trials; refuse to overwrite incomplete or corrupt
+  bundles.
+- Graceful drain: The first `SIGINT`/`SIGTERM` stops pulling queued trials so
+  active trials finish and seal cleanly; a second signal cancels active trials.
 
 Rules the runner keeps:
 

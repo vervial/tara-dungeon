@@ -903,6 +903,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "duckdb" },
+    { name = "httpx2" },
     { name = "langfuse" },
     { name = "pydantic" },
     { name = "pydantic-ai-slim", extra = ["openrouter"] },
@@ -922,6 +923,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = "==2.0.1" },
+    { name = "httpx2", specifier = "==2.16.2" },
     { name = "langfuse", specifier = "==5.2.0" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pydantic-ai-slim", extras = ["openrouter"], specifier = "==2.71.0" },

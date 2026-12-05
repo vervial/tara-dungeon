@@ -6,7 +6,7 @@ manifest so a reader knows which model produced a bundle.
 """
 
 import os
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 from pydantic_ai.models import AbstractModel
@@ -27,7 +27,7 @@ class ModelConfig(BaseModel):
     seed: int | None = None
 
 
-def build_model(config: ModelConfig) -> AbstractModel:
+def build_model(config: ModelConfig, *, http_client: Any | None = None) -> AbstractModel:
     """Build the provider route described by the config."""
     if not config.name or not config.provider:
         raise ValueError("Model/provider pending: configure both before starting a live batch")
@@ -51,8 +51,13 @@ def build_model(config: ModelConfig) -> AbstractModel:
         settings["openrouter_reasoning"] = {"effort": config.reasoning_effort}
     if config.seed is not None:
         settings["seed"] = config.seed
+    provider = (
+        OpenRouterProvider(base_url=config.base_url, api_key=api_key, http_client=http_client)
+        if http_client is not None
+        else OpenRouterProvider(base_url=config.base_url, api_key=api_key)
+    )
     return OpenRouterModel(
         config.name,
-        provider=OpenRouterProvider(base_url=config.base_url, api_key=api_key),
+        provider=provider,
         settings=settings,
     )

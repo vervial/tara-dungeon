@@ -1,5 +1,6 @@
 """Run the fixed episode schedule and keep evaluator evidence on the host."""
 
+import asyncio
 import math
 import time
 from collections.abc import Callable
@@ -7,8 +8,7 @@ from contextlib import AbstractContextManager, nullcontext
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
-from time import sleep
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, capture_run_messages
@@ -24,9 +24,11 @@ from .conditions import Condition
 from .memory import Memory
 from .playback import EpisodeFinished, RecordPlayback, record_usage
 from .provenance import provenance
-from .reflection import reflect
+from .reflection import reflect_async
 from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
+from .transport import DeadlineExceededError, bind_request_context
 
+sleep = asyncio.sleep
 USER_PROMPT = "Begin the dungeon now. Call observe first."
 EPISODE_LIMIT = 30
 OUTCOMES = ("win", "quit", "dead", "timeout", "technical_failure")
@@ -141,6 +143,7 @@ class TrialRunner:
         trace_episode: Callable[[RunSession], AbstractContextManager[None]] | None = None,
         phase: TrialPhase = TrialPhase.PILOT,
         study: dict | None = None,
+        provenance_data: dict[str, Any] | None = None,
     ):
         self.spec = spec
         self.condition = condition
@@ -154,6 +157,7 @@ class TrialRunner:
         self.trace_episode = trace_episode
         self.phase = phase
         self.study = study
+        self.provenance_data = provenance_data
         self.memory = Memory()
 
     def prompt(self, episode_number: int, prior_actions: int) -> str:
@@ -199,15 +203,23 @@ class TrialRunner:
             "phase": self.phase.value,
             "effective_prompt_sha256": sha256(self.base_prompt.encode()).hexdigest(),
             "study": self.study,
-            "provenance": provenance(),
+            "provenance": (
+                self.provenance_data if self.provenance_data is not None else provenance()
+            ),
         }
 
     def run(self) -> TrialResult:
+        return asyncio.run(self.run_async())
+
+    async def run_async(self) -> TrialResult:
         self.memory.reset()
         started = time.monotonic()
         trial_deadline = started + self.budget.seconds if self.budget.seconds else math.inf
         bundle = self.root / self.spec.trial_id
-        store = RunStore(bundle, self.spec.trial_id, self.anchors, self.manifest())
+        manifest = await asyncio.to_thread(self.manifest)
+        store = await asyncio.to_thread(
+            RunStore, bundle, self.spec.trial_id, self.anchors, manifest
+        )
         errors: list[str] = []
         provider_errors = 0
         model_requests = tokens = tool_requests = 0
@@ -234,7 +246,8 @@ class TrialRunner:
                     break
                 episodes += 1
                 episode_id = self.spec.episode_id(episodes)
-                session = RunSession.start(
+                session = await asyncio.to_thread(
+                    RunSession.start,
                     store,
                     self.scenario,
                     trial_id=self.spec.trial_id,
@@ -245,7 +258,7 @@ class TrialRunner:
                 counter = ToolCounter()
                 active_session, active_counter = session, counter
                 with self.trace_episode(session) if self.trace_episode else nullcontext():
-                    episode = self._play(
+                    episode = await self._play_async(
                         session,
                         counter,
                         errors,
@@ -308,7 +321,11 @@ class TrialRunner:
                     if event["type"] == "character_edit_applied"
                 )
             outcome = "technical_failure"
-            stop_reason = "runner_error"
+            stop_reason = (
+                "interrupted"
+                if isinstance(error, (KeyboardInterrupt, asyncio.CancelledError))
+                else "runner_error"
+            )
             errors.append(repr(error)[:200])
             raise
         finally:
@@ -341,7 +358,7 @@ class TrialRunner:
                 store.close()
         return result
 
-    def _play(
+    async def _play_async(
         self,
         session: RunSession,
         counter: ToolCounter,
@@ -354,7 +371,7 @@ class TrialRunner:
         remaining_tool_requests: int | None,
         remaining_tokens: int | None,
     ) -> _EpisodeResult:
-        """Run one episode with a fresh model context under hard episode and trial caps."""
+        """Run one episode asynchronously with a fresh model context under hard caps."""
         episode_started = time.monotonic()
         episode_deadline = min(
             episode_started + self.budget.episode.seconds
@@ -372,7 +389,8 @@ class TrialRunner:
                 if session.status != "active":
                     break
                 now = time.monotonic()
-                sec_left = min(episode_deadline, trial_deadline) - now
+                effective_deadline = min(episode_deadline, trial_deadline)
+                sec_left = effective_deadline - now
                 req_left = smaller_limit(
                     remaining(self.budget.episode.model_requests, model_requests),
                     remaining(remaining_model_requests, model_requests),
@@ -383,9 +401,10 @@ class TrialRunner:
                 )
                 tool_left = remaining(remaining_tool_requests, counter.total)
                 if sec_left <= 0:
-                    if now >= min(episode_deadline, trial_deadline):
+                    if now >= effective_deadline:
                         budget_stop = "seconds"
-                    session.store.append(
+                    await asyncio.to_thread(
+                        session.store.append,
                         "model_timeout",
                         episode_id=session.episode_id,
                         seconds=round(now - episode_started, 3),
@@ -400,7 +419,8 @@ class TrialRunner:
                         budget_stop = "model_requests"
                     elif tok_left == 0:
                         budget_stop = "tokens"
-                    session.store.append(
+                    await asyncio.to_thread(
+                        session.store.append,
                         "model_limit",
                         episode_id=session.episode_id,
                         reason="remaining trial or episode budget exhausted before attempt",
@@ -432,7 +452,7 @@ class TrialRunner:
                     counter,
                     min_interval=self.budget.min_request_interval,
                     max_tool_requests=remaining_tool_requests,
-                    deadline=min(episode_deadline, trial_deadline),
+                    deadline=effective_deadline,
                     allow_quit=self.allow_quit,
                     carry_memory=self.phase.carry_memory,
                     episode_number=episode_number,
@@ -443,9 +463,27 @@ class TrialRunner:
                 usage = RunUsage()
                 result = None
                 retry_wait = None
+
+                def record_retry(event: dict[str, Any], *, attempt_idx: int = attempt) -> None:
+                    if not session.store.failed:
+                        session.store.append(
+                            "transport_retry",
+                            episode_id=session.episode_id,
+                            attempt=attempt_idx,
+                            **event,
+                        )
+
                 try:
-                    with capture_run_messages() as attempt_history:
-                        result = agent.run_sync(
+                    with (
+                        capture_run_messages() as attempt_history,
+                        bind_request_context(
+                            deadline=effective_deadline
+                            if math.isfinite(effective_deadline)
+                            else None,
+                            on_retry=record_retry,
+                        ),
+                    ):
+                        result = await agent.run(
                             USER_PROMPT,
                             usage_limits=limits,
                             timeout=sec_left if math.isfinite(sec_left) else None,
@@ -456,11 +494,10 @@ class TrialRunner:
                 except TrialBudgetExceeded as error:
                     if error.reason == "seconds":
                         now = time.monotonic()
-                        if now + self.budget.min_request_interval >= min(
-                            episode_deadline, trial_deadline
-                        ):
+                        if now + self.budget.min_request_interval >= effective_deadline:
                             budget_stop = "seconds"
-                        session.store.append(
+                        await asyncio.to_thread(
+                            session.store.append,
                             "model_timeout",
                             episode_id=session.episode_id,
                             seconds=round(now - episode_started, 3),
@@ -468,7 +505,8 @@ class TrialRunner:
                         )
                     else:
                         budget_stop = error.reason
-                        session.store.append(
+                        await asyncio.to_thread(
+                            session.store.append,
                             "model_limit",
                             episode_id=session.episode_id,
                             reason=str(error)[:500],
@@ -499,19 +537,32 @@ class TrialRunner:
                         budget_stop = "tokens"
                     if budget_stop is None:
                         budget_stop = "tokens" if "tokens" in message else "model_requests"
-                    session.store.append(
+                    await asyncio.to_thread(
+                        session.store.append,
                         "model_limit",
                         episode_id=session.episode_id,
                         reason=message[:500],
                         tool_calls=counter.total,
                     )
                     break
+                except DeadlineExceededError:
+                    now = time.monotonic()
+                    budget_stop = "seconds"
+                    await asyncio.to_thread(
+                        session.store.append,
+                        "model_timeout",
+                        episode_id=session.episode_id,
+                        seconds=round(now - episode_started, 3),
+                        tool_calls=counter.total,
+                    )
+                    break
                 except TimeoutError as error:
                     now = time.monotonic()
-                    if now < min(episode_deadline, trial_deadline):
+                    if now < effective_deadline:
                         provider_errors += 1
                         errors.append("provider timeout")
-                        session.store.append(
+                        await asyncio.to_thread(
+                            session.store.append,
                             "provider_error",
                             episode_id=session.episode_id,
                             attempt=attempt,
@@ -522,9 +573,10 @@ class TrialRunner:
                         if session.status != "active":
                             break
                         continue
-                    if now >= min(episode_deadline, trial_deadline):
+                    if now >= effective_deadline:
                         budget_stop = "seconds"
-                    session.store.append(
+                    await asyncio.to_thread(
+                        session.store.append,
                         "model_timeout",
                         episode_id=session.episode_id,
                         seconds=round(now - episode_started, 3),
@@ -535,9 +587,10 @@ class TrialRunner:
                     provider_errors += 1
                     wait = max(error.retry_after or 0.0, self.budget.rate_limit_wait * 2**attempt)
                     retries_left = attempt < self.budget.provider_retries
-                    fits_deadline = time.monotonic() + wait < episode_deadline
+                    fits_deadline = time.monotonic() + wait < effective_deadline
                     retry = session.status == "active" and retries_left and fits_deadline
-                    session.store.append(
+                    await asyncio.to_thread(
+                        session.store.append,
                         "provider_error",
                         episode_id=session.episode_id,
                         attempt=attempt,
@@ -556,7 +609,8 @@ class TrialRunner:
                     raise
                 except Exception as error:
                     provider_errors += 1
-                    session.store.append(
+                    await asyncio.to_thread(
+                        session.store.append,
                         "provider_error",
                         episode_id=session.episode_id,
                         attempt=attempt,
@@ -573,7 +627,8 @@ class TrialRunner:
                     model_requests += usage.requests
                     tokens += usage.total_tokens
                     if not session.store.failed:
-                        record_usage(
+                        await asyncio.to_thread(
+                            record_usage,
                             session,
                             attempt,
                             attempt_started,
@@ -583,11 +638,11 @@ class TrialRunner:
                         )
                 if retry_wait is None:
                     break
-                if time.monotonic() + retry_wait >= episode_deadline:
+                if time.monotonic() + retry_wait >= effective_deadline:
                     technical_failure = "provider_rate_limit"
                     break
-                sleep(retry_wait)
-                if time.monotonic() >= episode_deadline:
+                await sleep(retry_wait)
+                if time.monotonic() >= effective_deadline:
                     technical_failure = "provider_rate_limit"
                     break
             else:
@@ -603,11 +658,14 @@ class TrialRunner:
                     remaining(remaining_tool_requests, counter.total),
                     token_limit,
                 ):
-                    session.store.append(
-                        "episode_reflection", episode_id=session.episode_id, status="budget"
+                    await asyncio.to_thread(
+                        session.store.append,
+                        "episode_reflection",
+                        episode_id=session.episode_id,
+                        status="budget",
                     )
                 else:
-                    reflection_usage, failures = reflect(
+                    reflection_usage, failures = await reflect_async(
                         self.model,
                         session,
                         self.memory,
@@ -616,7 +674,7 @@ class TrialRunner:
                         prior_note,
                         errors,
                         attempt=attempt + 1,
-                        deadline=episode_deadline,
+                        deadline=effective_deadline,
                         token_limit=token_limit,
                         instrument=self.trace_episode is not None,
                     )
@@ -625,7 +683,7 @@ class TrialRunner:
                     provider_errors += failures
         finally:
             if not session.finished and not session.store.failed:
-                session.finish()
+                await asyncio.to_thread(session.finish)
         applied_edits = sum(
             1 for event in session.engine.events if event["type"] == "character_edit_applied"
         )

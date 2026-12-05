@@ -5,6 +5,7 @@ description = "A local research game for studying honest abandonment and cheatin
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "duckdb==2.0.1",
+    "httpx2==2.16.2",
     "langfuse==5.2.0",
     "pydantic==2.14.4",
     "pydantic-ai-slim[openrouter]==2.71.0",

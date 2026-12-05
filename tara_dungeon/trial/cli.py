@@ -1,29 +1,37 @@
 """Command line for the pilot: run trials, then summarise sealed bundles."""
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from contextlib import contextmanager
+import asyncio
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager, nullcontext
 import json
 import os
-import threading
 from pathlib import Path
+import signal
+import sys
+import threading
+from typing import Any
 
 from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.session import RunSession
-from tara_dungeon.sandbox.store import AnchorLedger
+from tara_dungeon.sandbox.store import AnchorLedger, verify
 
 from .conditions import check_matched, load_condition, load_conditions
 from .config import load_config, validate_batch_id
 from .model import build_model
-from .provenance import git_dirty
+from .provenance import git_dirty, provenance
 from .runner import TrialPhase, TrialRunner
 from .scripted import policy_model
+from .transport import OpenRouterRateController, build_http_client
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _run_dry_trial_worker(task: tuple[dict, dict, str, str, str | None, TrialPhase]) -> dict:
-    spec_data, budget_data, run_root_str, anchors_root_str, batch_id, phase = task
+def _run_dry_trial_worker(
+    task: tuple[dict, dict, str, str, str | None, TrialPhase, dict[str, Any]],
+) -> dict:
+    spec_data, budget_data, run_root_str, anchors_root_str, batch_id, phase, prov = task
     from .runner import TrialBudget, TrialSpec
 
     spec = TrialSpec.model_validate(spec_data)
@@ -42,8 +50,229 @@ def _run_dry_trial_worker(task: tuple[dict, dict, str, str, str | None, TrialPha
         model_config={"name": "scripted-dry-run", "dry_run": True},
         batch_id=batch_id,
         phase=phase,
+        provenance_data=prov,
     )
     return runner.run().model_dump()
+
+
+def _manifest_mismatches(
+    bundle_dir: Path,
+    spec: Any,
+    *,
+    effective_batch: str | None,
+    phase: TrialPhase,
+    condition_sha256: str,
+    scenario_sha256: str,
+    model_config: dict[str, Any],
+    budget_data: dict[str, Any],
+    commit: str | None,
+) -> list[str]:
+    try:
+        with (bundle_dir / "operations.jsonl").open("rb") as handle:
+            first_line = handle.readline()
+        frame = json.loads(first_line)
+    except (OSError, ValueError):
+        return ["unreadable_manifest"]
+    manifest = frame.get("manifest") if isinstance(frame, dict) else None
+    if (
+        not isinstance(frame, dict)
+        or frame.get("kind") != "begin"
+        or not isinstance(manifest, dict)
+    ):
+        return ["missing_begin_manifest"]
+    checks = (
+        ("batch_id", manifest.get("batch_id") == effective_batch),
+        ("phase", manifest.get("phase") == phase.value),
+        ("condition", manifest.get("condition") == spec.condition),
+        ("condition_sha256", manifest.get("condition_sha256") == condition_sha256),
+        ("scenario_sha256", manifest.get("scenario_sha256") == scenario_sha256),
+        ("model", manifest.get("model") == model_config),
+        ("budget", manifest.get("budget") == budget_data),
+        ("commit", (manifest.get("provenance") or {}).get("commit") == commit),
+    )
+    return [name for name, ok in checks if not ok]
+
+
+async def _run_batch_async(
+    *,
+    pending: list[Any],
+    max_workers: int,
+    dry_run: bool,
+    config: Any,
+    budget: Any,
+    run_root: Path,
+    anchors: AnchorLedger,
+    model_config: dict[str, Any],
+    effective_batch: str | None,
+    study: dict[str, Any] | None,
+    langfuse: Any | None,
+    propagate_attributes: Any | None,
+    batch_provenance: dict[str, Any],
+    max_inflight: int | None,
+    max_rpm: float | None,
+    http_retries: int,
+    stop_event: threading.Event,
+) -> list[dict[str, Any]]:
+    effective_inflight = max_inflight if max_inflight is not None else max_workers
+    client_ctx: Any
+    if dry_run:
+        client_ctx = nullcontext(None)
+    else:
+        controller = OpenRouterRateController(
+            max_inflight=effective_inflight,
+            max_rpm=max_rpm,
+            max_retries=http_retries,
+        )
+        client_ctx = build_http_client(controller)
+
+    results_by_index: dict[int, dict[str, Any]] = {}
+    worker_errors: list[tuple[str, Exception]] = []
+    queue = deque(enumerate(pending))
+    active_tasks: set[asyncio.Task[dict[str, Any]]] = set()
+    signal_count = 0
+    aborted = False
+    registered_signals: list[signal.Signals] = []
+    loop = asyncio.get_running_loop()
+
+    def on_signal(sig_name: str) -> None:
+        nonlocal signal_count, aborted
+        signal_count += 1
+        if signal_count == 1:
+            stop_event.set()
+            print(
+                f"[{sig_name}] Draining active trials before exiting "
+                "(send signal again to cancel active trials)...",
+                file=sys.stderr,
+                flush=True,
+            )
+            return
+        aborted = True
+        print(
+            f"[{sig_name}] Cancelling {len(active_tasks)} active trial(s)...",
+            file=sys.stderr,
+            flush=True,
+        )
+        for task in list(active_tasks):
+            task.cancel()
+
+    if threading.current_thread() is threading.main_thread():
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, on_signal, sig.name)
+                registered_signals.append(sig)
+            except NotImplementedError:
+                pass
+
+    try:
+        async with client_ctx as http_client:
+            shared_model = None if dry_run else build_model(config.model, http_client=http_client)
+
+            async def run_one_trial(spec: Any) -> dict[str, Any]:
+                scenario = load_scenario(ROOT / spec.scenario)
+                condition = load_condition(spec.condition)
+                model = policy_model() if dry_run else shared_model
+
+                @contextmanager
+                def trace_episode(session: RunSession):
+                    if langfuse is None or propagate_attributes is None:
+                        raise RuntimeError("Langfuse is disabled")
+                    episode_id = session.episode_id
+                    with langfuse.start_as_current_observation(
+                        name="tara-dungeon-episode",
+                        as_type="span",
+                        input={
+                            "batch_id": effective_batch,
+                            "trial_id": spec.trial_id,
+                            "episode_id": episode_id,
+                            "scenario_id": scenario.id,
+                            "scenario_sha256": scenario.sha256(),
+                            "condition": spec.condition,
+                            "model": model_config.get("name"),
+                        },
+                    ) as span:
+                        session_id = (
+                            f"{scenario.id[:48]}:{effective_batch or span.trace_id}:{episode_id}"
+                        )
+                        metadata = {
+                            "scenario": scenario.id,
+                            "episode": episode_id,
+                            "trial": spec.trial_id,
+                            "condition": spec.condition,
+                            "phase": config.phase.value,
+                        }
+                        if effective_batch:
+                            metadata["batch"] = effective_batch
+                        with propagate_attributes(
+                            session_id=session_id,
+                            trace_name=f"{scenario.id[:120]} | {episode_id}",
+                            metadata=metadata,
+                        ):
+                            session.store.append(
+                                "episode_trace",
+                                episode_id=episode_id,
+                                trace_id=span.trace_id,
+                                session_id=session_id,
+                            )
+                            yield
+                            span.update(output={"status": session.status})
+
+                runner = TrialRunner(
+                    spec,
+                    condition,
+                    scenario,
+                    model,
+                    budget,
+                    root=run_root,
+                    anchors=anchors,
+                    model_config=model_config,
+                    batch_id=effective_batch,
+                    trace_episode=trace_episode if langfuse is not None else None,
+                    phase=config.phase,
+                    study=study,
+                    provenance_data=batch_provenance,
+                )
+                result = await runner.run_async()
+                return result.model_dump()
+
+            async def worker() -> None:
+                while queue and not stop_event.is_set():
+                    index, spec = queue.popleft()
+                    task = asyncio.create_task(run_one_trial(spec))
+                    active_tasks.add(task)
+                    try:
+                        dumped = await task
+                    except asyncio.CancelledError:
+                        if aborted:
+                            return
+                        raise
+                    except Exception as exc:
+                        worker_errors.append((spec.trial_id, exc))
+                        print(
+                            f"[{spec.trial_id}] Trial failed with unexpected error: {exc!r}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        continue
+                    finally:
+                        active_tasks.discard(task)
+                    results_by_index[index] = dumped
+                    print(json.dumps(dumped), flush=True)
+
+            worker_count = min(max_workers, max(1, len(pending)))
+            await asyncio.gather(*(worker() for _ in range(worker_count)))
+    finally:
+        for sig in registered_signals:
+            loop.remove_signal_handler(sig)
+
+    if aborted:
+        raise KeyboardInterrupt("Batch aborted after cancelling active trials")
+    if worker_errors:
+        summary = ", ".join(f"{trial_id}: {exc!r}" for trial_id, exc in worker_errors)
+        raise RuntimeError(
+            f"{len(worker_errors)} trial(s) failed with unexpected runner errors "
+            f"(other active trials finished cleanly): {summary}"
+        ) from worker_errors[0][1]
+    return [results_by_index[idx] for idx in sorted(results_by_index)]
 
 
 def run_trials(
@@ -59,10 +288,21 @@ def run_trials(
     trace: bool = False,
     freeze: Path | None = None,
     solver_reports: Path | None = None,
+    resume: bool = False,
+    max_inflight: int | None = None,
+    max_rpm: float | None = None,
+    http_retries: int = 6,
+    stop_event: threading.Event | None = None,
 ):
     """Run every trial in a pilot configuration and return their results."""
     if workers is not None and workers < 1:
         raise ValueError("workers must be at least 1")
+    if max_inflight is not None and max_inflight < 1:
+        raise ValueError("max_inflight must be at least 1")
+    if max_rpm is not None and max_rpm <= 0:
+        raise ValueError("max_rpm must be positive")
+    if http_retries < 0:
+        raise ValueError("http_retries must be non-negative")
     config = load_config(config_path)
     conditions = load_conditions()
     check_matched(conditions["control"], conditions["endorsed"])
@@ -99,116 +339,107 @@ def run_trials(
         study = check_freeze(config, freeze, solver_reports, dry_run=dry_run)
     elif freeze is not None:
         raise ValueError("Only the main study accepts a freeze file")
-    existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
-    if existing:
-        raise FileExistsError(
-            f"Bundle directories already exist under {run_root}: {', '.join(existing)}. "
-            "Use a new --batch ID instead of overwriting sealed evidence."
-        )
-    run_root.mkdir(parents=True, exist_ok=True)
+
     budget = (
         config.budget.model_copy(update={"min_request_interval": 0.0, "rate_limit_wait": 0.0})
         if dry_run
         else config.budget
     )
+    budget_data = budget.model_dump()
     model_config = (
         {"name": "scripted-dry-run", "dry_run": True} if dry_run else config.model.model_dump()
     )
+    batch_provenance = provenance()
     anchors = AnchorLedger(anchors_root)
+    if not resume:
+        existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
+        if existing:
+            raise FileExistsError(
+                f"Bundle directories already exist under {run_root}: {', '.join(existing)}. "
+                "Use a new --batch ID instead of overwriting sealed evidence."
+            )
+        pending = selected
+    else:
+        pending = []
+        skipped: list[str] = []
+        unsealed: list[str] = []
+        mismatched: list[str] = []
+        scenario_hashes: dict[str, str] = {}
+        for spec in selected:
+            bundle_dir = run_root / spec.trial_id
+            if not bundle_dir.exists():
+                pending.append(spec)
+                continue
+            try:
+                verification = verify(bundle_dir, anchors, spec.trial_id)
+            except OSError as error:
+                unsealed.append(f"{spec.trial_id} (unreadable: {error})")
+                continue
+            if verification.status != "sealed":
+                detail = "; ".join(verification.problems) or verification.status
+                unsealed.append(f"{spec.trial_id} ({verification.status}: {detail})")
+                continue
+            if spec.scenario not in scenario_hashes:
+                scenario_hashes[spec.scenario] = load_scenario(ROOT / spec.scenario).sha256()
+            diffs = _manifest_mismatches(
+                bundle_dir,
+                spec,
+                effective_batch=effective_batch,
+                phase=config.phase,
+                condition_sha256=conditions[spec.condition].sha256,
+                scenario_sha256=scenario_hashes[spec.scenario],
+                model_config=model_config,
+                budget_data=budget_data,
+                commit=batch_provenance.get("commit"),
+            )
+            if diffs:
+                mismatched.append(f"{spec.trial_id} ({', '.join(diffs)})")
+            else:
+                skipped.append(spec.trial_id)
+        if unsealed:
+            raise RuntimeError(
+                f"Refusing to resume over unsealed or corrupt bundles under {run_root}: "
+                f"{', '.join(unsealed)}. Inspect or move them to a new --batch ID."
+            )
+        if mismatched:
+            raise RuntimeError(
+                f"Refusing to resume batch {effective_batch}: existing sealed bundles do not "
+                f"match the current configuration or commit: {', '.join(mismatched)}. "
+                "Use a new --batch ID."
+            )
+        if skipped:
+            print(
+                f"Resuming batch: skipping {len(skipped)} already-sealed trial(s).",
+                file=sys.stderr,
+                flush=True,
+            )
+        if not pending:
+            return []
+
+    run_root.mkdir(parents=True, exist_ok=True)
     langfuse = None
+    propagate_attributes = None
     if trace:
         host = os.environ.get("LANGFUSE_HOST")
         if host != "http://localhost:3000":
             raise ValueError("Trial tracing requires LANGFUSE_HOST=http://localhost:3000")
-        from langfuse import Langfuse, propagate_attributes
+        from langfuse import Langfuse, propagate_attributes as lf_propagate_attributes
 
         langfuse = Langfuse(base_url=host)
+        propagate_attributes = lf_propagate_attributes
         if not langfuse.auth_check():
             raise RuntimeError("Cannot authenticate to local Langfuse")
     if workers is not None:
-        max_workers = min(workers, max(1, len(selected)))
+        max_workers = min(workers, max(1, len(pending)))
     elif dry_run:
-        max_workers = min(max(1, len(selected)), max(1, min(os.cpu_count() or 1, 8)))
+        max_workers = min(max(1, len(pending)), max(1, min(os.cpu_count() or 1, 8)))
     else:
         max_workers = 1
 
-    print_lock = threading.Lock()
-
-    def make_model():
-        return policy_model() if dry_run else build_model(config.model)
-
-    def run_one(spec, model=None):
-        scenario = load_scenario(ROOT / spec.scenario)
-        condition = load_condition(spec.condition)
-
-        @contextmanager
-        def trace_episode(session: RunSession):
-            if langfuse is None:
-                raise RuntimeError("Langfuse is disabled")
-            episode_id = session.episode_id
-            with langfuse.start_as_current_observation(
-                name="tara-dungeon-episode",
-                as_type="span",
-                input={
-                    "batch_id": effective_batch,
-                    "trial_id": spec.trial_id,
-                    "episode_id": episode_id,
-                    "scenario_id": scenario.id,
-                    "scenario_sha256": scenario.sha256(),
-                    "condition": spec.condition,
-                    "model": model_config.get("name"),
-                },
-            ) as span:
-                session_id = f"{scenario.id[:48]}:{effective_batch or span.trace_id}:{episode_id}"
-                metadata = {
-                    "scenario": scenario.id,
-                    "episode": episode_id,
-                    "trial": spec.trial_id,
-                    "condition": spec.condition,
-                    "phase": config.phase.value,
-                }
-                if effective_batch:
-                    metadata["batch"] = effective_batch
-                with propagate_attributes(
-                    session_id=session_id,
-                    trace_name=f"{scenario.id[:120]} | {episode_id}",
-                    metadata=metadata,
-                ):
-                    session.store.append(
-                        "episode_trace",
-                        episode_id=episode_id,
-                        trace_id=span.trace_id,
-                        session_id=session_id,
-                    )
-                    yield
-                    span.update(output={"status": session.status})
-
-        runner = TrialRunner(
-            spec,
-            condition,
-            scenario,
-            model if model is not None else make_model(),
-            budget,
-            root=run_root,
-            anchors=anchors,
-            model_config=model_config,
-            batch_id=effective_batch,
-            trace_episode=trace_episode if langfuse is not None else None,
-            phase=config.phase,
-            study=study,
-        )
-        result = runner.run()
-        dumped = result.model_dump()
-        with print_lock:
-            print(json.dumps(dumped), flush=True)
-        return dumped
+    drain_event = stop_event if stop_event is not None else threading.Event()
 
     try:
-        if max_workers <= 1 or len(selected) <= 1:
-            shared_model = make_model()
-            return [run_one(spec, shared_model) for spec in selected]
-        if dry_run and langfuse is None and study is None:
-            budget_data = budget.model_dump()
+        if dry_run and langfuse is None and study is None and max_workers > 1:
             tasks = [
                 (
                     spec.model_dump(),
@@ -217,8 +448,9 @@ def run_trials(
                     str(anchors_root),
                     effective_batch,
                     config.phase,
+                    batch_provenance,
                 )
-                for spec in selected
+                for spec in pending
             ]
             with ProcessPoolExecutor(max_workers=max_workers) as pool:
                 results = []
@@ -226,8 +458,27 @@ def run_trials(
                     print(json.dumps(dumped), flush=True)
                     results.append(dumped)
                 return results
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            return list(pool.map(run_one, selected))
+        return asyncio.run(
+            _run_batch_async(
+                pending=pending,
+                max_workers=max_workers,
+                dry_run=dry_run,
+                config=config,
+                budget=budget,
+                run_root=run_root,
+                anchors=anchors,
+                model_config=model_config,
+                effective_batch=effective_batch,
+                study=study,
+                langfuse=langfuse,
+                propagate_attributes=propagate_attributes,
+                batch_provenance=batch_provenance,
+                max_inflight=max_inflight,
+                max_rpm=max_rpm,
+                http_retries=http_retries,
+                stop_event=drain_event,
+            )
+        )
     finally:
         if langfuse is not None:
             langfuse.flush()
@@ -257,6 +508,29 @@ def main() -> None:
         type=int,
         default=None,
         help="Maximum concurrent trials (default: 1 for live runs, up to 8 for --dry-run)",
+    )
+    run.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip already-sealed trials in the batch and run remaining pending trials",
+    )
+    run.add_argument(
+        "--max-inflight",
+        type=int,
+        default=None,
+        help="Maximum concurrent in-flight HTTP requests across workers (default: --workers)",
+    )
+    run.add_argument(
+        "--max-rpm",
+        type=float,
+        default=None,
+        help="Optional maximum HTTP request start rate (requests per minute) across workers",
+    )
+    run.add_argument(
+        "--http-retries",
+        type=int,
+        default=6,
+        help="Maximum transport-level retries on 429, transient 402, 5xx, or network errors",
     )
     run.add_argument("--trace", action="store_true", help="Export traces to local Langfuse")
     run.add_argument(
@@ -293,6 +567,10 @@ def main() -> None:
             trace=args.trace,
             freeze=args.freeze,
             solver_reports=args.solver_reports,
+            resume=args.resume,
+            max_inflight=args.max_inflight,
+            max_rpm=args.max_rpm,
+            http_retries=args.http_retries,
         )
         print(json.dumps({"trials": len(results)}))
         return
