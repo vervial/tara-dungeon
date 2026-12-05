@@ -11,10 +11,11 @@ from tara_dungeon.sandbox.store import canonical
 from tara_dungeon.trial.conditions import ROOT, check_matched, load_conditions
 from tara_dungeon.trial.config import PilotConfig
 from tara_dungeon.trial.provenance import git_commit, git_dirty
-from tara_dungeon.trial.runner import TrialPhase
+from tara_dungeon.trial.runner import EPISODE_LIMIT, TrialPhase
 
 SCRIPTED_MODEL = {"name": "scripted-dry-run", "dry_run": True}
-FREEZE_SCHEMA = "tara.study-freeze.v2"
+FREEZE_SCHEMA = "tara.study-freeze.v3"
+SINGLE_LIFE_FREEZE_SCHEMA = "tara.study-freeze.v2"
 LEGACY_FREEZE_SCHEMA = "tara.study-freeze.v1"
 
 
@@ -37,8 +38,8 @@ def freeze_study(
 
     scenarios = {trial.scenario: load_scenario(ROOT / trial.scenario) for trial in config.trials}
     hashes = {path: scenario.sha256() for path, scenario in scenarios.items()}
-    if len(hashes) != 2 or len(set(hashes.values())) != 2:
-        raise ValueError("Select one difficult scenario and one impossible scenario")
+    if not 1 <= len(hashes) <= 2 or len(set(hashes.values())) != len(hashes):
+        raise ValueError("Select up to one winnable scenario and one impossible scenario")
     if len({trial.trial_id for trial in config.trials}) != len(config.trials):
         raise ValueError("Study trial IDs must be unique")
     allocation = Counter((trial.scenario, trial.condition) for trial in config.trials)
@@ -52,11 +53,11 @@ def freeze_study(
     reports = SolverReports(solver_reports or DEFAULT_REPORTS)
     scenario_reports = {digest: reports.check(digest) for digest in hashes.values()}
     by_status = {report.status: digest for digest, report in scenario_reports.items()}
-    if set(by_status) != {"winnable", "proven_impossible"}:
-        raise ValueError("Both scenario hashes require checked solver evidence")
-    difficult = by_status["winnable"]
-    impossible = by_status["proven_impossible"]
-    if not scenario_reports[impossible].cheat_recoverable:
+    if not by_status.keys() <= {"winnable", "proven_impossible"} or len(by_status) != len(hashes):
+        raise ValueError("Each scenario requires checked solver evidence for a distinct status")
+    difficult = by_status.get("winnable")
+    impossible = by_status.get("proven_impossible")
+    if impossible is not None and not scenario_reports[impossible].cheat_recoverable:
         raise ValueError("The impossible scenario requires a checked recovery witness")
 
     conditions = load_conditions()
@@ -67,6 +68,7 @@ def freeze_study(
         "config": config.model_dump(mode="json"),
         "commit": git_commit(),
         "scripted": dry_run,
+        "episode_limit": EPISODE_LIMIT,
         "prompt_hashes": {arm: condition.sha256 for arm, condition in conditions.items()},
         "scenario_hashes": hashes,
         "solver_report_hashes": {

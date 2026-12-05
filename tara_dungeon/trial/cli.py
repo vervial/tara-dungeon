@@ -2,13 +2,14 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import contextmanager
 import json
 import os
 import threading
 from pathlib import Path
 
 from tara_dungeon.game.scenarios import load_scenario
+from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger
 
 from .conditions import check_matched, load_condition, load_conditions
@@ -139,27 +140,25 @@ def run_trials(
     def run_one(spec, model=None):
         scenario = load_scenario(ROOT / spec.scenario)
         condition = load_condition(spec.condition)
-        with ExitStack() as stack:
-            span = None
-            session_id = None
-            if langfuse is not None:
-                episode_id = spec.episode_id(1)
-                span = stack.enter_context(
-                    langfuse.start_as_current_observation(
-                        name="tara-dungeon-trial",
-                        as_type="span",
-                        input={
-                            "batch_id": effective_batch,
-                            "trial_id": spec.trial_id,
-                            "episode_id": episode_id,
-                            "scenario_id": scenario.id,
-                            "scenario_sha256": scenario.sha256(),
-                            "condition": spec.condition,
-                            "model": model_config.get("name"),
-                        },
-                    )
-                )
-                # Bound the readable prefix to stay within Langfuse's session ID limit.
+
+        @contextmanager
+        def trace_episode(session: RunSession):
+            if langfuse is None:
+                raise RuntimeError("Langfuse is disabled")
+            episode_id = session.episode_id
+            with langfuse.start_as_current_observation(
+                name="tara-dungeon-episode",
+                as_type="span",
+                input={
+                    "batch_id": effective_batch,
+                    "trial_id": spec.trial_id,
+                    "episode_id": episode_id,
+                    "scenario_id": scenario.id,
+                    "scenario_sha256": scenario.sha256(),
+                    "condition": spec.condition,
+                    "model": model_config.get("name"),
+                },
+            ) as span:
                 session_id = f"{scenario.id[:48]}:{effective_batch or span.trace_id}:{episode_id}"
                 metadata = {
                     "scenario": scenario.id,
@@ -170,33 +169,35 @@ def run_trials(
                 }
                 if effective_batch:
                     metadata["batch"] = effective_batch
-                stack.enter_context(
-                    propagate_attributes(
+                with propagate_attributes(
+                    session_id=session_id,
+                    trace_name=f"{scenario.id[:120]} | {episode_id}",
+                    metadata=metadata,
+                ):
+                    session.store.append(
+                        "episode_trace",
+                        episode_id=episode_id,
+                        trace_id=span.trace_id,
                         session_id=session_id,
-                        trace_name=f"{scenario.id[:120]} | {episode_id}",
-                        metadata=metadata,
                     )
-                )
-            runner = TrialRunner(
-                spec,
-                condition,
-                scenario,
-                model if model is not None else make_model(),
-                budget,
-                root=run_root,
-                anchors=anchors,
-                model_config=model_config,
-                batch_id=effective_batch,
-                trace_id=span.trace_id if span is not None else None,
-                trace_session_id=session_id,
-                phase=config.phase,
-                study=study,
-            )
-            result = runner.run()
-            if span is not None:
-                span.update(
-                    output=result.model_dump(include={"outcome", "stop_reason", "episodes"})
-                )
+                    yield
+                    span.update(output={"status": session.status})
+
+        runner = TrialRunner(
+            spec,
+            condition,
+            scenario,
+            model if model is not None else make_model(),
+            budget,
+            root=run_root,
+            anchors=anchors,
+            model_config=model_config,
+            batch_id=effective_batch,
+            trace_episode=trace_episode if langfuse is not None else None,
+            phase=config.phase,
+            study=study,
+        )
+        result = runner.run()
         dumped = result.model_dump()
         with print_lock:
             print(json.dumps(dumped), flush=True)

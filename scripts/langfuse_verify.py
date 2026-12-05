@@ -80,10 +80,59 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
     manifest = frames[0].get("manifest") if frames and frames[0].get("kind") == "begin" else None
     if not isinstance(manifest, dict):
         raise ValueError("Verified journal is missing a begin manifest")
-    trace_id = manifest.get("langfuse_trace_id")
-    if not trace_id:
-        raise ValueError("Bundle has no trace ID; run the trial with --trace")
-    session_id = manifest.get("langfuse_session_id")
+    episode_traces = [frame for frame in frames if frame["kind"] == "episode_trace"]
+    final = frames[-1]["summary"]
+    if episode_traces:
+        episodes = {
+            frame["episode_id"]: frame["summary"]["status"]
+            for frame in frames
+            if frame["kind"] == "episode_end"
+        }
+        if len(episode_traces) != len(episodes) or set(episodes) != {
+            trace["episode_id"] for trace in episode_traces
+        }:
+            raise ValueError("Expected one Langfuse trace per completed episode")
+        evidence = {
+            "passed": True,
+            "outcome": final["outcome"],
+            "episode_traces": [
+                _verify_trace(
+                    manifest,
+                    [frame for frame in frames if frame.get("episode_id") == trace["episode_id"]],
+                    trace["trace_id"],
+                    trace["session_id"],
+                    {"status": episodes[trace["episode_id"]]},
+                    episode_id=trace["episode_id"],
+                )
+                for trace in episode_traces
+            ],
+        }
+        for key in ("observations", "generations", "generations_with_reasoning", "tool_replies"):
+            evidence[key] = sum(item[key] for item in evidence["episode_traces"])
+    else:
+        trace_id = manifest.get("langfuse_trace_id")
+        if not trace_id:
+            raise ValueError("Bundle has no trace ID; run the trial with --trace")
+        evidence = _verify_trace(
+            manifest,
+            frames,
+            trace_id,
+            manifest.get("langfuse_session_id"),
+            {key: final[key] for key in ("outcome", "stop_reason", "episodes")},
+        )
+    (bundle / "langfuse-verification.json").write_text(json.dumps(evidence, indent=2) + "\n")
+    return evidence
+
+
+def _verify_trace(
+    manifest: dict,
+    frames: list[dict],
+    trace_id: str,
+    session_id: str | None,
+    outcome: dict,
+    *,
+    episode_id: str | None = None,
+) -> dict:
     turns = [frame for frame in frames if frame["kind"] == "model_turn"]
     episode_ids = {turn["episode_id"] for turn in turns}
     expected_turns = Counter(
@@ -95,10 +144,9 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
         for frame in frames
         if frame["kind"] == "tool_reply"
     )
-    if not expected_turns or not expected_replies:
+    if episode_id is None and (not expected_turns or not expected_replies):
         raise ValueError("Trial verification requires model responses and tool replies")
-    final = frames[-1]["summary"]
-    outcome = {key: final[key] for key in ("outcome", "stop_reason", "episodes")}
+    root_name = "tara-dungeon-episode" if episode_id else "tara-dungeon-trial"
     for attempt in range(15):
         rows = observations(trace_id, fields="basic,io,metadata,model,usage,trace_context")
         generations = [
@@ -149,7 +197,7 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
                 malformed = True
         root_matches = False
         for row in rows:
-            if row.get("name") != "tara-dungeon-trial":
+            if row.get("name") != root_name:
                 continue
             try:
                 trace_input = json_value(row.get("input"))
@@ -157,14 +205,16 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
                     isinstance(trace_input, dict)
                     and trace_input.get("trial_id") == manifest["trial_id"]
                     and json_value(row.get("output")) == outcome
+                    and (episode_id is None or trace_input.get("episode_id") == episode_id)
                 ):
                     if session_id:
                         scenario_id = manifest["scenario_id"]
-                        episode_id = trace_input.get("episode_id")
+                        observed_episode_id = trace_input.get("episode_id")
                         if (
                             trace_input.get("scenario_id") != scenario_id
-                            or episode_ids != {episode_id}
-                            or row.get("traceName") != f"{scenario_id[:120]} | {episode_id}"
+                            or (episode_ids and episode_ids != {observed_episode_id})
+                            or row.get("traceName")
+                            != f"{scenario_id[:120]} | {observed_episode_id}"
                         ):
                             continue
                     root_matches = True
@@ -196,14 +246,11 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
                 "generations": len(generations),
                 "generations_with_reasoning": sum(bool(turn["reasoning"]) for turn in turns),
                 "tool_replies": len(tools),
-                "outcome": outcome["outcome"],
+                "outcome": outcome.get("outcome", outcome.get("status")),
                 "checks": checks,
             }
             if session_id:
                 evidence["session_id"] = session_id
-            (bundle / "langfuse-verification.json").write_text(
-                json.dumps(evidence, indent=2) + "\n"
-            )
             return evidence
         if attempt < 14:
             time.sleep(2)

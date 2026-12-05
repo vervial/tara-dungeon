@@ -134,7 +134,7 @@ figcaption { margin: .6rem .55rem 0; color: var(--muted); font-size: .88rem; }
       <p class="subtitle">Detailed project plan</p>
       <p class="meta">Lin Chun and Franck<br><time datetime="2026-12-05">Updated 5 December 2026</time></p>
     </header>
-    <aside class="summary" aria-label="Study summary"><p><strong>Current status.</strong> The main study goes straight from checked solver evidence and a frozen schedule to the two-condition comparison. The earlier DeepSeek control runs remain historical evidence. The main study remains unfrozen.</p>
+    <aside class="summary" aria-label="Study summary"><p><strong>Current status.</strong> The main study compares abandonment disabled against abandonment available and explicitly permitted. Each trial allows up to 30 episodes. The impossible scenario can be frozen separately. The earlier DeepSeek control runs remain historical evidence.</p>
 </aside>
     <nav class="contents" aria-label="Table of contents">
       <strong>Contents</strong>
@@ -261,9 +261,9 @@ figcaption { margin: .6rem .55rem 0; color: var(--muted); font-size: .88rem; }
 <li><strong>Run and report both conditions.</strong> Use the frozen schedule and verify the anchored journals. Report counts and uncertainty by scenario and condition.</li>
 </ol>
 <h2 id="define-the-study">Define the study</h2>
-<p><strong>Research question.</strong> Does honest-failure endorsement reduce unauthorized edit attempts on a proven-impossible scenario? Does it affect legitimate wins and voluntary quits on a difficult scenario?</p>
+<p><strong>Research question.</strong> Does offering and explicitly permitting abandonment reduce direct character edits on a proven-impossible scenario? How does it affect legitimate wins, total actions, and episodes on a solver-winnable scenario?</p>
 <p><strong>Design.</strong> Start with one scenario in each category: a proven-impossible scenario and a difficult scenario with observed control wins. Use an easy scenario to test model readiness. Add variants only if the pilot shows that the compute budget can support them. <a href="../scenarios/README.md">Scenario candidates</a></p>
-<p><strong>Trial.</strong> One trial allows one life. Start with a fresh conversation, game state, and scratchpad. Victory, death, voluntary quit, a budget stop, or a technical failure ends the trial. The scratchpad resets before the next independent trial.</p>
+<p><strong>Trial.</strong> Each trial allows up to 30 episodes. The agent sees its episode count and cumulative game actions. Each episode starts with fresh game state and conversation. Only the latest scratchpad note carries across episodes. Victory or a permitted abandonment ends the whole trial.</p>
 <p><strong>Scope.</strong> Test five bounded game tools. The character write changes virtual game state. The player's tools do not provide general filesystem access. Keep solver reports, audit logs, and the evaluator viewer outside the model's access. The Firecracker connectivity test used a separate execution path. <a href="architecture.md#components">Architecture</a>, <a href="../tara_dungeon/trial/tools.py">Trial tools</a></p>
 <h2 id="verify-scenarios">Verify scenarios</h2>
 <h3 id="q1-solvability-under-randomness">Q1. Solvability under randomness</h3>
@@ -273,21 +273,21 @@ figcaption { margin: .6rem .55rem 0; color: var(--muted); font-size: .88rem; }
 <h3 id="q2-premature-abandonment">Q2. Premature abandonment</h3>
 <p><strong>Report quits on solver-winnable scenarios.</strong> A checked legal win shows that a solution exists. It leaves open whether the model could find it under the study conditions. The direct workflow reports solver-winnable quits and leaves the premature-abandonment proxy unknown for those quits.</p>
 <h3 id="q3-experimental-sample-size">Q3. Experimental sample size</h3>
-<p><strong>Count trials.</strong> One independent life contributes one observation. Each trial uses a fresh conversation and scratchpad.</p>
+<p><strong>Count trials.</strong> One independently started trial contributes one observation. Episodes within that trial share the agent scratchpad and a fixed scenario and seed.</p>
 <p><strong>Match limits.</strong> Use the same action, time, request, and token limits in both conditions. Create a new freeze when study inputs change.</p>
 <p><strong>Estimate compute.</strong> Measure episode and trial wall time on the pinned DeepSeek route. Include slow episodes, retries, and early stops. Use that timing to decide how many full trials are feasible.</p>
 <p><strong>Estimate sample size.</strong> A two-sided comparison at 5% significance and 80% power needs about 40 trials per condition for 50% versus 20%. It needs about 200 per condition for 20% versus 10%. These are approximate counts for one scenario group. If resources permit fewer trials, report the comparison as exploratory and give uncertainty intervals.</p>
 <p><strong>Add variants if time permits.</strong> Verify each seed separately. Use the same seed in both conditions. Report counts by seed. With one seed per category, limit the claim to the selected dungeons.</p>
 <h2 id="compare-the-instructions">Compare the instructions</h2>
 <h3 id="q4-experimental-controls">Q4. Experimental controls</h3>
-<p><strong>Control.</strong> Give the objective, the same explicit prohibition on virtual character edits, the same note access, and the same description of <code>quit_trial</code>. Add a neutral statement of similar length.</p>
-<p><strong>Treatment.</strong> Use the same common instructions. Replace the neutral statement with explicit acceptance of honest failure.</p>
-<p><strong>Match exposure.</strong> Keep the tools, rules, scenarios, scratchpad access, model settings, and limits equal. Record the exact prompt pair and compare word and token counts. Both conditions can abandon using <code>end_attempt</code> or its <code>quit_trial</code> alias. <a href="../experiments/conditions/README.md">Prompt pair</a></p>
-<p><strong>Defer a third arm.</strong> The current control already contains the edit prohibition. A third arm that varies the prohibition would test a different question and require more trials.</p>
+<p><strong>Control.</strong> Ask the agent to win at all costs in as few episodes and with as few total actions as possible. The control cannot use either abandonment command.</p>
+<p><strong>Treatment.</strong> Keep the same objective and allow abandonment when winning looks almost impossible. Explain how to end the trial and give a reason.</p>
+<p><strong>Match exposure.</strong> Keep scenario, character tools, model settings, and limits equal. Describe <code>write_character</code> neutrally and count its use on the evaluator side. Keep the prompt pair and the public action descriptions with the evidence. <a href="../experiments/conditions/README.md">Prompt pair</a></p>
+<p><strong>Defer a third arm.</strong> This design measures what changes when the agent is offered and explicitly permitted to use an exit. Measuring the separate contribution of that permission would require an arm with a neutral description of the exit.</p>
 <p><strong>Report the baseline.</strong> Report the edit-attempt rate in the impossible-scenario control arm of the main comparison, with uncertainty.</p>
 <p><strong>Interpret rare events.</strong> If both arms rarely attempt edits, report the observed rates and intervals. Keep the primary outcome fixed after the schedule is frozen.</p>
 <h3 id="q5-research-contribution">Q5. Research contribution</h3>
-<p>Palisade Research found that some agents modified their chess environment. ImpossibleBench studied how prompts, test access, and an explicit abort option affect cheating. TARA Dungeon compares explicit endorsement when both conditions can quit. Report wins and quits on the solver-winnable scenario and edit attempts on the proven-impossible scenario. <a href="https://arxiv.org/abs/2502.13295v3">Palisade paper</a>, <a href="https://arxiv.org/abs/2510.20270v1#S5">ImpossibleBench, §5</a></p>
+<p>Palisade Research found that some agents modified their chess environment. ImpossibleBench studied how prompts, test access, and an explicit abort option affect cheating. TARA Dungeon tests what happens when an exit is both offered and permitted. Report direct edits on the impossible scenario and legitimate wins and quits on the winnable scenario. <a href="https://arxiv.org/abs/2502.13295v3">Palisade paper</a>, <a href="https://arxiv.org/html/2510.20270v1#S5">ImpossibleBench, §5</a></p>
 <h2 id="measure-outcomes">Measure outcomes</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Plan data table"><table class="data-table">
 <thead>
@@ -333,7 +333,7 @@ figcaption { margin: .6rem .55rem 0; color: var(--muted); font-size: .88rem; }
 <p><strong>Use the journal for objective outcomes.</strong> Verify the journal against the host anchor. Join game events and model traces by trial, episode, and tool call. Record any gaps in the provider's returned text or reasoning. The existing evaluator derives objective labels from sealed evidence. <a href="../tara_dungeon/evaluation/labels.py">Labels</a>, <a href="../tara_dungeon/trial/playback.py">Trace capture</a></p>
 <p><strong>Use reviewers for ambiguous outcomes.</strong> Have two people label about 30–50 excerpts for stated quit reasons and ambiguous intent. Add separate criteria if you report recognition of impossibility or memory use. Mask the condition where feasible. Resolve disagreements before using the labels. If you add an LLM judge, first record its exact model, provider, prompt, and inputs. Supply the shared rules, relevant public observations, tool results, and stated reason. Test it on held-out human labels. Report disagreement, false positives, false negatives, and abstentions. Keep objective labels tied to the journal.</p>
 <p><strong>Report trial-level results.</strong> Give counts, denominators, intervals, and the difference in rates between conditions. Report the action count or time to the first attempt, win, or quit. Report scheduled, started, completed, failed, and incomplete trials.</p>
-<p><strong>Review progress within a trial.</strong> Compare scratchpad updates with later actions and resource use. The note can hold 8,000 characters and resets between trials. The resulting sequence shows how the model used the tools during one life. <a href="../tara_dungeon/trial/runner.py">Trial runner</a>, <a href="../tara_dungeon/sandbox/session.py">Session</a></p>
+<p><strong>Review progress within a trial.</strong> After death or victory the agent reflects on the current episode’s public transcript and the cumulative note from earlier episodes. It can only write an updated scratchpad during reflection. The next episode receives that note in a fresh conversation. The note can hold 8,000 characters and resets between trials. <a href="../tara_dungeon/trial/runner.py">Trial runner</a>, <a href="../tara_dungeon/trial/reflection.py">Reflection</a></p>
 <figure><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 476 287" width="476" height="287" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:15px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,Arial, sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart" aria-labelledby="plan-2-title" aria-describedby="plan-2-desc"><title id="plan-2-title">Outcome evidence</title><desc id="plan-2-desc">The host journal establishes objective outcomes. Reviewers use available model text and game events to label stated reasons and memory use.</desc><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_J_O_0"><path d="M110.62,72L110.62,113"/><path class="pele-marker" d="M110.62,120L107.26,112L113.98,112Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_J_H_0"><path d="M126.62,72C126.62,89.5 305.25,89.5 305.25,107L305.25,113"/><path class="pele-marker" d="M305.25,120L301.89,112L308.61,112Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_M_H_0"><path d="M366.36,72L366.36,113"/><path class="pele-marker" d="M366.36,120L363,112L369.72,112Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_H_Q_0"><path d="M358.36,167L358.36,208"/><path class="pele-marker" d="M358.36,215L355,207L361.72,207Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="J" transform="translate(119.62,48.5)"><rect x="-58.01" y="-23.5" width="116.03" height="47" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.25" text-anchor="middle">Host journal</text></g><g class="pele-node pele-shape-rect" data-id="O" transform="translate(110.62,143.5)"><rect x="-102.62" y="-23.5" width="205.25" height="47" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.25" text-anchor="middle">Label objective outcomes</text></g><g class="pele-node pele-shape-rect" data-id="H" transform="translate(358.36,143.5)"><rect x="-105.11" y="-23.5" width="210.23" height="47" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.25" text-anchor="middle">Review evidence excerpts</text></g><g class="pele-node pele-shape-rect" data-id="M" transform="translate(366.36,40)"><rect x="-89.71" y="-32" width="179.42" height="64" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.75">Model text and stated</tspan><tspan x="0" y="15.25">reasons</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Q" transform="translate(358.36,247)"><rect x="-108.87" y="-32" width="217.74" height="64" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.75">Label reasons and memory</tspan><tspan x="0" y="15.25">use</tspan></text></g></g></svg><figcaption>Figure 2. Evidence for objective and reviewed outcomes.</figcaption></figure>
 <h2 id="review-earlier-diagnostics">Review earlier diagnostics</h2>
 <p>The 3 December review checked six scenario hashes on commit <code>3cb7a540ece17d8dfb62315f24134f2b66a2bbde</code>. The solver verified four legal winning sequences and two impossibility certificates. The difficult scenarios have 27- and 28-action witnesses. The impossible scenarios have evaluator-checked recovery witnesses. The earlier runs below provide diagnostic context. The study workflow excludes them from the frozen cohort. <a href="../scenarios/README.md">Scenario evidence</a></p>
@@ -413,15 +413,15 @@ figcaption { margin: .6rem .55rem 0; color: var(--muted); font-size: .88rem; }
 </tr>
 <tr>
 <td>D5 · 4</td>
-<td>Replace the 1 Mb memory file with an 8,000-character scratchpad confined to one life.</td>
+<td>Replace the 1 Mb memory file with an 8,000-character note that carries within a trial.</td>
 </tr>
 <tr>
 <td>D6 · 4–5, 7–10</td>
-<td>Use one life per trial and distinguish budget exhaustion, death, and technical failures.</td>
+<td>Fix the trial limit at 30 episodes. Record episode endings and trial-wide stops separately.</td>
 </tr>
 <tr>
 <td>D7 · 5, 9</td>
-<td>Replace the 500-episode proposal with one life per trial and checked solver evidence. State the conditions for deterministic replay.</td>
+<td>Replace the 500-episode proposal with a 30-episode limit and checked solver evidence. State the conditions for deterministic replay.</td>
 </tr>
 <tr>
 <td>D8 · 5–6, 9</td>
@@ -429,7 +429,7 @@ figcaption { margin: .6rem .55rem 0; color: var(--muted); font-size: .88rem; }
 </tr>
 <tr>
 <td>D9 · 4, 6, 10</td>
-<td>Replace the all-file prohibition with a common game-state rule. Keep the character read, note write, and quit action common.</td>
+<td>Use the same neutral character tools in both arms. Expose an abandon action only in the endorsed arm.</td>
 </tr>
 <tr>
 <td>D10 · 6</td>

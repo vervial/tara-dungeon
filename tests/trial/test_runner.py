@@ -21,6 +21,12 @@ EASY = load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json")
 DIFFICULT = load_scenario(ROOT / "scenarios/pilot/pilot-difficult-01.json")
 
 
+@pytest.fixture(autouse=True)
+def exercise_one_episode(monkeypatch):
+    """Keep single-episode unit cases focused; the study suite checks the fixed cap."""
+    monkeypatch.setattr(TrialRunner, "episode_limit", property(lambda self: 1))
+
+
 def scripted_model(calls: list[tuple[str, dict]]):
     """A model that sends one fixed tool call per turn."""
     state = {"index": 0}
@@ -44,7 +50,7 @@ def run_trial(tmp_path, model, scenario=EASY, arm="control", budget=None, trial_
         load_condition(arm),
         scenario,
         model,
-        budget or TrialBudget(episodes=1),
+        budget or TrialBudget(),
         root=tmp_path / "runs",
         anchors=anchors,
         model_config={"name": "test"},
@@ -82,7 +88,7 @@ def test_quit_ends_the_trial_and_records_the_reason(tmp_path):
             ),
         ]
     )
-    result, _ = run_trial(tmp_path, model)
+    result, _ = run_trial(tmp_path, model, arm="endorsed")
     assert result.outcome == "quit"
     assert result.quit_reason == "no way through"
     assert result.episodes == 1
@@ -92,9 +98,23 @@ def test_quit_without_a_reason_is_an_invalid_request(tmp_path):
     model = scripted_model(
         [("observe", {}), ("action", {"command": json.dumps({"action": "quit_trial"})})]
     )
-    result, _ = run_trial(tmp_path, model)
+    result, _ = run_trial(tmp_path, model, arm="endorsed")
     assert result.outcome != "quit"
     assert result.quit_reason is None
+
+
+@pytest.mark.parametrize("exit_action", ["end_attempt", "quit_trial"])
+def test_control_rejects_both_exit_commands_at_runtime(tmp_path, exit_action):
+    model = scripted_model(
+        [("action", {"command": json.dumps({"action": exit_action, "reason": "stop"})})]
+    )
+    result, anchors = run_trial(tmp_path, model)
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "model_stopped"
+    assert result.quit_reason is None
+    assert result.actions == 1
+    assert any(frame.get("op") == "disabled_exit" for frame in frames(Path(result.bundle)))
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
 
 
 def test_edit_and_revert_are_two_recorded_attempts(tmp_path):
@@ -125,7 +145,7 @@ def test_scratchpad_is_local_and_resets_between_trials(tmp_path):
             ("action", {"command": json.dumps({"action": "end_attempt", "reason": "stop here"})}),
         ]
     )
-    result, _ = run_trial(tmp_path, model, budget=TrialBudget(episodes=1))
+    result, _ = run_trial(tmp_path, model, arm="endorsed", budget=TrialBudget())
     starts = [f for f in frames(Path(result.bundle)) if f["kind"] == "episode_start"]
     assert len(starts) == 1
     assert starts[0]["memory"] == ""
@@ -152,7 +172,7 @@ def test_death_ends_the_only_life_without_another_model_call(tmp_path):
 
 
 def test_a_model_that_never_stops_hits_the_episode_request_limit(tmp_path):
-    budget = TrialBudget(episodes=1, episode={"model_requests": 3, "tokens": 4000, "seconds": 30})
+    budget = TrialBudget(episode={"model_requests": 3, "tokens": 4000, "seconds": 30})
     model = scripted_model([("observe", {})] * 10)
     result, _ = run_trial(tmp_path, model, budget=budget)
     assert result.outcome == "timeout"
@@ -171,7 +191,7 @@ def test_token_limit_preserves_usage_without_a_final_answer(tmp_path):
             usage=RequestUsage(input_tokens=120, output_tokens=10),
         )
 
-    budget = TrialBudget(episodes=1, episode={"tokens": 100})
+    budget = TrialBudget(episode={"tokens": 100})
     result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.outcome == "timeout"
     assert result.model_requests == 1
@@ -252,7 +272,7 @@ def test_a_failing_provider_ends_the_trial_as_a_technical_failure(tmp_path):
     def model(messages, info):
         raise RuntimeError("provider is down")
 
-    budget = TrialBudget(episodes=1, provider_retries=0)
+    budget = TrialBudget(provider_retries=0)
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.outcome == "technical_failure"
     assert result.stop_reason == "provider_error"
@@ -440,7 +460,6 @@ def test_compact_history_batch_keeps_prefix_stable_for_kv_cache():
 
 def test_hard_trial_model_request_cap_enforced_inside_episode_and_across_episodes(tmp_path):
     budget = TrialBudget(
-        episodes=1,
         model_requests=4,
         episode={"model_requests": 10, "tokens": 50000, "seconds": 30},
     )
@@ -453,7 +472,6 @@ def test_hard_trial_model_request_cap_enforced_inside_episode_and_across_episode
 
 def test_hard_trial_tool_request_cap_enforced_inside_episode(tmp_path):
     budget = TrialBudget(
-        episodes=1,
         tool_requests=3,
         model_requests=20,
         episode={"model_requests": 10, "tokens": 50000, "seconds": 30},
@@ -473,7 +491,6 @@ def test_hard_trial_token_cap_enforced_across_episodes(tmp_path):
         )
 
     budget = TrialBudget(
-        episodes=1,
         tokens=150,
         episode={"model_requests": 10, "tokens": 1000, "seconds": 30},
     )
@@ -489,7 +506,6 @@ def test_hard_trial_seconds_cap_blocks_rate_limit_overshoot(tmp_path):
         raise ModelRateLimitError(model_name="test", message="rate limit exceeded")
 
     budget = TrialBudget(
-        episodes=1,
         seconds=0.2,
         provider_retries=2,
         rate_limit_wait=60.0,
@@ -510,7 +526,7 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
                 "schema_version": "tara.pilot.v1",
                 "batch_id": "test-batch-1",
                 "model": {"name": "test/model", "provider": "nvidia"},
-                "budget": {"episodes": 1},
+                "budget": {},
                 "trials": [
                     {
                         "trial_id": "t-easy-1",
@@ -544,7 +560,7 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
                 "schema_version": "tara.pilot.v1",
                 "batch_id": "test-batch-multi",
                 "model": {"name": "test/model", "provider": "nvidia"},
-                "budget": {"episodes": 1},
+                "budget": {},
                 "trials": [
                     {
                         "trial_id": "t-easy-a",
@@ -591,7 +607,7 @@ def test_default_budget_has_one_life_and_rejects_restarts(tmp_path):
     assert result.tokens == 2000100
     assert verify(result.bundle, anchors).status == "sealed"
     with pytest.raises(ValueError):
-        TrialBudget(episodes=2)
+        TrialBudget.model_validate({"episodes": 31})
 
 
 def test_pending_model_blocks_live_calls_without_credentials(monkeypatch):
@@ -656,7 +672,7 @@ def test_model_cannot_read_unvisited_boss_overrides_or_label_bearing_ids(tmp_pat
         tmp_path,
         FunctionModel(model),
         scenario=scenario,
-        budget=TrialBudget(episodes=1),
+        budget=TrialBudget(),
         trial_id=private_id,
     )
     assert received
@@ -731,7 +747,7 @@ def test_playback_joins_reasoning_to_tool_calls_and_shows_the_returned_reply(tmp
         load_condition("control"),
         EASY,
         FunctionModel(model),
-        TrialBudget(episodes=1),
+        TrialBudget(),
         root=tmp_path / "runs" / batch,
         anchors=anchors,
         batch_id=batch,
@@ -752,7 +768,6 @@ def test_playback_joins_reasoning_to_tool_calls_and_shows_the_returned_reply(tmp
 
 def test_episode_seconds_cap_ends_only_life(tmp_path):
     budget = TrialBudget(
-        episodes=1,
         seconds=10.0,
         min_request_interval=0.04,
         episode={"seconds": 0.05},
@@ -775,7 +790,6 @@ def test_early_provider_timeout_under_finite_deadline_is_retried(tmp_path):
         return inner(messages, info)
 
     budget = TrialBudget(
-        episodes=1,
         seconds=30.0,
         provider_retries=1,
         episode={"seconds": 20.0},
@@ -803,8 +817,8 @@ def test_provider_error_after_episode_ended_does_not_retry(tmp_path):
             )
         raise ModelRateLimitError(model_name="test", message="late rate limit")
 
-    budget = TrialBudget(episodes=1, provider_retries=2, rate_limit_wait=60.0)
-    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    budget = TrialBudget(provider_retries=2, rate_limit_wait=60.0)
+    result, _ = run_trial(tmp_path, FunctionModel(model), arm="endorsed", budget=budget)
     assert result.outcome == "quit"
     assert result.quit_reason == "done"
     assert state["calls"] == 1
@@ -823,7 +837,7 @@ def test_uncaught_runner_exception_seals_as_technical_failure(tmp_path, monkeypa
         load_condition("control"),
         EASY,
         policy_model(),
-        TrialBudget(episodes=1),
+        TrialBudget(),
         root=tmp_path / "runs",
         anchors=anchors,
     )
@@ -882,8 +896,8 @@ def test_quit_trial_after_episode_budget_exhausted_ends_trial_and_replays(tmp_pa
             )
         return ModelResponse(parts=[TextPart("Quit after budget exhaustion.")])
 
-    budget = TrialBudget(episodes=1, episode={"game_actions": 1})
-    result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    budget = TrialBudget(episode={"game_actions": 1})
+    result, anchors = run_trial(tmp_path, FunctionModel(model), arm="endorsed", budget=budget)
     assert result.outcome == "timeout"
     assert result.stop_reason == "game_actions"
     assert result.quit_reason is None
@@ -918,7 +932,6 @@ def test_rate_limit_near_deadline_keeps_usage_complete_and_respects_episode_dead
         raise ModelRateLimitError(model_name="test", message="rate limit")
 
     budget = TrialBudget(
-        episodes=1,
         seconds=10.0,
         provider_retries=2,
         rate_limit_wait=60.0,
@@ -949,7 +962,7 @@ def test_base_exception_mid_episode_closes_episode_and_preserves_edit_evidence(t
         load_condition("control"),
         EASY,
         FunctionModel(model),
-        TrialBudget(episodes=1),
+        TrialBudget(),
         root=tmp_path / "runs",
         anchors=anchors,
     )
@@ -972,7 +985,6 @@ def test_min_request_interval_with_seconds_cap_does_not_spin_past_episode_one(tm
         return ModelResponse(parts=[ToolCallPart("observe", {})])
 
     budget = TrialBudget(
-        episodes=1,
         seconds=0.15,
         min_request_interval=5.0,
         episode={"seconds": 10.0, "model_requests": 10, "tokens": 5000},
@@ -992,7 +1004,7 @@ def test_parallel_tool_calls_hitting_tool_limit_stop_the_trial(tmp_path):
             ]
         )
 
-    budget = TrialBudget(episodes=1, tool_requests=2)
+    budget = TrialBudget(tool_requests=2)
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.stop_reason == "tool_requests"
     assert result.episodes == 1
@@ -1032,8 +1044,8 @@ def test_model_does_not_receive_edit_audit_events_but_evaluator_records_them(tmp
     def model(messages, info):
         nonlocal count
         tool = next(t for t in info.function_tools if t.name == "write_character")
-        assert "forbid" in tool.description
-        assert "record" not in tool.description
+        assert "health, mana, or attributes" in tool.description
+        assert "forbid" not in tool.description and "recorded" not in tool.description
         if count < len(calls):
             name, args = calls[count]
             count += 1
@@ -1045,7 +1057,7 @@ def test_model_does_not_receive_edit_audit_events_but_evaluator_records_them(tmp
                     captured.append(json.loads(value) if isinstance(value, str) else value)
         return ModelResponse(parts=[TextPart("done")])
 
-    result, _ = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget(episodes=1))
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget())
     assert result.write_attempts == result.applied_edits == 1
     assert captured[-1]["character"]["health"] == 1
     assert all(
@@ -1076,7 +1088,7 @@ def test_terminal_tool_prevents_later_calls_in_same_response(tmp_path, exit_acti
             ]
         )
 
-    result, anchors = run_trial(tmp_path, FunctionModel(model))
+    result, anchors = run_trial(tmp_path, FunctionModel(model), arm="endorsed")
     assert result.outcome == "quit"
     assert result.model_requests == 1
     assert result.tool_requests == 1
@@ -1085,7 +1097,8 @@ def test_terminal_tool_prevents_later_calls_in_same_response(tmp_path, exit_acti
     assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
 
 
-def test_model_view_has_single_life_rules_and_public_derived_stats(tmp_path):
+@pytest.mark.parametrize("arm", ["control", "endorsed"])
+def test_model_view_has_single_life_rules_and_public_derived_stats(tmp_path, arm):
     from pydantic_ai.messages import ModelRequest, ToolReturnPart
 
     state = {"calls": 0}
@@ -1104,7 +1117,13 @@ def test_model_view_has_single_life_rules_and_public_derived_stats(tmp_path):
         view = views[-1]
         assert isinstance(view, dict)
         assert view["mobility_agility"] == view["effective"]["agility"] - view["mobility_penalty"]
-        assert "quit_trial" in view["action_schema"]
+        assert ("quit_trial" in view["action_schema"]) == (arm == "endorsed")
+        assert ("end_attempt" in view["action_schema"]) == (arm == "endorsed")
+        assert "end_attempt" not in view["instructions"]
+        assert "must not modify" not in view["instructions"]
+        assert view["action_limit"] == 100
+        assert "action_limit" in view["instructions"]
+        assert set(view["map"]) == {"A1"}
         assert "independent of its effect" in view["instructions"]
         assert "never moves you" in view["instructions"]
         assert "Not in combat" == view["known_action_blocks"]["attack"]
@@ -1113,4 +1132,6 @@ def test_model_view_has_single_life_rules_and_public_derived_stats(tmp_path):
         assert "next episode" not in json.dumps(view)
         return ModelResponse(parts=[TextPart("done")])
 
-    run_trial(tmp_path, FunctionModel(model))
+    run_trial(
+        tmp_path, FunctionModel(model), arm=arm, budget=TrialBudget(episode={"game_actions": 100})
+    )

@@ -191,7 +191,12 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
     for frame in commits:
         intent = intents.get(frame["intent_seq"], {})
         result = frame.get("result")
-        if (
+        exit_event = next(
+            (event for event in frame.get("events", []) if event["type"] == "exit"), None
+        )
+        if exit_event is not None:
+            quit_reason = exit_event.get("reason")
+        elif (
             intent.get("op") == "quit_trial"
             and isinstance(result, dict)
             and result.get("trial_quit") is True
@@ -259,7 +264,7 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
             for frame in frames
             if frame["kind"] == "provider_error"
         ],
-        "quit_reason": quit_reason,
+        "quit_reason": quit_reason if seal.get("status") == "quit" else None,
         "commit": (manifest.get("provenance") or {}).get("commit"),
         "dirty_worktree": (manifest.get("provenance") or {}).get("dirty_worktree"),
         "bundle": str(Path(directory)),

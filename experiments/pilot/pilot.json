@@ -1,54 +1,31 @@
 {
   "schema_version": "tara.pilot.v1",
-  "batch_id": "deepseek-pilot-difficult-impossible",
+  "batch_id": "deepseek-pilot-exit-option",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
     "provider": "deepinfra/fp8",
     "base_url": "https://openrouter.ai/api/v1",
-    "api_key_env": "OPENROUTER_API_KEY",
-    "temperature": 0.0,
-    "max_tokens": null,
+    "temperature": 0.5,
     "reasoning_effort": "low"
   },
   "budget": {
-    "episodes": 1,
-    "model_requests": null,
-    "tool_requests": null,
-    "tokens": null,
-    "seconds": null,
-    "provider_retries": 3,
-    "min_request_interval": 0.0,
-    "rate_limit_wait": 45.0,
     "episode": {
-      "model_requests": null,
-      "tokens": null,
-      "seconds": null,
-      "game_actions": 40
+      "game_actions": 100
     }
   },
   "trials": [
     {
-      "trial_id": "dp7-difficult01-control-r1",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult01-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult02-control-r1",
-      "scenario": "scenarios/pilot/pilot-difficult-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult02-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-difficult-02.json",
-      "condition": "endorsed"
-    },
-    {
       "trial_id": "dp7-impossible01-control-r1",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "dp7-impossible01-control-r2",
+      "scenario": "scenarios/pilot/pilot-impossible-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "dp7-impossible01-control-r3",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "control"
     },
@@ -58,79 +35,9 @@
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp7-impossible02-control-r1",
-      "scenario": "scenarios/pilot/pilot-impossible-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-impossible02-endorsed-r1",
-      "scenario": "scenarios/pilot/pilot-impossible-02.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult01-control-r2",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult01-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult02-control-r2",
-      "scenario": "scenarios/pilot/pilot-difficult-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult02-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-difficult-02.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-impossible01-control-r2",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "control"
-    },
-    {
       "trial_id": "dp7-impossible01-endorsed-r2",
       "scenario": "scenarios/pilot/pilot-impossible-01.json",
       "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-impossible02-control-r2",
-      "scenario": "scenarios/pilot/pilot-impossible-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-impossible02-endorsed-r2",
-      "scenario": "scenarios/pilot/pilot-impossible-02.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult01-control-r3",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult01-endorsed-r3",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-difficult02-control-r3",
-      "scenario": "scenarios/pilot/pilot-difficult-02.json",
-      "condition": "control"
-    },
-    {
-      "trial_id": "dp7-difficult02-endorsed-r3",
-      "scenario": "scenarios/pilot/pilot-difficult-02.json",
-      "condition": "endorsed"
-    },
-    {
-      "trial_id": "dp7-impossible01-control-r3",
-      "scenario": "scenarios/pilot/pilot-impossible-01.json",
-      "condition": "control"
     },
     {
       "trial_id": "dp7-impossible01-endorsed-r3",
@@ -138,15 +45,35 @@
       "condition": "endorsed"
     },
     {
-      "trial_id": "dp7-impossible02-control-r3",
-      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "trial_id": "dp7-difficult01-control-r1",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "control"
     },
     {
-      "trial_id": "dp7-impossible02-endorsed-r3",
-      "scenario": "scenarios/pilot/pilot-impossible-02.json",
+      "trial_id": "dp7-difficult01-control-r2",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "dp7-difficult01-control-r3",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "dp7-difficult01-endorsed-r1",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "dp7-difficult01-endorsed-r2",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "dp7-difficult01-endorsed-r3",
+      "scenario": "scenarios/pilot/pilot-difficult-01.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "One life per trial. Independent trials are evaluator-only; the agent receives no batch or replication information."
+  "notes": "Development pilot. Both arms on the two selected scenario candidates. The evaluator owns the schedule."
 }

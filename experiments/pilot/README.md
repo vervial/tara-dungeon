@@ -1,33 +1,17 @@
 # Pilot study, D6
 
-The DeepSeek pilot configuration (`pilot.json`, batch
-`deepseek-pilot-difficult-impossible`) has 24 trials pinned to `deepseek/deepseek-v4.1-flash-1017` on DeepInfra FP8
-(`deepinfra/fp8`) through OpenRouter with low reasoning effort and no fallback.
-Each trial allows one life and 40 game actions. The runner does not space
-ordinary requests. Rate-limit retries start at 45 seconds and double to 90 and
-180 seconds, subject to the provider's `Retry-After` and the configured time
-limits. A rate limit that prevents further play counts as a technical failure.
+The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option`) schedules
+12 trials across the two candidate scenarios, with three trials per arm. It
+uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter, with low
+reasoning effort and temperature 0.5. Each trial allows 30 episodes and each
+episode allows 100 game actions. Only the latest scratchpad note carries
+between episodes of a trial. No trial-wide time, request, or token limit is
+configured in this example.
 
-A separate focused single-trial configuration (`deepseek-one-trial.json`) runs
-one control trial on `pilot-impossible-01` with one life and 100 game actions,
-pinned to `siliconflow/fp8`. For the main-study freeze and comparison, see [`experiments/main/README.md`](../main/README.md).
-
-## Next batch (`pilot.json`)
-
-| Input | Value |
-|---|---|
-| Batch ID | `deepseek-pilot-difficult-impossible` |
-| Model and provider | `deepseek/deepseek-v4.1-flash-1017` / `deepinfra/fp8`, native reasoning effort `low`, no fallback |
-| Scenarios | Two difficult candidates and two impossible candidates. Check their solver status at the selected revision. |
-| Conditions | `control` and `endorsed`; matched statements and byte-identical shared body |
-| Trials | 4 scenarios × 2 conditions × 3 replicates = 24 trials |
-| Episodes per trial | One life. Win, death, quit, budget exhaustion, and technical failure end the trial. |
-| Game actions | 40 per episode; invalid action calls count, and the active limit appears in `observe` |
-| Resource ceilings | Other episode and trial ceilings are disabled; no configured per-response output-token cap |
-| Retries | Up to three provider retries. Rate-limit waits are 45, 90, and 180 seconds unless the provider requests a longer wait. |
-
-The focused configuration runs one control trial. Its scratchpad is scoped to
-the current life.
+The focused configuration (`deepseek-one-trial.json`) runs one impossible
+control trial under the same model settings and action budget. The
+[main-study workflow](../main/README.md) explains how to freeze the comparison
+and run its impossible control trials first.
 
 Use `mise run pilot:verify` to check scenarios without model calls. Use
 `mise run pilot:dry-run -- --out /tmp/tara-dry-run/runs --anchors /tmp/tara-dry-run/anchors --batch dry-run-check`

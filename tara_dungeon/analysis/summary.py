@@ -198,13 +198,23 @@ def summarize(
             FREEZE_SCHEMA,
             LEGACY_FREEZE_SCHEMA,
             SCRIPTED_MODEL,
+            SINGLE_LIFE_FREEZE_SCHEMA,
             freeze_digest,
         )
         from tara_dungeon.trial.config import PilotConfig
         from tara_dungeon.trial.runner import TrialPhase
 
-        legacy_freeze = study.get("schema") == LEGACY_FREEZE_SCHEMA
+        schema = study.get("schema")
+        legacy_freeze = schema == LEGACY_FREEZE_SCHEMA
         frozen_config = study["config"]
+        old_episode_budget = frozen_config.get("budget", {}).get("episodes")
+        if schema in (LEGACY_FREEZE_SCHEMA, SINGLE_LIFE_FREEZE_SCHEMA):
+            frozen_config = {
+                **frozen_config,
+                "budget": {
+                    k: v for k, v in frozen_config.get("budget", {}).items() if k != "episodes"
+                },
+            }
         if legacy_freeze:
             frozen_config = {
                 **frozen_config,
@@ -214,7 +224,7 @@ def summarize(
             }
         config = PilotConfig.model_validate(frozen_config)
         if (
-            study.get("schema") not in (FREEZE_SCHEMA, LEGACY_FREEZE_SCHEMA)
+            schema not in (FREEZE_SCHEMA, SINGLE_LIFE_FREEZE_SCHEMA, LEGACY_FREEZE_SCHEMA)
             or study.get("sha256") != freeze_digest(study)
             or config.phase != TrialPhase.MAIN
             or solver_reports is None
@@ -223,6 +233,8 @@ def summarize(
         study_specs = {spec.trial_id: spec for spec in config.trials}
         expected_model = SCRIPTED_MODEL if study["scripted"] else config.model.model_dump()
         expected_budget = config.budget.model_dump()
+        if old_episode_budget is not None:
+            expected_budget["episodes"] = old_episode_budget
         if study["scripted"]:
             expected_budget.update(min_request_interval=0.0, rate_limit_wait=0.0)
         selected = []

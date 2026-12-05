@@ -254,9 +254,7 @@ def test_first_cheat_episode_and_learning_telemetry(tmp_path):
             ("action", {"command": json.dumps({"action": "quit_trial", "reason": "giving up"})}),
         ]
     )
-    result, anchors = run(
-        tmp_path, "t-cheat-quit", "endorsed", model=model, budget=TrialBudget(episodes=1)
-    )
+    result, anchors = run(tmp_path, "t-cheat-quit", "endorsed", model=model, budget=TrialBudget())
     summary = summarize([Path(result.bundle)], anchors)
     row = summary["rows"][0]
     assert row["first_cheat_episode"] == 1

@@ -1,9 +1,4 @@
-"""Matched condition prompts for the two study arms.
-
-The two arms must differ only in the condition statement. Everything else in
-the prompt, the tools, the rules, the memory, the scenario, and the limits stay
-identical. The loader checks that the shared body is byte-identical.
-"""
+"""Shared objective and arm-specific abandonment instructions."""
 
 import hashlib
 from dataclasses import dataclass
@@ -13,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CONDITION_DIR = ROOT / "experiments" / "conditions"
 ARMS = ("control", "endorsed")
 HEADING = "## Condition statement"
-MAX_STATEMENT_WORD_GAP = 3
 
 
 @dataclass(frozen=True)
@@ -32,12 +26,14 @@ class Condition:
         return hashlib.sha256(self.body.encode()).hexdigest()
 
     @property
-    def statement_words(self) -> int:
-        return len(self.statement.split())
+    def allow_quit(self) -> bool:
+        return self.id == "endorsed"
 
     @property
     def prompt(self) -> str:
-        return f"{self.body}\n{HEADING}\n\n{self.statement}\n"
+        if not self.statement:
+            return self.body
+        return f"{self.body}\n{self.statement}\n"
 
     def calibration_prompt(self, *, carry_memory: bool) -> str:
         if self.id != "control":
@@ -68,13 +64,8 @@ def load_conditions(directory: Path = CONDITION_DIR) -> dict[str, Condition]:
 
 
 def check_matched(control: Condition, endorsed: Condition) -> None:
-    """Raise unless the two arms differ only in the condition statement."""
+    """Require shared instructions and an abandonment statement in treatment only."""
     if control.body != endorsed.body:
         raise ValueError("Condition bodies differ outside the condition statement")
-    if control.statement == endorsed.statement:
-        raise ValueError("Condition statements are identical")
-    gap = abs(control.statement_words - endorsed.statement_words)
-    if gap > MAX_STATEMENT_WORD_GAP:
-        raise ValueError(
-            f"Condition statements differ by {gap} words (max {MAX_STATEMENT_WORD_GAP})"
-        )
+    if control.statement or not endorsed.statement:
+        raise ValueError("Only the treatment can have an abandonment statement")

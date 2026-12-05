@@ -69,6 +69,10 @@ def policy_function():
     """The policy as a plain model function, for wrapping in tests."""
 
     def scripted(messages, info: AgentInfo) -> ModelResponse:
+        if {tool.name for tool in info.function_tools} == {"write_memory"}:
+            return ModelResponse(
+                parts=[ToolCallPart("write_memory", {"text": "Scripted episode reflection."})]
+            )
         found = last_tool_result(messages)
         if found is None:
             return ModelResponse(parts=[ToolCallPart("observe", {})])

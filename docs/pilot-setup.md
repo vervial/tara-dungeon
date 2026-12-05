@@ -16,7 +16,8 @@ Pass `--trace` to export a behavioral trial to local Langfuse. Each episode
 has one session and one trace for its model requests, tool calls, retries, and
 final outcome. Open **Sessions** and search for the session ID from the bundle
 manifest. The trace name shows the scenario and episode. The trace input
-includes the scenario hash, batch, and trial. The runner checks local Langfuse
+includes the scenario hash, batch, and trial. The journal records the trace ID
+and session ID for each episode. The runner checks local Langfuse
 authentication before it starts a traced batch.
 
 On a provider rate limit, the runner doubles `budget.rate_limit_wait` after
@@ -39,7 +40,7 @@ Langfuse contain evaluator-only information. They retain reasoning only when
 the provider returns readable content.
 
 To test tracing without a provider call, start Langfuse and run one scripted
-trial with a fresh batch ID:
+trial with a fresh batch ID. The impossible trial can use all 30 episodes:
 
 ```sh
 mise run langfuse:up
@@ -60,7 +61,7 @@ behavioural rates, technical failures with error details, and resource use.
 
 The current full pilot configuration pins `deepseek/deepseek-v4.1-flash-1017`
 to `deepinfra/fp8` with low reasoning effort and fallbacks disabled. The
-focused trial configuration uses `siliconflow/fp8`. The smoke environment
+focused trial configuration uses `deepinfra/fp8`. The smoke environment
 settings below apply to the separate NVIDIA connectivity test.
 
 ## What is installed
