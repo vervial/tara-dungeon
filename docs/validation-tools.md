@@ -93,3 +93,8 @@ instructions during resume, continuation, and checkpoint recovery. Manifests
 record the custom text and hash plus the full effective system prompt and hash.
 Main-study freezes include the resolved custom text in their config snapshot.
 These checks verify prompt delivery and provenance, not effects on agent behavior.
+
+Batch-monitor regression checks cover waiting for a new batch, preferring its
+active writer, and switching trials without retaining the previous episode
+selection. `mise run test-browser` verifies the Control-to-Endorsed transition
+in Chromium using synthetic journals and no model calls.

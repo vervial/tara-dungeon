@@ -314,6 +314,29 @@ def trial_view(path, requested=None, *, prepared=None, cache=None):
     }
 
 
+def source_view(source, requested=None, *, cache=None):
+    """Follow a sequential batch, preferring its active writer over finished trials."""
+    if "batch_dir" not in source:
+        return trial_view(
+            Path(source["journal"]), requested, prepared=source.get("options"), cache=cache
+        )
+    batch = Path(source["batch_dir"])
+    candidates = [p for p in batch.glob("*/operations.jsonl") if p.stat().st_size]
+    if not candidates:
+        return {
+            "episodes": [],
+            "episode": None,
+            "history": [],
+            "options": {"batch_id": batch.name},
+        }
+    path = max(candidates, key=lambda p: (writer_active(p), p.stat().st_mtime_ns, str(p)))
+    # An episode selected in the previous trial must not prevent automatic switching.
+    view = trial_view(path, cache=cache)
+    if requested in view["episodes"]:
+        return trial_view(path, requested, cache=cache)
+    return view
+
+
 class Handler(BaseHTTPRequestHandler):
     token: str
     source_file: Path
@@ -368,14 +391,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 requested = parse_qs(url.query).get("episode", [None])[0]
                 source = json.loads(self.source_file.read_text())
-                return self.send(
-                    trial_view(
-                        Path(source["journal"]),
-                        requested,
-                        prepared=source.get("options"),
-                        cache=self.journals,
-                    )
-                )
+                return self.send(source_view(source, requested, cache=self.journals))
             except LookupError as error:
                 return self.send({"error": str(error)}, 404)
             except (OSError, ValueError, KeyError) as error:
@@ -412,7 +428,11 @@ def make_server(source_file: Path, token: str, port: int = 0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, default=Path(".tara-tools"))
-    parser.add_argument("--journal", type=Path, help="Existing operations.jsonl to inspect")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--journal", type=Path, help="Existing operations.jsonl to inspect")
+    selection.add_argument(
+        "--batch-dir", type=Path, help="Follow the active or latest trial in a sequential batch"
+    )
     parser.add_argument("--port", type=int, default=56223)
     args = parser.parse_args()
     state = args.state.resolve() / "monitor"
@@ -425,8 +445,10 @@ def main():
     source_file = state / "source.json"
     if args.journal:
         source_file.write_text(json.dumps({"journal": str(args.journal.resolve())}))
+    elif args.batch_dir:
+        source_file.write_text(json.dumps({"batch_dir": str(args.batch_dir.resolve())}))
     if not source_file.exists():
-        parser.error("Supply --journal or initialize a trial with the experiment launcher")
+        parser.error("Supply --journal, --batch-dir, or initialize with the experiment launcher")
     token = token_file.read_text().strip()
     server = make_server(source_file, token, args.port)
     (state / "port").write_text(str(server.server_address[1]))

@@ -42,3 +42,30 @@ def test_episode_times_compact_header_and_mobile_layout(tmp_path):
         page.screenshot(path=str(directory / "mobile.png"), full_page=True)
         assert not errors, errors
         browser.close()
+
+
+def test_batch_switches_from_selected_control_episode_to_endorsed(tmp_path):
+    import json
+
+    from tests.trial.test_live_monitor import batch_trial_fixture
+
+    batch = tmp_path / "batch"
+    batch_trial_fixture(batch, "control")
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({"batch_dir": str(batch)}))
+    with monitor_server(source) as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url + "/#test-monitor-session")
+        expect(page.locator(".episode-result")).to_have_count(2)
+        page.locator(".episode-result").first.click()
+        expect(page.locator("#notice")).to_contain_text("Selected episode")
+        batch_trial_fixture(batch, "endorsed", count=1)
+        expect(page.locator("#trial-label")).to_contain_text("Trial: endorsed")
+        expect(page.locator(".episode-result")).to_have_count(1)
+        expect(page.locator("#notice")).to_contain_text("Connected · Live")
+        expect(page.locator("#quickHud")).to_contain_text("Condition: endorsed")
+        assert not errors
+        browser.close()

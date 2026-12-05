@@ -17,7 +17,10 @@ Open the private localhost link printed by the command. The server binds only to
 `127.0.0.1`; API access requires its per-machine token and rejects cross-site and
 nonlocal host requests. Do not share the token, runtime state, or evaluator
 journal. The token and source selection are ignored under `.tara-tools/monitor/`.
-Use `--port 56224` if the default port is occupied. Ctrl-C stops only the monitor.
+Use `--port 0` to select a free port automatically, or `--port 56224` to choose
+a fixed alternative. When running a second independent monitor, also pass
+`--state .tara-tools/second-monitor` to keep its source selection separate.
+Ctrl-C stops only the monitor.
 The optional Langfuse link assumes a separately configured local service on port
 3000; Langfuse is not required to view the dungeon.
 
@@ -88,3 +91,18 @@ read-only HTTP boundary, and fake-runner launcher tests. `mise run test-browser`
 checks episode selection, duration labels, compact desktop layout, and mobile
 width. Screenshots go to ignored `artifacts/browser/live-monitor/`. No live model
 experiment is required for these checks.
+
+## Follow both arms automatically
+
+For a sequential batch, start one monitor and keep its browser tab open:
+
+```sh
+mise run pilot:monitor -- --batch-dir results/runs/BATCH
+```
+
+It waits if the batch has not started, follows the trial holding the writer
+lock, and otherwise displays the most recently updated trial journal. When
+Endorsed starts after Control, the dashboard switches automatically and clears
+any selected Control episode. After the batch finishes, its last trial stays
+visible. Use `--journal` instead to inspect a specific trial without switching.
+This mode follows existing journals; it does not launch or stop trials.

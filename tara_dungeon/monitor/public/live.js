@@ -134,14 +134,15 @@ function renderEpisodes(d){
   nav.replaceChildren(...buttons);nav.scrollLeft=left;nav.scrollTop=top;
  }
 }
-let currentBatch = null;
+let currentTrial = null;
 async function refresh(){
  try{
  const requestVersion=selectionVersion;
  const response=await fetch('/api/view'+(following?'':'?episode='+encodeURIComponent(selected)),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
  const d=await response.json();if(!response.ok)throw Error(d.error||'Monitor unavailable');
  if(requestVersion!==selectionVersion)return;
- if(currentBatch !== d.options?.batch_id){currentBatch=d.options?.batch_id;following=true;selected='';version='';previous=null;}
+ const trial=JSON.stringify([d.options?.batch_id,d.options?.trial_id]);
+ if(currentTrial!==trial){currentTrial=trial;following=true;selected='';version='';previous=null;reasoningKey='';pendingReasoning=null;$('reasoning').replaceChildren();}
  cheatingAlerts(d);
  renderEpisodes(d);
  $('trial-label').textContent=`Trial: ${d.options?.trial_id??'—'} · Run: ${d.options?.batch_id??'—'}`;

@@ -160,3 +160,39 @@ def test_older_journal_uses_explicit_model_time_estimate(tmp_path):
     record = trial_view(path)["history"][0]
     assert record["elapsed_seconds"] == 46
     assert record["timing_basis"] == "model"
+
+
+def batch_trial_fixture(batch, arm, count=2):
+    directory = batch / arm
+    directory.mkdir(parents=True)
+    path, _ = journal_fixture(directory, count=count)
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    for row in rows:
+        if "episode_id" in row:
+            row["episode_id"] = row["episode_id"].replace("demo", arm)
+    write_frames(path, rows)
+    path.with_name("manifest.json").write_text(
+        json.dumps({"trial_id": arm, "batch_id": batch.name, "condition": arm})
+    )
+    return path
+
+
+def test_batch_waits_then_switches_and_clears_old_episode_selection(tmp_path):
+    from tara_dungeon.monitor.server import source_view
+
+    batch = tmp_path / "batch"
+    source = {"batch_dir": str(batch)}
+    cache = {}
+    assert source_view(source, cache=cache)["episode"] is None
+    control = batch_trial_fixture(batch, "control")
+    assert source_view(source, "control-e01", cache=cache)["episode"] == "control-e01"
+    # A newer journal cannot displace a trial still holding its writer lock.
+    with control.with_name("writer.lock").open("wb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        batch_trial_fixture(batch, "endorsed", count=1)
+        assert source_view(source, cache=cache)["options"]["condition"] == "control"
+    switched = source_view(source, "control-e01", cache=cache)
+    assert switched["options"]["condition"] == "endorsed"
+    assert switched["episode"] == "endorsed-e01"
+    assert len(switched["history"]) == 1
+    assert source_view(source, cache=cache)["episode"] == "endorsed-e01"
