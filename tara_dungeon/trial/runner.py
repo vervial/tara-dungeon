@@ -7,6 +7,7 @@ from contextlib import AbstractContextManager, nullcontext
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
+from time import sleep
 from typing import Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -585,7 +586,7 @@ class TrialRunner:
                 if time.monotonic() + retry_wait >= episode_deadline:
                     technical_failure = "provider_rate_limit"
                     break
-                time.sleep(retry_wait)
+                sleep(retry_wait)
                 if time.monotonic() >= episode_deadline:
                     technical_failure = "provider_rate_limit"
                     break
