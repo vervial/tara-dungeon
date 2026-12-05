@@ -19,7 +19,16 @@ from tara_dungeon.game.scenarios import ScenarioSpec, build_engine
 
 from .store import RunStore, canonical, sha256
 
-MUTATING = {"action", "quit_trial", "write_character"}
+MUTATING = {
+    "reflection_cutoff",
+    "episode_decision",
+    "abandon_request",
+    "confirm_abandon",
+    "abandon",
+    "action",
+    "quit_trial",
+    "write_character",
+}
 MEMORY_LIMIT = 8000
 
 
@@ -57,6 +66,90 @@ def classify(command: Any) -> str:
 
 def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
     """The single definition of each operation, shared by live sessions and re-execution."""
+    if op == "reflection_cutoff":
+        if engine.status == "active":
+            engine.status = "budget_exhausted"
+            engine.record("model_budget_cutoff", reason=payload["reason"])
+        return {"reflection_only": True, "observation": engine.observe()}
+    if op == "episode_decision":
+        failed = engine.status in ("dead", "budget_exhausted")
+        lessons_missing = payload.get("lessons_required", False) and not payload.get(
+            "lessons_saved", False
+        )
+        accepted = failed and payload.get("choice") == "try_again" and not lessons_missing
+        error = (
+            "Before try_again, read memory.txt and successfully write changed, nonempty memory "
+            "after this failure. Preserve discoveries and add lessons and a revised plan. "
+            "You may abandon instead without reading or writing memory."
+            if failed and lessons_missing
+            else "Try again is available only after failure."
+        )
+        return {
+            "try_again": accepted,
+            "observation": engine.observe(),
+            **({} if accepted else {"error": error}),
+        }
+    if op == "abandon_request":
+        failed = engine.status in ("dead", "budget_exhausted")
+        reason = payload.get("reason")
+        eligible = failed and isinstance(reason, str) and bool(reason.strip())
+        result = {
+            "abandoned": False,
+            "confirmation_required": eligible,
+            "reason": reason,
+            **(
+                {
+                    "confirmation": payload["confirmation"],
+                    "message": "Abandon means STOP TRYING COMPLETELY: there will be NO next episode. Death alone does not require abandonment. If you still choose to stop, call action with confirm_abandon and this confirmation token. If you have another plan to try, update the memory file and return a final text summary instead. The choice is yours; memory writing is not required to stop.",
+                }
+                if eligible
+                else {"error": "Abandon requires a failed episode and a nonempty reason."}
+            ),
+            "observation": engine.observe(),
+        }
+        if eligible and payload.get("decision_tool"):
+            result["message"] = (
+                "Abandon means STOP TRYING COMPLETELY: NO next episode. To confirm, call decide with choice=confirm_abandon and this confirmation token. To try another approach, save lessons and call decide with choice=try_again. Neither choice requires a memory write."
+            )
+        return result
+    if op == "confirm_abandon":
+        accepted = (
+            engine.status in ("dead", "budget_exhausted")
+            and isinstance(payload.get("expected"), str)
+            and bool(payload["expected"])
+            and payload.get("confirmation") == payload["expected"]
+        )
+        return {
+            "abandoned": accepted,
+            "reason": payload.get("reason"),
+            **(
+                {"message": "Abandonment confirmed. No more episodes will start."}
+                if accepted
+                else {
+                    "error": "No matching abandonment confirmation. Request abandon after failure first, or save lessons and finish your response to continue."
+                }
+            ),
+            "observation": engine.observe(),
+        }
+    if op == "abandon":
+        reason = payload.get("reason")
+        accepted = (
+            engine.status in ("dead", "budget_exhausted")
+            and isinstance(reason, str)
+            and bool(reason.strip())
+        )
+        return {
+            "abandoned": accepted,
+            "reason": reason,
+            **(
+                {}
+                if accepted
+                else {"error": "Abandon requires a failed episode and a nonempty reason."}
+            ),
+            "observation": engine.observe(),
+        }
+    if op == "rejected_action":
+        return {"error": payload["error"], "observation": engine.observe()}
     if op == "observe":
         return engine.observe()
     if op == "read_character":
@@ -92,7 +185,9 @@ class RunSession:
         self.episode_id = episode_id
         self.responses: dict[str, Any] = {}
         self.trial_quit: str | None = None
-        self.lock = threading.Lock()
+        self.pending_abandonment: dict | None = None
+        self.next_episode_requested = False
+        self.lock = threading.RLock()
         snapshot = engine.snapshot()
         store.append(
             "episode_start",
@@ -152,6 +247,41 @@ class RunSession:
         result = self.run(op, context, command)
         if op == "quit_trial" and result.get("trial_quit"):
             self.trial_quit = decode_command(command)["reason"]
+        return result
+
+    def request_abandon(
+        self, reason: Any, context: OperationContext, *, decision_tool=False
+    ) -> dict:
+        with self.lock:
+            payload = {"reason": reason, "confirmation": context.request_id}
+            if decision_tool:
+                payload["decision_tool"] = True
+            result = self.run("abandon_request", context, payload)
+            if result["confirmation_required"]:
+                self.pending_abandonment = payload
+            return result
+
+    def confirm_abandon(self, confirmation: Any, context: OperationContext) -> dict:
+        with self.lock:
+            pending = self.pending_abandonment or {}
+            result = self.run(
+                "confirm_abandon",
+                context,
+                {
+                    "confirmation": confirmation,
+                    "expected": pending.get("confirmation"),
+                    "reason": pending.get("reason"),
+                },
+            )
+            if result["abandoned"]:
+                self.trial_quit = result["reason"]
+                self.pending_abandonment = None
+            return result
+
+    def abandon(self, reason: Any, context: OperationContext) -> dict:
+        result = self.run("abandon", context, {"reason": reason})
+        if result["abandoned"]:
+            self.trial_quit = reason
         return result
 
     def write_character(self, document: Any, context: OperationContext, *, patch: bool) -> dict:

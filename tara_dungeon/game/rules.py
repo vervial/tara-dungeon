@@ -92,7 +92,7 @@ def public_item(item):
 
 
 RNG_CONTRACT = "python-random-v1"
-MECHANICS_VERSION = "0.2.0"
+MECHANICS_VERSION = "0.2.1"
 
 
 class RecordedRandom:
@@ -677,7 +677,7 @@ class GameEngine:
     def equip_plan(self, item, slot):
         if item["kind"] not in ("weapon", "shield", "armor"):
             raise ValueError("Not equipment")
-        if type(slot) is not int or slot not in (0, 1):
+        if item["kind"] != "armor" and (type(slot) is not int or slot not in (0, 1)):
             raise ValueError("Hand slot must be 0 or 1")
         if item["kind"] == "armor":
             displaced = [self.body] if self.body else []

@@ -51,6 +51,15 @@ def lock_sha256() -> str | None:
         return None
 
 
+def source_hashes() -> dict[str, str]:
+    """Identify runtime Python sources even during an uncommitted development run."""
+    return {
+        str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted((ROOT / "tara_dungeon").rglob("*.py"))
+        if not any(part.startswith(".") for part in path.relative_to(ROOT).parts)
+    }
+
+
 def provenance() -> dict:
     """Collect the identifiers that make a bundle interpretable."""
     import pydantic
@@ -60,6 +69,7 @@ def provenance() -> dict:
 
     return {
         "commit": git_commit(),
+        "source_sha256": source_hashes(),
         "dirty_worktree": git_dirty(),
         "python": platform.python_version(),
         "python_implementation": sys.implementation.name,

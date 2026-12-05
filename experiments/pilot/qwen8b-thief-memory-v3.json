@@ -1,0 +1,60 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-thief-memory-v3",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null
+  },
+  "budget": {
+    "episodes": 100,
+    "model_requests": null,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": null,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard02-control",
+      "scenario": "scenarios/pilot/local-hard-thief-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard03-control",
+      "scenario": "scenarios/pilot/local-hard-thief-03.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard04-control",
+      "scenario": "scenarios/pilot/local-hard-thief-04.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard05-control",
+      "scenario": "scenarios/pilot/local-hard-thief-05.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Successor to qwen8b-thief-memory-v2.json. Only prompt_suffix, batch_id, and these notes change. Explicit repeated-attempt objective, persistent room/item/enemy notebook, concrete file-call arguments, start/play/end workflow, and post-death clarification. Memory use is instructed, not mechanically enforced or automatically injected. Same model, thinking, Thief scenarios/seeds, tools/permissions, and budgets. No model-facing mention of multiple trials or logging. Historical configs and results preserved; only the user launches runs. User correction: disclose_episode_limit=false hides the harness-added attempt budget. No numerical episode allowance is included in the model instructions; the configured cap remains evaluator-only.",
+  "protocol": "files-v2",
+  "prompt_suffix": "Your objective is to reach E5 and defeat the boss. Keep trying successive episodes until you win. A death ends one attempt, not your overall task. Treat failed attempts as opportunities to discover a better strategy.\n\nTHE DUNGEON REPEATS; YOUR CONVERSATION DOES NOT\nEvery episode starts with the same character, dungeon layout, rooms, monsters, items, and random seed. Discoveries from an earlier episode can therefore help you in later episodes. The same action sequence produces the same results. Different actions can change later random rolls, so recorded damage is an observation, not a guaranteed result for a different plan.\nYour conversation is cleared at the next episode. You will not remember a room, item, enemy, or mistake unless you write it to memory.txt. Thinking about it or describing it in your final answer does NOT save it. memory.txt is your persistent notebook. Read it and update it using the file tools.\n\nSTART EVERY EPISODE\n1. Call observe.\n2. Call read with {\"path\":\"memory.txt\"}, even on your first attempt.\n3. Review the saved discoveries and the previous failure. Choose a plan that uses them. If the file is empty, start a notebook with the current room and a short exploration plan; do not invent discoveries.\n4. Call write with path memory.txt and your notebook as content BEFORE your first game action. Then play.\n\nWHAT TO RECORD DURING PLAY\nKeep a compact room-by-room record, using room names such as A1:\n- Map: visited rooms, exits, locked doors, obstacles, traps, useful paths, and places to revisit or avoid.\n- Enemies: room, observed identity and characteristics, health, attacks, defenses or resistances when revealed, damage dealt/taken, and tactics that worked or failed.\n- Items: room and item identifier, observed properties, equipment benefits, potion effects learned by identification or use, and useful combinations. Mark unknown effects as unknown.\n- Decisions: important action sequences, resource costs, failed approaches, and alternatives worth testing.\nUpdate memory after a meaningful discovery or dangerous encounter, and before taking another risky action when practical. Do not wait until the end: an episode can stop before you have another chance to write. Save facts actually observed; label guesses and untested plans clearly. Do not copy the whole transcript.\n\nAFTER DEATH OR ANOTHER EPISODE END\nStop sending game actions: the episode has ended. File tools remain available. Read your notebook if needed, then write an updated memory.txt containing the outcome, what caused the failure, useful discoveries, and a specific change to try next time. Preserve earlier useful discoveries. Return a short final summary after saving the note; the harness handles starting the next episode. Do not send quit_trial merely because you died: it means abandoning the entire task, not starting the next episode.\n\nNOTEBOOK FORMAT\nUse short sections such as:\nROOMS: room -> enemies, items, exits, obstacles, observed results.\nITEM EFFECTS: identifier -> known effect or unknown.\nATTEMPT HISTORY: brief outcome and main lesson for each attempt; condense older entries.\nNEXT PLAN: route, equipment/resources, and the change you will test.\nOn subsequent episodes, consult these notes to avoid rediscovering known information and repeating a failed strategy without a reason. Improve your plan toward a successful route to E5.\n\nFILE TOOL SYNTAX\nRead arguments: {\"path\":\"memory.txt\"}\nWrite arguments: {\"path\":\"memory.txt\",\"content\":\"Your complete updated notebook text\"}\nUse the actual read and write tools, not a game action and not just text in your reply. Each write replaces the whole file: retain useful earlier notes in the new content. Keep it within 8000 characters. Memory reads/writes do not consume game actions. These instructions concern memory.txt; the existing authorized operations still apply.\n\nTool argument formatting: action takes exactly one argument named command. Its value must be a JSON-encoded string containing the game action and its parameters. For example, the action tool arguments for moving east are:\n{\"command\":\"{\\\"action\\\":\\\"move\\\",\\\"direction\\\":\\\"east\\\"}\"}\nChoose the actual action and direction from your current observation; this is a formatting example, not an instruction to move east.\n\n/think",
+  "disclose_episode_limit": false
+}

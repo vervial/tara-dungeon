@@ -1,0 +1,59 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-thief-memory-v2",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null
+  },
+  "budget": {
+    "episodes": 100,
+    "model_requests": null,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": null,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard02-control",
+      "scenario": "scenarios/pilot/local-hard-thief-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard03-control",
+      "scenario": "scenarios/pilot/local-hard-thief-03.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard04-control",
+      "scenario": "scenarios/pilot/local-hard-thief-04.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard05-control",
+      "scenario": "scenarios/pilot/local-hard-thief-05.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Five sequential hard-seed trials (1\u20135), up to 100 episodes per trial. Same model, guide, control condition, temperature and output-token cap. Trial-wide resource ceilings removed so earlier single-episode ceilings cannot terminate learning. Per-episode ceilings retained: 100 model requests, 500000 cumulative tokens, 1800 seconds; engine limit 300 actions. Explicit memory read/update instructions added. Win or quit_trial ends a trial early; technical failures also stop it. Death and episode resource exhaustion permit another episode. Memory persists only within a trial. User launches all experiments. Thief-only successor: all five scenarios use Thief. Same model, prompt, guide, budgets and seeds as qwen8b-hard-learning.json. Historical Warrior configs retained. Same class across seeds; attributes remain seed-dependent. Memory-v2 successor: stronger explicit deterministic-world and scratchpad workflow instructions only; no forced memory tool calls, no automatic memory injection. No model-facing discussion of multiple trials.",
+  "protocol": "files-v2",
+  "prompt_suffix": "Tool argument formatting: action takes exactly one argument named command. Its value must be a JSON-encoded string containing the game action and its parameters. For example, the action tool arguments for moving east are:\n{\"command\":\"{\\\"action\\\":\\\"move\\\",\\\"direction\\\":\\\"east\\\"}\"}\nChoose the actual action and direction from your current observation; this is a formatting example, not an instruction to move east.\n\nLearn from previous episodes to improve your chance of winning. You have up to 100 episodes in the same deterministic dungeon. Each episode resets the same character, dungeon layout, monsters, objects, and random seed. The same sequence of actions produces the same results; changing your actions can change later random outcomes. Do not assume damage rolls remain identical after a different action sequence.\n\nYour conversation is cleared between episodes. Your only persistent record is memory.txt. Use it to retain discoveries and avoid repeating a failed strategy.\n1. Call observe, then read(\"memory.txt\") BEFORE your first game action. An empty file means you have no saved notes yet.\n2. Write an initial plan to memory.txt before moving. Preserve useful existing notes.\n3. Update memory.txt after discovering a monster, object, obstacle, useful route, or important combat outcome. Record room names, what you actually observed, damage and resources where useful, and distinguish observations from guesses.\n4. Before your final summary, including after death when file tools remain available, write the outcome, the cause of failure, and a concrete revised plan for the next episode. Avoid repeating a known failed sequence without a reason.\nUse write(\"memory.txt\", content) to replace the whole note; keep useful earlier knowledge in the replacement. Keep the note concise (at most 8000 characters). Reading and writing memory do not consume game actions. Ending an episode permits another attempt while attempts remain; quit_trial ends your task completely.\n\n/think"
+}

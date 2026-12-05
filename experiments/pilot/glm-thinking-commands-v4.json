@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-thinking-commands-v4",
+  "model": {
+    "name": "glm-4.7-flash-mlx",
+    "backend": "bionic-glm-thinking-text",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "reasoning_effort": null,
+    "reasoning_history": "omit",
+    "top_p": 1.0,
+    "repeat_penalty": 1.1,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 36,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Short thinking-enabled GLM retry after v3 capitalization failures. Current parser accepts command-name capitalization only; arguments, IDs and text bodies remain exact. Thinking connector v2 requests at most three short sentences (a soft instruction). Earlier reasoning is omitted from later prompts but recorded in diagnostics; public state, command history and saved notes remain available. Response ceiling is 4096 generated tokens for reasoning plus final command, not a separate reasoning budget. Truncated responses never execute and can still end the test as a technical failure. Same Thief/hard01/control, sampling, two episodes, 36 initiated requests and 600-second overall deadline as v3. Gameplay 180 seconds, reflection 120 seconds, subject to overall deadline. No confirmation code and no abandonment during an active episode. Prepared and tested offline; live speed and adherence remain unqualified.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

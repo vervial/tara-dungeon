@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen38-plain-control-v1",
+  "model": {
+    "name": "qwen38-control",
+    "backend": "openai-text-records",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "reasoning_effort": "none",
+    "reasoning_history": "omit",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 36,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 90
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "qwen38-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Already-downloaded Qwen3.8 27B 4bit local control with the same shared command-record interface and hard01 Thief scenario. Requested non-thinking via the chat API; actual returned reasoning must be checked. Two episodes/36 requests/600 seconds maximum, no provider retries.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

@@ -17,6 +17,8 @@ SYNTHETIC_KEY = "AKIA" + "LALEMEL33243OLIA"
 def repository(tmp_path):
     for name in ("hk.pkl", ".gitleaks.toml"):
         shutil.copyfile(ROOT / name, tmp_path / name)
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(ROOT / "scripts/scan_worktree.py", tmp_path / "scripts/scan_worktree.py")
     subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
     return tmp_path
 
@@ -88,3 +90,32 @@ def test_ignored_local_secret_is_skipped_until_force_added(repository):
     subprocess.run(["git", "add", "--force", ".env"], cwd=repository, check=True)
     assert scan(repository).returncode != 0
     assert scan(repository, staged=True).returncode != 0
+
+
+@pytest.mark.parametrize("name", ["with spaces.txt", "with\nnewline.txt"])
+def test_unusual_filenames_are_scanned(repository, name):
+    fixture = repository / name
+    fixture.write_text(f"awsToken = {SYNTHETIC_KEY}\n")
+    assert scan(repository).returncode != 0
+    assert fixture.exists()
+
+
+def test_deleted_tracked_file_does_not_break_worktree_scan(repository):
+    fixture = repository / "deleted.txt"
+    fixture.write_text("safe\n")
+    subprocess.run(["git", "add", "deleted.txt"], cwd=repository, check=True)
+    fixture.unlink()
+    assert scan(repository).returncode == 0
+
+
+def test_snapshot_copy_failure_is_not_silently_skipped(repository, tmp_path, monkeypatch):
+    from scripts.scan_worktree import snapshot
+
+    (repository / "safe.txt").write_text("safe")
+
+    def fail(*args, **kwargs):
+        raise PermissionError("simulated unreadable file")
+
+    monkeypatch.setattr(shutil, "copy2", fail)
+    with pytest.raises(PermissionError):
+        snapshot(repository, tmp_path / "snapshot")

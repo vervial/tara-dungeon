@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-thinking-commands-v3",
+  "model": {
+    "name": "glm-4.7-flash-mlx",
+    "backend": "bionic-glm-thinking-text",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": 8192,
+    "reasoning_effort": null,
+    "reasoning_history": "preserve",
+    "top_p": 1.0,
+    "repeat_penalty": 1.1,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 36,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Short thinking-enabled GLM calibration: two episodes, 36 initiated requests and 600 seconds maximum. Explicit thinking template with reasoning preserved within each conversation; 8192 generated tokens per response (reasoning plus final command). Gameplay is capped at 180 seconds and reflection at 120 seconds, subject to the overall deadline; a time limit may stop generation before its token allowance. Same temperature 0.7, top_p 1.0 and repeat_penalty 1.1 as non-thinking v11. Current files-v13 uses immediate single-command abandonment only between episodes if the model judges no future attempt will succeed. No confirmation code. Model-generated reasoning is recorded separately and never executed. Offline preparation is not live qualification; no claim to reproduce full-budget benchmarks.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

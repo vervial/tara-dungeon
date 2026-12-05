@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen-coder-plain-control-v1",
+  "model": {
+    "name": "qwen3-coder-next-mlx",
+    "backend": "openai-text-records",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 512,
+    "reasoning_effort": null,
+    "reasoning_history": "omit",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 36,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 90
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "qwen-coder-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Independent already-downloaded Qwen3 Coder Next 4bit non-thinking control. Generic command-record connector and files-v13, same hard01 Thief scenario and control condition. Two episodes, 36 requests, ten minutes maximum. Temperature 0 is a local diagnostic choice, not the publisher benchmark recipe. No provider retries or host-generated notes.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

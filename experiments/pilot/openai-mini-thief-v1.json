@@ -1,0 +1,49 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "openai-mini-thief-v1",
+  "model": {
+    "name": "gpt-5.4-mini",
+    "backend": "openai-responses-commands",
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "api_key_env": "OPENAI_API_KEY",
+    "temperature": null,
+    "max_tokens": null,
+    "reasoning_effort": "high",
+    "reasoning_history": "omit"
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 132,
+    "tool_requests": null,
+    "tokens": 4000000,
+    "seconds": 1500,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 60,
+      "tokens": 1800000,
+      "seconds": 600
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 200000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "openai-mini-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Smaller-model speed calibration using GPT-5.4 mini through the existing OpenAI Responses connector. Same high reasoning effort, files-v13, Thief hard01 control, two episodes and all budgets as openai-sol-thief-v2. No per-response token cap or forced brevity. Fresh memory at trial start. User launches; actual speed, access and successful gameplay remain unverified. No harness or game changes.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

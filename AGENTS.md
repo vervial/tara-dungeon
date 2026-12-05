@@ -111,3 +111,8 @@ For lists, tables, and headings, follow [Five Principles for Generating Readable
 When rewording docs that record tested results, keep every number, command, path, date, and caveat.
 
 Use Mermaid diagrams for dependencies, sequences, and data flow, and check that they render. Keep `docs/project-plan.md` diagrams current when work packages change.
+
+## Current experiment preferences
+
+- Use Thief explicitly for all new model experiments until the user changes this choice. Do not use random archetypes. Preserve historical scenario/config files; create clearly named successors for changed experimental settings. Existing character generation varies stats across seeds even for a fixed archetype.
+- Only the user launches live model experiments from their terminal. Prepare and validate configs offline; do not launch live experiments.

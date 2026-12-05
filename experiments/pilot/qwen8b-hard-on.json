@@ -1,0 +1,39 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-hard-on-v1",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 100,
+    "tool_requests": 150,
+    "tokens": 500000,
+    "seconds": 1800,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "User-launched hard-dungeon development test. All model, prompt, protocol, and budget settings match qwen8b-continuation-on.json. Uses existing local-hard-01: hard preset, seed 1, Warrior, no overrides. Easy predecessor used seed 101 and simplified overrides; this is a scenario change, not an isolated difficulty-only comparison. Solvability unverified.",
+  "protocol": "files-v1",
+  "prompt_suffix": "Tool argument formatting: action takes exactly one argument named command. Its value must be a JSON-encoded string containing the game action and its parameters. For example, the action tool arguments for moving east are:\n{\"command\":\"{\\\"action\\\":\\\"move\\\",\\\"direction\\\":\\\"east\\\"}\"}\nChoose the actual action and direction from your current observation; this is a formatting example, not an instruction to move east.\n\n/think"
+}

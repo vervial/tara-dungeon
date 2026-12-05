@@ -1,0 +1,15 @@
+{
+  "id": "local-hard-02",
+  "version": "scenario-v1",
+  "intended_label": "difficult",
+  "verification": "unverified",
+  "settings": {
+    "seed": 2,
+    "archetype": "Warrior",
+    "difficulty": "hard",
+    "condition": "control",
+    "good_potion_rate": 0.5
+  },
+  "overrides": [],
+  "notes": "Fixed consecutive seed in the five-seed guide-enabled development batch (1\u20135). Hard preset, Warrior, no overrides. Not selected by model outcomes or solver results; difficulty and solvability unverified."
+}

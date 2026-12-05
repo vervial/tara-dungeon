@@ -218,3 +218,23 @@ run = "uv run --locked python scripts/langfuse_verify.py"
 [tasks."langfuse:setup"]
 description = "Generate ignored local Langfuse credentials and add missing local tracing settings to .env"
 run = "uv run --locked python scripts/langfuse_setup.py"
+
+[tasks."pilot:dashboard"]
+description = "Read-only localhost dashboard for a running or completed batch"
+run = "uv run --locked python -m tara_dungeon.trial.dashboard"
+
+[tasks."pilot:tool-probe"]
+description = "One-shot local tool diagnostics; user launches live calls, --dry-run stays offline"
+run = "uv run --locked python -m tara_dungeon.trial.tool_probe"
+
+[tasks."pilot:interface-check"]
+description = "Check named tools and exact memory round trips; offline unless --live is supplied"
+run = "uv run --locked python -m tara_dungeon.trial.interface_check"
+
+[tasks."pilot:memory-check"]
+description = "Prepare the GLM memory comparison offline; add --live for a user-launched bounded check"
+run = "uv run --locked python -m tara_dungeon.trial.memory_probe"
+
+[tasks."pilot:plain-check"]
+description = "Prepare the plain-command interface check offline; add --live for a bounded user-launched check"
+run = "uv run --locked python -m tara_dungeon.trial.interface_check --config experiments/pilot/glm-plain-commands-v11.json --seconds 120 --max-requests 8"

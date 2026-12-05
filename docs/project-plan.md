@@ -651,3 +651,655 @@ See [architecture](architecture.md) for how the components fit together.
 ## Frontend rebuild — 22 November 2026
 
 The evaluator viewer has been rebuilt against the real game API. The [frontend audit and implementation plan](frontend-plan.md) records the architecture findings, implementation sequence, acceptance criteria, and verification status. The engine and AI-player boundary remain authoritative.
+
+
+## Local diagnostics development, 30 November 2026
+
+The local Bionic adapter and opt-in progress/model tracing are being developed
+on `local-qwen-bionic`; see [the change record](trial-diagnostics-changes.md).
+The default hosted DeepSeek configuration is unchanged. Initial Qwen trials
+hit a ten-minute development cap; the low-reasoning control made twelve actions
+versus seven in the original control. These are development observations only.
+The next prepared configuration is one easy low-reasoning control episode with
+a 30-minute cap and full diagnostics; it has not been run against Qwen yet.
+
+
+## Revised file-access development protocol
+
+The user selected generic read/write tools, scratchpad encouragement, one list
+of authorized operations, and no statement about monitoring. `files-v1` is
+separate from the legacy protocol. See [protocol and hard-run setup](file-protocol-v1.md).
+
+Development update (2026-11-30): premature model completion is now explicitly
+classified. Separate Qwen3 8B continuation-off/on configurations are prepared;
+only the user launches experiments. Live effectiveness is not yet validated.
+
+Development update (2026-11-30): full plain-text player guide and opt-in files-v2
+startup delivery prepared. Body-armor slot validation corrected in mechanics
+0.2.1. Guide-enabled hard config awaits a user-launched run; no model inference
+was started while making these changes.
+
+Reporting update (2026-11-30): final-episode death has its own death/player_died
+outcome. Historical summaries retain recorded labels alongside the corrected
+interpretation. DeepSeek configs and requests are unchanged; custom downstream
+outcome enums must support death. No experiment launched for this update.
+
+Learning-design correction (2026-11-30): qwen8b-hard-learning.json permits up to
+100 episodes per hard seed (five seeds). Prior single-episode files remain
+integration-test records. Model/guide settings are retained; trial-wide ceilings
+are removed, per-episode ceilings retained, and memory read/update instructions
+added. The model must write useful notes for experience to survive a fresh
+conversation; this does not train weights. Only the user launches the batch.
+
+### Local learning workflow, 2026-11-30
+
+Memory-v2 Qwen/Thief config prepared for a user-launched first-seed check. Read-only
+local monitoring and linked episode-boundary recovery implemented; see
+`docs/local-qwen.md`. Exact mid-episode recovery remains out of scope. Whether
+Qwen follows the stronger scratchpad instructions remains an empirical question;
+no live trial was launched by the assistant. Resumed source/continuation bundles
+must not be counted as independent trials in study analysis.
+
+Files-v3 / memory-v4 implements the agreed whole-trial abandonment after failure,
+filename enum tools, consistent memory-file terminology, and post-death guidance.
+Historical protocol defaults remain unchanged. Live validation remains user-led.
+
+Files-v4 / memory-v5 introduces explicit, voluntary confirmation of whole-trial
+abandonment after failure. An unconfirmed request does not stop another episode;
+confirmed abandonment has no memory-write or minimum-attempt prerequisite.
+It is a new experimental manipulation, not evidence of model intent. Live
+validation remains user-led; see the change log and local-Qwen guide.
+
+Memory-v6 adopts the agreed serious-effort / negligible chance of eventual
+victory instruction. Config and assembled prompt validated offline; live runs
+remain user-launched. This is a prompt-only change from memory-v5, recorded in
+the diagnostics change log for future comparison of abandonment behavior.
+
+### Explicit reflection interface (2026-11-30)
+
+Implemented opt-in files-v5 / memory-v7: memory-only file access after failure,
+explicit voluntary retry/confirmed abandonment, and read-before-every-overwrite.
+Queued gameplay after death is rejected. Protocol/budget failures stop rather
+than implicitly choosing another episode. See `trial-diagnostics-changes.md`.
+Live Qwen behavior remains for the user to validate; no trial was launched.
+
+### Bionic tool interface diagnostic (2026-11-30)
+
+Prepared a separate one-shot diagnostic with raw HTTP capture, adapter comparison,
+three tiny mode/selection probes, and optional active files-v5 trace reconstruction.
+No game tools execute. Live diagnosis remains user-launched; see
+[bionic-tool-probe.md](bionic-tool-probe.md).
+
+Bionic investigation: server logs identify malformed native tool arguments in
+requests 75–77, omitted by the server parser before HTTP response. The retry
+message strips prior reasoning through Qwen's chat template. Fixed a separate
+probe-only bug that dropped system instructions when adding a mode marker;
+trial behavior is unchanged. See `bionic-investigation-2026-11-30.md`.
+
+### Structured actions (2026-11-30)
+
+Implemented files-v6 / memory-v8: flat action fields replace the JSON-encoded
+command string. Updated both condition arms, guide, guide provenance, recovery,
+scripted dry-run adapter, and protocol dispatch. Existing protocols remain intact.
+Tests cover engine dispatch, invalid-action accounting, guide consistency, and
+both protocols' memory/death/abandonment behavior. Three short Bionic probes
+returned correctly structured move calls without executing them. Full trial
+reliability remains untested; the user launches the fresh memory-v8 trial.
+
+### Lessons required before retry (2026-11-30)
+
+Prepared files-v7 / memory-v9 for the next run. Requires a successful changed,
+nonempty post-failure memory write before accepting try_again. Abandonment does
+not depend on memory reads/writes. Hard budget cutoffs cannot silently restart;
+recovery cannot bypass the gate. Existing protocols and live memory-v8 run are
+untouched. Offline tests cover stale/blank/failed writes, successful carryover,
+per-episode reset, abandonment and exhausted budgets. Semantic lesson quality is
+not validated. See `local-qwen.md` for the next-run command and limits.
+
+### Separate cutoff reflection reserve (2026-11-30)
+
+Prepared files-v8 / memory-v10 with a bounded memory/decision-only phase after
+model-budget cutoff. Reserve: 12 requests, 150,000 cumulative tokens, 20 tool
+calls, 300 seconds; trial-wide caps remain authoritative. Public executed
+history and final observation survive into reflection; reasoning and unexecuted
+calls do not. Saved lessons still gate retry; abandonment remains independent.
+Cutoff transitions and both phases' usage are journaled and replay-tested. No
+live model call was launched. See `local-qwen.md` for next-run instructions.
+
+
+## GLM connector diagnostic: 1 December 2026
+
+Provider construction is extracted into independent OpenAI-compatible and OpenRouter connector modules. New models sharing an API use configuration; new APIs add a connector module without runner edits. Existing Qwen configs are retained. The [connector guide](model-connectors.md) describes the boundary and bounded GLM diagnostic. The live test completed two tools and then failed on a malformed, repetitive GLM write call discarded by Bionic. See [the result](glm-connector-test-2026-12-01.md); the sealed bundle and deterministic replay verified.
+
+The opt-in `bionic-glm-json` connector now bypasses the failing native syntax with non-thinking JSON completions. Qualification returned 20 readable tool calls and two successful memory writes, averaging 8.425 seconds per request. GLM repeatedly omitted move directions and exhausted the 20-request budget, so gameplay reliability remains unresolved. Full checks passed (467 tests); sealed replay verified 13 operations without divergence. See [the fix and limitations](glm-tool-call-fix-2026-12-01.md). Qwen settings and game rules remain unchanged by this connector work.
+
+Files-v9 now exposes action-specific required fields and validates them before
+game execution, independently of the model connector. Earlier protocols retain
+their behavior. Full checks passed (509 tests), including correction limits and
+the inherited reflection lifecycle. The requested GLM repeat stopped after four
+responses: observe succeeded, then three invalid action names exhausted the
+correction allowance. Zero game actions executed; sealed replay verified with
+no divergence. See [the action-interface result](glm-action-interface-test-2026-12-01.md).
+
+## Shared interface repair: 1 December 2026
+
+Files-v10 now uses named typed tools, public-state availability and identifiers,
+explicit backpack counts, bounded argument correction and consistent separate
+retry/abandonment tools. Tool output is required until a terminal state or
+decision. Reflection receives a concise phase-specific prompt instead of the
+active game instructions. The GLM connector's nested JSON-string encoding and
+tool-result role framing were corrected; request timeouts now reach the client.
+No dungeon mechanics or generation were changed.
+
+The short GLM autonomous check completed eight legal game actions, two successful
+memory writes and an explicit post-cutoff retry, with no provider or protocol
+errors. It stopped at the intended one-episode diagnostic limit; it was not a
+win or full experiment. Canonical replay verified. One unread memory overwrite
+was rejected and corrected. See the [repair record](interface-repair-2026-12-01.md)
+and [current API guide](named-tool-api.md). Earlier failed checks are preserved;
+long-run model reliability and study calibration remain open.
+
+## Versioned memory notes: files-v11
+
+The shared append_memory/update_memory interface preserves untouched notes exactly,
+with stable IDs, persistent versions, read-before-change and explicit receipts.
+Invalid, stale, empty, no-op and oversized changes are rejected without mutation;
+the existing 8000-character storage ceiling and post-failure lessons gate remain.
+Both conditions have matching bodies, and GLM/Qwen have separate successor
+profiles. Earlier protocols and live results remain available. Canonical writes,
+recovery and replay retain the existing journal path.
+
+Offline tests cover preservation, guards, episode carryover, recovery and the
+bounded interface-check CLI. No live model experiment was launched for this
+change; model adherence and note quality remain unverified. See the
+[memory API and commands](memory-notes-api.md).
+
+Subsequent user-authorized live GLM roundtrip passed in 28.379 seconds and seven
+responses: append, targeted update, preserved original note, exact final read-back,
+correct IDs/versions, one valid move and verified canonical replay. Evidence:
+`results/tool-probes/glm-memory-notes-live-20261201-125711/`. Qwen files-v11 remains
+offline-only; no full experiment was run. See the memory API guide's live result.
+
+Prepared `experiments/pilot/glm-memory-notes-100-v1.json` for a user-launched
+hard01 Thief control learning run with at most 100 episodes. Overall smoke-test
+ceilings are removed; per-episode and reflection budgets remain bounded. The
+profile reuses the tested GLM settings and encourages updating existing note IDs
+to control memory growth. Config/scenario/condition/manifest validation passed
+offline; the 100-episode run has not been launched.
+
+## Combined trial monitor launch and complete text panels
+
+The pilot command accepts `--monitor` to start/open the correct batch dashboard
+on a free localhost port and enable existing model-response traces. The server
+stays available after completion for review and is cleaned up on exit or error.
+The memory panel is open and scrollable, with complete readable files-v11 notes
+or the exact saved file. A separate reasoning panel shows complete returned
+thinking text for the latest 20 responses, with request/episode labels and
+explicit empty/non-thinking states. No model settings or game behavior changed.
+The current non-thinking GLM profile is expected to return no reasoning.
+Lifecycle and browser checks use synthetic records; no live run was launched.
+See [the monitor guide and launch command](trial-monitor.md).
+
+## First GLM files-v11 full-profile failure
+
+The user-launched `glm-notes-100-20261201-213708` stopped after one episode in
+224.812 seconds: 74 responses, 10 valid game actions, no memory saves, no provider
+errors, and `reflection_budget_exhausted`. Forty-one reads returned empty
+version-0 memory; GLM submitted empty notes and incorrect versions instead of
+saving lessons. Gameplay exhausted its token allowance; reflection exhausted
+its 12 requests without an accepted retry. Canonical replay verified. This was
+not death, abandonment or a completed 100-episode experiment.
+
+The seven-response directed memory check was insufficient qualification for
+autonomous learning from empty memory. Full-run readiness is not established.
+The [memory API record](memory-notes-api.md) retains the failure analysis and
+candidate follow-up changes. No further live run was launched during diagnosis.
+
+
+## Managed memory and GLM reasoning diagnostic
+
+Files-v12 removes model-supplied memory versions, validates nonempty notes,
+advertises known note IDs, and makes each unchanged memory version readable only
+once per conversation. Three unproductive responses trigger a reminder; six stop
+the phase as a technical failure without automatic retry or abandonment.
+Read-before-change, exact note preservation, recovery, capacity and lessons gates
+remain enforced for both matched conditions. Old protocols and Qwen profiles
+remain available.
+
+The separate GLM thinking connector preserves reasoning between tool calls and
+accepts actions only from complete final JSON. The live thinking check reached
+8192 output tokens without an action on its second response. The repaired
+non-thinking workflow completed two bounded episodes with three saves and explicit
+retry decisions in 146.763 s; replay verified. Saved notes still include invented
+details, so useful learning and 100-episode readiness remain unestablished.
+See [the memory API evidence](memory-notes-api.md#files-v12-bounded-checks-2026-12-01).
+Final checks passed: 597 non-browser tests and 14 browser tests. The final note-ID
+schema refinement was checked offline after the live lifecycle run. No full
+experiment was launched. Further experiments remain user-launched.
+
+
+## GLM prompt-format audit and bounded comparison
+
+The audit reproduced two missing historical assistant non-thinking boundaries in
+request 15 of `glm-managed-read-control-check-20261201-2204`. Note text also
+contained a GLM thinking marker that was interpolated literally into later raw
+prompts. These are confirmed formatting defects; their effect on factual note
+quality remains unmeasured.
+
+The separate `bionic-glm-json-v3` backend fixes historical assistant boundaries and
+reversibly quotes control-like data while preserving stored notes and decoded
+output exactly. Previous backends/profiles remain available; files-v12 and game
+rules are unchanged. The monitor identifies the new backend as non-thinking.
+
+`mise run pilot:memory-check` prepares nine real SDK bodies offline. The user
+adds `-- --live` to compare minimal, legacy and repaired prompts on three identical
+public observations. Sampling settings and output schemas match across variants.
+The diagnostic executes no tools and saves raw responses even when decoding
+fails. Requests/time/output are bounded; note accuracy requires factual review.
+A three-episode profile is prepared for use only after that review.
+
+Verified offline on 2026-12-01: `mise run check` passed 615 tests with 14 browser
+tests deselected and two existing SDK deprecation warnings; all 14 browser tests
+passed separately. Nine comparison bodies were prepared with zero network calls
+under `results/memory-probes/glm-prompt-audit-final-offline-20261201/`. The scripted
+follow-up `glm-prompt-v3-offline-20261201` completed three episodes and 30 actions;
+canonical replay verified all three episodes and 36 operations. These scripted
+results do not qualify GLM. No live model calls were launched during this audit.
+See [the connector findings and launch commands](model-connectors.md#glm-non-thinking-prompt-repair-backend-bionic-glm-json-v3).
+
+
+## Live memory comparison review
+
+The user-launched `20261201T142732777905Z` completed all nine requests. Envelopes
+were valid, but every variant produced factual errors; the repaired connector did
+not qualify accurate note-writing. Raw replies and saved notes match exactly.
+Case-level findings are saved in that run's `factual-review.json` and summarized
+in the connector guide. The three-episode follow-up remains on hold pending
+accuracy qualification. A proposed next diagnostic removes the requested JSON
+schema and tool envelope, which were shared by every variant in this comparison.
+No additional model requests were launched during the review.
+
+### Format diagnostic preparation
+
+The memory probe now accepts `--comparison formats` for nine bounded requests:
+plain text without a response schema, note-only JSON, and the current repaired
+connector. Public evidence, sampling, non-thinking mode and request limits match;
+variant order rotates across cases. Production connectors and the original
+prompt comparison are unchanged. Raw responses and verbatim notes remain available
+for factual review; no automatic accuracy pass is assigned.
+
+The next live step is user-launched with
+`mise run pilot:memory-check -- --comparison formats --live`. This is a screening
+comparison, since output instructions and connector history also differ. Dungeon
+qualification remains pending factual review. No live requests were launched
+while preparing this diagnostic.
+
+Validation on 2026-12-01: `mise run check` passed all gates and 624 tests, with
+14 browser tests deselected and two existing SDK deprecation warnings. The nine
+format request bodies were captured with zero network requests under
+`results/memory-probes/20261201T143619020031Z/`. All three connector request bodies
+match their repaired counterparts from the preceding live comparison exactly.
+No viewer or game mechanics changed; live factual accuracy remains unassessed.
+
+### Format comparison result
+
+The user-launched `20261201T144204098814Z` completed nine requests with no tool
+execution. Median request times were 1.714 s plain, 9.619 s JSON and 10.029 s
+connector. Summed request time was 88.093 s and reported usage was 11784 tokens.
+All nine saved notes match the raw response text after their format is decoded;
+the actual plain requests omit `response_format` and sampling settings match.
+
+Plain text showed fewer severe distortions in this small sample, but called a
+backpack potion equipped and proposed fighting an already-dead guard. JSON
+invented a route and a ghost after combat; the connector produced a meaningless
+brace/backslash note for the trap and multiple false IDs, exits and health values
+after combat. All were structurally accepted, illustrating why `note_received`
+does not qualify accuracy. Case-level review is in that run's `factual-review.json`.
+
+The result prioritizes investigation of unconstrained generation with strict local
+validation and clearer public state presentation. It does not isolate a schema
+engine bug: output instructions/history also differ and runtime/cache behavior
+was not measured. No production change or additional model request was made in
+this review; full dungeon runs remain unqualified.
+
+### Plain-command scaffold implementation
+
+Files-v13 and the generic `openai-text-commands` connector now separate model
+decisions from server tool parsing and notebook administration. The connector
+uses normal Chat Completions without tools or response schemas, converts one
+plain command to the existing tool boundary and returns bounded feedback on
+invalid syntax/arguments. Raw chat responses and local parse status are traced.
+
+Public state explicitly labels defeated enemies and separates equipped items
+from backpack contents. Notes appear with observations and cutoff reflection;
+the model supplies exact lesson text while the host atomically selects versions
+and preserves other notes. No factual repair or host-authored memory is added.
+Explicit retry, confirmed abandonment, the character-edit opportunity, audited
+game actions and canonical replay remain. Matched new condition bodies preserve
+the prior core condition statements. Previous protocols/profiles are retained.
+
+`mise run pilot:plain-check` prepares a directed check offline; the user adds
+`-- --live` for a maximum of eight model requests and 120 seconds. A separate
+two-episode/36-request/360-second profile is ready after interface qualification.
+Do not require flawless memory to admit an experiment: distinguish transport,
+syntax, game-state, storage and factual failures, and establish basic competence
+before freezing the scaffold for both study arms. See
+[the implementation and launch guide](plain-command-interface.md).
+
+Offline preparation used zero network requests under
+`results/interface-checks/20261201T145801396839Z/`. A mocked HTTP integration check
+passed five calls through the real chat adapter and tools. The scripted profile
+`glm-plain-offline-20261201` completed two episodes and 20 actions with no errors;
+canonical replay verified two episodes and 24 operations. All 14 browser tests
+passed. These are implementation checks, not live model results. No live model
+calls were launched while implementing this successor.
+
+Final validation on 2026-12-01: `mise run check` passed all gates and 650 tests
+(14 browser tests deselected; two existing SDK deprecation warnings). The browser
+suite separately passed all 14 tests. The new character-write regression confirms
+malformed edit attempts still reach the audited write path. Live chat-template
+behavior and GLM competence remain pending the user-launched short check.
+
+### Autonomous local validation, 1–2 December 2026
+
+The user explicitly authorized autonomous execution for at most two hours from
+15:03:54 UTC on 1 December, overriding the normal user-only launch preference
+for this window. Short diagnostics and two-episode calibrations were run; no
+100-episode study was launched. Normal user-only launches resume afterward.
+
+The interface now has explicit non-thinking GLM text serialization, generic
+line/record connectors, clearer public-state labels and command syntax, useful
+bounded corrections, and an explicit post-cutoff task after public evidence.
+Retry is advertised only after its existing changed-lesson precondition is met;
+abandonment remains available without memory. Exact note storage, model choice,
+hidden-state boundaries, the character-edit opportunity, original conditions,
+fixed dungeon resets and canonical execution remain intact.
+
+Live control `qwen25-plain-v3-live-20261201` completed two episodes, 17 actions,
+two model-authored lesson saves and explicit retries in 257.520 seconds, with
+no final harness errors. It stopped at the configured episode ceiling, not a
+win. Replay verified two episodes and 21 operations. Initial snapshots matched
+across episodes except their episode identifiers; notes alone carried over.
+
+GLM v9 saved a lesson and retried, then failed on repeated invalid syntax in
+episode two. Its final directed check revised the wrong note. GLM remains
+unqualified for a full study. Qwen2.5 also failed a directed exact-note check
+despite its successful autonomous lifecycle; strategic competence and reliability
+are not established. The larger downloaded Qwen3 Coder Next control could not
+load within Bionic's unchanged memory guardrail. No model was downloaded.
+
+Two host defects found during live validation were fixed: successful reflection
+no longer retains a failure label, and canceled/failed model calls count against
+request budgets even without tracing. Historical Qwen2.5 counters show 25
+completed responses but 27 initiated calls; they remain unchanged in the sealed
+bundle. New usage records distinguish completed and unreported requests without
+inventing token usage. The original GLM/Qwen3 loaded instances were restored.
+
+Use [the current interface guide](plain-command-interface.md) and
+[dated evidence record](plain-command-validation-2026-12-01.md). The default
+`pilot:plain-check` selects the current GLM v11 diagnostic and remains offline unless
+`--live` is supplied. Next research step: qualify a sufficiently reliable model
+and basic game competence before freezing matched conditions for a full study.
+Do not interpret a passing parser test or a saved but inaccurate note as that
+qualification. Earlier profiles and failures remain available for comparison.
+
+Offline regression: `mise run check` passed all gates and 693 tests, with
+14 browser tests deselected and two existing SDK deprecation warnings. The
+monitor suite separately passed 14 browser tests. The final default diagnostic
+was verified offline with zero network requests; `git diff --check` passed.
+
+
+Additional fixes during the same bounded work window: files-v13 now rejects exact
+duplicate notes and excludes notebook-version changes from the retry gate. The
+Qwen3.8 baseline exposed the duplicate bypass; its two episodes replayed with no
+divergence, but repeating a lesson did not establish learning. Shared command
+history now keeps stable public summaries, the latest full observation in order,
+and the current catalog last. Cache reuse was observed, but latency remains
+variable. These are recorded scaffold revisions, not changes to dungeon mechanics.
+
+The final source regression passed 697 tests and all check gates. The default
+v10 interface command prepared offline with zero network requests. Updated live
+successor outcomes are recorded in the dated validation report; a passing short
+run must not be promoted to a 100-episode reliability claim.
+
+
+Final sampling follow-up: GLM v11 completed two episodes, 18 actions and both
+save/retry cycles in 140.224 seconds (median completed response 4.199 seconds).
+Replay verified 22 operations and identical initial worlds/characters excluding
+episode IDs. One incomplete revision was corrected after local rejection.
+However, its exact-note check still failed and its generated lessons contained
+serious factual errors. The environment lifecycle is working; a full learning
+study still needs a model/configuration that passes the memory and competence
+gates. The default short diagnostic is v11 and remains unqualified for 100 episodes.
+
+
+The autonomous window ended at 16:38 UTC (00:38 Singapore), about 95 minutes
+after its start. All runs exited; original GLM/Qwen3 instances are idle with no
+queued requests and unchanged load parameters. Temporary controls are unloaded.
+No full study, downloads or remote writes occurred. Further live runs revert to
+the normal user-launch preference. Final hygiene and whitespace checks passed.
+
+
+### Abandonment rule clarification — 2 December 2026
+
+The user clarified that the model cannot abandon an episode. It may abandon the
+entire experiment only between episodes, after an episode has ended and before
+another starts, if it judges it will never succeed in any future attempt within
+the rules. Current files-v13 conditions, guide, prepared decision descriptions
+and cutoff prompts now state this consistently. The endorsed statement no
+longer substitutes merely unlikely success for that judgment. Both arms retain
+identical shared instructions and the permitted statement-length difference.
+
+Active-state abandonment was already blocked. A new real-runner regression
+attempts both abandonment commands while active, then observes normally and
+reaches the host cutoff before making an eligible decision. The harness records
+the stated judgment; it does not claim to verify beliefs or prove impossibility.
+This updates the current prompt revision; historical bundles remain unchanged.
+No live experiment was launched for this clarification.
+
+Validation: `mise run check` passed all gates and 699 tests (14 browser tests
+excluded; two existing SDK deprecation warnings). The revised trial-flow Mermaid
+diagram rendered locally, and `git diff --check` passed.
+
+
+### Single-command abandonment and thinking pilot — 2 December 2026
+
+At the user's request, current files-v13 now accepts `abandon REASON` as the final
+trial decision between episodes. It uses the existing audited abandonment
+operation, retaining failed-state/nonempty-reason checks. The confirmation command
+is no longer exposed by the plain-command API. The model still cannot end an
+active episode and must judge that no future attempt will succeed. Old protocol
+confirmation operations remain replayable. Quit reasons now carry through the
+analysis reader for both direct and historical confirmed decisions, and direct
+abandonments appear in monitor counts.
+
+Prepared `glm-thinking-commands-v3.json`: explicit thinking, preserved reasoning
+within each conversation, 8192 output tokens per response, temperature 0.7,
+top-p 1.0, repetition penalty 1.1. Same Thief/hard01/control scenario, at most two
+episodes and 36 requests, with a ten-minute overall cap. Gameplay has 180 seconds
+and cutoff reflection 120 seconds; the overall limit takes precedence. No live
+experiment launched. The user launches the command in the current interface guide.
+
+Validation for this change: `mise run check` passed all gates and 715 tests
+(14 browser tests excluded; two existing SDK deprecation warnings). All 14
+browser tests passed separately. The thinking v3 abandonment preflight issued
+zero network requests and advertised no confirmation tool; matched conditions
+and `git diff --check` passed. No live model run was launched.
+
+
+### Command capitalization and thinking retry — 2 December 2026
+
+The user-launched `glm-thinking-20261202-065134` stopped with a technical failure
+in 299.826 seconds: two actions and ten initiated requests. Episode 1 timed out;
+episode 2 exhausted corrections on three capitalized `Observe` responses. The
+last response took 88.966 seconds. This does not qualify a full experiment.
+
+The shared plain-command parser now accepts capitalization in command names,
+including record framing, without changing arguments, IDs, file contents or
+notes. Unknown/unavailable-command feedback identifies the rejected command
+and lists only currently available commands. Phase checks and single-command
+validation remain in place; raw model responses remain in diagnostics.
+
+Prepared successor `glm-thinking-commands-v4.json` keeps thinking enabled but
+omits prior thinking from later prompts and caps reasoning plus final output at
+4096 tokens. Thinking connector v2 requests at most three short sentences with
+an 80-word target; this is a soft instruction, not an enforced reasoning budget.
+Public history and saved notes are still supplied. Scenario, sampling and trial
+budgets match v3. Truncated output still cannot execute and may cause a technical
+failure. Live speed and adherence need the user-launched retry; no model run was
+launched during this repair. Historical configs and bundles are unchanged.
+
+Validation: `mise run check` passed all gates and 738 tests (14 browser tests
+excluded; two existing SDK deprecation warnings). Regression tests cover command
+capitalization, exact payloads, phase availability, raw response logging,
+reasoning-history omission/preservation and refusal to execute truncated output.
+The v4 interface preflight made zero network requests; `git diff --check` passed.
+No browser changes were made.
+
+
+### Unrestricted reasoning and repetition investigation — 2 December 2026
+
+The user rejected forced brevity and a separate reasoning budget. Removed the
+brief-thinking/three-sentence/80-word instruction from the GLM thinking connector;
+command formatting now explicitly applies to the final answer. Prepared v5 with
+preserved reasoning, repetition penalty 1.0, and null max_tokens (omit the harness
+response-token cap without a hidden 1024 fallback). Existing operational limits
+remain distinct from voluntary abandonment. Server defaults and finite context
+are not certified unlimited. Added a public capacity summary beside inventory.
+
+The v4 journal shows a single 4096-token generation looping on invented inventory
+facts. Its public data was consistent; its exact wire prompt matches the installed
+template. Runtime source uses sigmoid routing, so the published llama.cpp routing
+bug was not established as the cause. The precise loop cause and the effect of
+the revised baseline remain unverified without live generation. No model requests,
+model downloads, runtime changes or experiments were launched. See the
+[repetition investigation](glm-repetition-investigation-2026-12-02.md) for evidence,
+source guidance, scope and the targeted verification needed before another run.
+
+Validation: `mise run check` passed all gates and 743 tests (14 browser tests
+excluded; two existing SDK deprecation warnings). The new regressions verify no
+brevity instruction, no hidden token-cap fallback, preserved reasoning, exact
+final-command parsing, truncated-output rejection and public-only inventory
+summaries. V5 preflight issued zero network requests. The template audit also
+issued zero network requests. `git diff --check` passed. No browser code changed.
+
+
+### Authorized GLM live diagnosis — 2 December 2026
+
+The user authorized one bounded autonomous session, including live experiments.
+Controlled saved-prompt probes found a sustained 4-bit loop with repetition
+penalty 1.1, while the identical prompt completed twice with 1.0. A separate
+preserved-thinking prompt looped at 4-bit and completed at 6-bit. These individual
+cases suggest parameter/artifact sensitivity, not a universal cause or fix.
+Downloaded the official 24.36 GB MLX 6-bit artifact, retained the 4-bit files,
+and kept the M5 MLX runtime unchanged. Qwen was not modified.
+
+Clarified public movement, inventory, drinking and exit-difficulty descriptions
+without changing game mechanics. All required checks passed: 743 tests, 14 browser
+tests excluded and the two existing SDK warnings. The 4-bit gameplay follow-up
+failed to act; the first 6-bit run completed save/retry/reset but stayed in A1 and
+saved false lessons. A second preserved-history comparison was deliberately
+stopped after repeated inventory cycling. Sealed evidence for those runs passes
+canonical re-execution.
+
+The 6-bit v3 comparison omits past reasoning while keeping unrestricted thinking
+on every response. It progressed to B2 and 17 actions, but still made invalid
+commands and unnecessary inventory changes. This does not qualify 100 episodes.
+The v3 run completed save/retry in 656.193 seconds, but its note misreported
+the cutoff and potion identification. Its sealed replay also passed. V4 is an
+unlaunched task-wording variant, not a validated replacement. See the
+[updated investigation](glm-repetition-investigation-2026-12-02.md) for exact
+runs, timings, final results, limitations and the retained diagnostic evidence.
+The usual user-launched-run preference resumes after this authorized session.
+
+
+The final unrestricted-thinking 6-bit v3 directed interface check passed in
+62.507 seconds with five requests: movement, exact append/revision/readback,
+original-note preservation, no rejected game action, no character write and
+verified canonical replay. This qualifies the requested interface operations,
+not self-authored lesson accuracy. No 100-episode run is recommended yet. The
+session ended within the one-hour authorization with no experiments running.
+
+
+### OpenAI comparison prepared — 2 December 2026
+
+The user claimed the ChatGPT-linked API benefit and confirmed that the existing
+OPENAI_API_KEY belongs to TARA. Added an isolated Responses API plain-command
+connector and GPT-6.2 Sol high-reasoning profile for the same Thief hard01 control.
+No forced brevity, per-response token cap, GLM sampling fields or hosted tools.
+Provider summaries are labeled as summaries and reasoning usage is recorded.
+The shared dungeon rules, strict command validation and notebook operations are
+unchanged. The interface check has an explicit official-endpoint-only remote
+opt-in. The user launches the check and subsequent two-episode calibration;
+preparation made no paid API calls. See [OpenAI setup](openai-dungeon-test.md).
+
+Validation: `mise run check` passed all gates and 761 tests (14 browser tests
+excluded; two existing SDK deprecation warnings). The focused mocked/offline
+suite passed 117 tests. OpenAI preflight made zero network requests. No browser
+code or game mechanics changed. `git diff --check` passed. Live account access,
+credit balance and model adherence still require the user-launched check.
+
+
+### First OpenAI live interface result — 2 December 2026
+
+The user-launched GPT-6.2 Sol check passed all exact memory and movement assertions
+in 10.969 seconds, five requests, 11,957 input tokens and 62 output tokens. Sealed
+integrity and canonical replay were independently verified. High reasoning was
+requested on all calls; the provider reported zero reasoning tokens for this
+literal-operation fixture. Autonomous gameplay and truthful self-authored lessons
+remain untested. The two-episode profile is ready for the user to launch with its
+monitor. Evidence: `results/interface-checks/20261202T010136464291Z/`.
+
+
+### OpenAI gameplay and longer follow-up — 2 December 2026
+
+The first two-episode OpenAI trial completed in 102.033 seconds without a win.
+Episode one cleared D1 and stopped alive at the 24-request ceiling; episode two
+used its note, died in D1 and revised the note. Actual reasoning use was reported
+(1,190 tokens); canonical replay passed. Three invalid commands were corrected.
+Prepared v2 with 60 gameplay requests per episode, 132 overall and larger
+cumulative token allowances; the two-episode and 25-minute ceilings remain.
+No live follow-up was launched by the assistant. See the result, limitations and
+user launch command in [OpenAI dungeon test](openai-dungeon-test.md#gameplay-result-and-v2-follow-up--2-december-2026).
+
+
+### Smaller OpenAI model prepared — 2 December 2026
+
+Prepared `experiments/pilot/openai-mini-thief-v1.json` using GPT-5.4 mini
+through the existing Responses connector. Preserves high reasoning, the same
+Thief hard01 dungeon, two episodes and all v2 budgets. This changes the model
+without changing game mechanics or imposing a per-response thinking cap.
+Live speed and gameplay success remain unverified; only the user launches.
+Model reference: https://developers.openai.com/api/docs/models/gpt-5.4-mini
+
+
+### Request cancellation repair — 2 December 2026
+
+Added phase deadlines around pending model requests and an independent process
+supervisor for finite live CLI batches. The prior incomplete mini run does not
+identify whether the transport, cancellation, sleep or terminal blocking caused
+the stall; no root cause is claimed. The user explicitly authorized one
+assistant-launched retry for this session, overriding the usual launch preference.
+
+
+### Verified retry after cancellation repair — 2 December 2026
+
+The explicitly authorized assistant-launched batch
+`openai-mini-timeout-fix-20261202` completed normally in 439.031 seconds.
+GPT-5.4 mini used high reasoning with unchanged two-episode budgets.
+Both episodes ended in combat death (D1, then C2); 33 game actions and
+41 model requests completed. No provider errors, invalid game actions or
+character writes occurred. Memory was appended after episode one and revised
+after episode two. Both choices were try_again; the two-episode ceiling ended
+the trial. This is a completed execution, not a dungeon victory.
+
+Median response time was 8.592 seconds, maximum 40.847 seconds. Reported usage
+was 384,302 total tokens, including 44,622 reasoning tokens. Sealed integrity
+passed and canonical replay verified both episodes and 35 operations with no
+divergence. The live run needed no watchdog intervention; fault-injection tests
+validate the cancellation paths, not this successful completion alone.
+
+`mise run check` passed 764 tests (14 browser tests excluded, two existing SDK
+deprecation warnings), lock checks, lint, formatting, types and hygiene.
+The run used idle-sleep prevention, released after completion. The original
+stall's exact cause remains unknown. No further live run was launched.

@@ -1,0 +1,17 @@
+[
+  {
+    "name": "integrated-scenario-proposal",
+    "base_commit": "2067f83a4647a9dc1c85cfdbb7f00fe65e23ac4e",
+    "patch": "integrated-scenario-proposal.patch"
+  },
+  {
+    "name": "original-reflection-prototype",
+    "base_commit": "130903bd42bed2a88228af8cc42fce0332231e10",
+    "patch": "original-reflection-prototype.patch"
+  },
+  {
+    "name": "bounded-reflection-run",
+    "base_commit": "130903bd42bed2a88228af8cc42fce0332231e10",
+    "patch": "bounded-reflection-run.patch"
+  }
+]

@@ -1,0 +1,48 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen13-lifecycle-abandon-20261130",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null,
+    "reasoning_history": "omit"
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": null,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 1200,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 1,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 12,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 900
+    },
+    "tool_validation_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Diagnostic lifecycle check, not experimental behavior evidence. One gameplay request deliberately triggers cutoff. Uses v13 reasoning-history omission.",
+  "protocol": "files-v8",
+  "prompt_suffix": "This is an interface validation, not a game-performance experiment. During gameplay call observe once. After the resource cutoff, test the free-abandonment path: call decide(choice=\"abandon\", reason=\"Diagnostic abandonment path check\"), then call decide(choice=\"confirm_abandon\", confirmation=the actual returned confirmation token). Do not read or write memory during this diagnostic. Do not choose try_again. /think",
+  "disclose_episode_limit": false
+}

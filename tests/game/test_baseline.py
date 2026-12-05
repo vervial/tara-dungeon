@@ -16,7 +16,10 @@ def digest(value):
 
 
 def normalized(value):
-    value = json.loads(json.dumps(value))
+    # Mechanics 0.2.1 changes the version label and fixes body-armor slot
+    # validation (covered separately). Preserve the v0.2.0 oracle for every
+    # other observation/event/RNG detail; do not regenerate the golden traces.
+    value = json.loads(json.dumps(value).replace('"version": "0.2.1"', '"version": "0.2.0"'))
     observation = value.get("observation", value)
     observation["character_file"] = "<character.json>"
     return value

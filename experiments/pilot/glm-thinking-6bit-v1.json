@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-thinking-6bit-v1",
+  "model": {
+    "name": "glm-4.7-flash-6bit-mlx",
+    "backend": "bionic-glm-thinking-text",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": null,
+    "reasoning_effort": null,
+    "reasoning_history": "preserve",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 36,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "GLM-4.7-Flash MLX 6-bit diagnostic using lmstudio-community/GLM-4.7-Flash-MLX-6bit, loaded as glm-4.7-flash-6bit-mlx with context 32768 and concurrency one on the existing M5 MLX runtime. Same template and architecture configuration as 4-bit except quantization bits. Thinking enabled, preserved history, repeat penalty 1.0, temperature 0.7/top_p 1.0; no brevity instruction or harness output-token cap. Existing two-episode/request/wall-time ceilings are operational controls, not limits on reasoning length. Same Thief hard01 control. Prepared for authorized live diagnosis; qualification is recorded in the separate evidence report.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

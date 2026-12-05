@@ -16,7 +16,12 @@ The working-tree Gitleaks step scans what Git would include: tracked files and
 untracked files that are not ignored. Ignored local files, such as `.env`, the
 Firecracker cache, and evaluator evidence under `results/`, stay out of that
 scan. A force-added ignored file is tracked, so it is scanned. The step copies
-those files to a temporary directory and removes it afterwards.
+those files to a temporary directory and removes it afterwards. The shared
+`scripts/scan_worktree.py` implementation works on macOS and Linux without GNU
+tar. It reads NUL-delimited Git paths, preserves spaces and newlines, and skips
+tracked files deleted from the working tree. The index scanner still checks
+staged content. Git, copy, and scanner failures stop the check. Submodule/directory
+entries fail explicitly rather than silently escaping the selected-file scope.
 
 The pre-commit Gitleaks builtin scans the Git index. Removing a secret from the
 working copy without restaging will still block the commit. Secret checks finish
@@ -69,3 +74,17 @@ pipeline at `1aafb03`, including runner-side scans, container checks, Chromium,
 and artifact upload, [passed on GitHub](https://github.com/vervial/tara-dungeon/actions/runs/44768812998).
 These results were recorded on the `ci/dagger` branch before the
 22 November port to `main`. See [CI evidence](ci.md#verification-status) and the [validation tool catalog](validation-tools.md) for the additional pre-push gate and its limits.
+
+
+## macOS portability verification, 30 November 2026
+
+The old working-tree step used GNU tar's `--ignore-failed-read`, unsupported by
+macOS tar. The portable Python snapshot replaces that dependency without skipping
+secret scanning. Tests cover real scanner rejection/redaction, ignored and
+force-added files, staged secrets, deleted tracked files, names containing spaces
+or newlines, and copy failures. The same tests run in Linux CI.
+
+`mise run check` passed natively on macOS: 336 tests passed, 12 browser tests
+excluded, and all lock, lint, formatting, type, hygiene, and Dagger-module checks
+passed. Linux-targeted type checking also passed. A Linux runtime/Firecracker
+boot and the peer's laptop were not tested in this session.

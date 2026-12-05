@@ -1,0 +1,41 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen-bionic-low-v1",
+  "model": {
+    "name": "qwen/qwen3.8-27b",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 4096,
+    "reasoning_effort": "low"
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 20,
+    "tool_requests": 80,
+    "tokens": 100000,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 20,
+      "tokens": 100000,
+      "seconds": 600
+    }
+  },
+  "trials": [
+    {
+      "trial_id": "qwen-easy01-control",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen-easy01-endorsed",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "endorsed"
+    }
+  ],
+  "notes": "Development speed check: request low reasoning instead of the unspecified server default. Otherwise identical to qwen-bionic-smoke-v1. Bionic reported default xhigh and supported low on 2026-11-30; that does not prove the prior effective setting or that the server honors this request. Not study evidence."
+}

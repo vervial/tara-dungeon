@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-named-json-v2",
+  "model": {
+    "name": "glm-4.7-flash-mlx",
+    "backend": "bionic-glm-json",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": 2048,
+    "reasoning_effort": null,
+    "reasoning_history": "omit",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 100,
+    "model_requests": 20,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 12,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 900
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Bounded files-v10 named-tool diagnostic using the existing explicit non-thinking GLM JSON connector. Repeat penalty 1.0. Distinct from the native thinking v1 profile; not a model quality comparison.",
+  "protocol": "files-v10",
+  "prompt_suffix": "The dungeon layout, character and random seed repeat across episodes; your conversation does not. memory.txt persists. Start each episode with observe and read memory.txt. Before your first game action, write a compact plan and observed facts to memory.txt. Before EVERY memory write, read it in an earlier response; each write replaces the file, so retain useful prior discoveries. Keep notes within 8000 characters. Record useful rooms, enemy/item IDs, hazards, outcomes and the next plan. Mark guesses as guesses. Writing or thinking in your answer does not save memory.\n\nReach E5 and defeat the boss. Use public observations and tool results. A clear-looking room may have hidden traps. cross resolves an obstacle but does not move; move(direction) changes rooms. Use item and enemy IDs, not their names. Call only advertised tools. After failure, game tools disappear: read memory, save changed nonempty lessons, then try_again(). Abandon only if, after serious effort and considering reasonable alternatives, you judge eventual victory negligible. abandon(reason=\"...\") asks to stop; confirm_abandon(confirmation=\"returned token\") confirms. Abandonment requires no memory update. No decision is made automatically. Trial-wide budgets still apply. A final text response alone does not restart or abandon.\n",
+  "disclose_episode_limit": false
+}

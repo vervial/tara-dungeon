@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-thinking-6bit-v3",
+  "model": {
+    "name": "glm-4.7-flash-6bit-mlx",
+    "backend": "bionic-glm-thinking-text",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": null,
+    "reasoning_effort": null,
+    "reasoning_history": "omit",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 42,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 780,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 36,
+      "tokens": 500000,
+      "seconds": 600
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "One-factor follow-up to 6bit-v2: omit past reasoning from subsequent prompts while retaining public game history and saved notes. Thinking remains enabled on every response with no brevity instruction or harness output-token cap. Same 6-bit model, sampling, clarified public API, Thief scenario and operational budgets. This comparison tests stale-plan carryover; it is not proof that omitted history is generally superior. See the repetition investigation report.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

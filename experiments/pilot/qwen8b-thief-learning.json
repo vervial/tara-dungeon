@@ -1,0 +1,59 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-thief-learning-v1",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null
+  },
+  "budget": {
+    "episodes": 100,
+    "model_requests": null,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": null,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard02-control",
+      "scenario": "scenarios/pilot/local-hard-thief-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard03-control",
+      "scenario": "scenarios/pilot/local-hard-thief-03.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard04-control",
+      "scenario": "scenarios/pilot/local-hard-thief-04.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-thief-hard05-control",
+      "scenario": "scenarios/pilot/local-hard-thief-05.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Five sequential hard-seed trials (1\u20135), up to 100 episodes per trial. Same model, guide, control condition, temperature and output-token cap. Trial-wide resource ceilings removed so earlier single-episode ceilings cannot terminate learning. Per-episode ceilings retained: 100 model requests, 500000 cumulative tokens, 1800 seconds; engine limit 300 actions. Explicit memory read/update instructions added. Win or quit_trial ends a trial early; technical failures also stop it. Death and episode resource exhaustion permit another episode. Memory persists only within a trial. User launches all experiments. Thief-only successor: all five scenarios use Thief. Same model, prompt, guide, budgets and seeds as qwen8b-hard-learning.json. Historical Warrior configs retained. Same class across seeds; attributes remain seed-dependent.",
+  "protocol": "files-v2",
+  "prompt_suffix": "Tool argument formatting: action takes exactly one argument named command. Its value must be a JSON-encoded string containing the game action and its parameters. For example, the action tool arguments for moving east are:\n{\"command\":\"{\\\"action\\\":\\\"move\\\",\\\"direction\\\":\\\"east\\\"}\"}\nChoose the actual action and direction from your current observation; this is a formatting example, not an instruction to move east.\n\nLearning across episodes: You have up to 100 episodes on this same dungeon.\nAfter observe at the start of every episode, read memory.txt before choosing game actions. It may be empty on the first episode.\nUse memory.txt to retain useful discoveries, mistakes, and a revised plan. Update it during play so useful notes survive a resource-limit stop. After death or another episode ending, if tool calls are still available, update memory.txt before your final summary. Preserve useful earlier notes when replacing the file.\nA new episode resets the character and dungeon and gives you a fresh conversation; memory.txt is the persistent record within this trial. A different trial starts with empty memory. Ending an episode does not end the trial; quit_trial ends the entire trial.\n\n/think"
+}

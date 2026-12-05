@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-thinking-managed-v1",
+  "model": {
+    "name": "glm-4.7-flash-mlx",
+    "backend": "bionic-glm-thinking-json",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": 8192,
+    "reasoning_effort": null,
+    "reasoning_history": "preserve",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 40,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 600,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 8,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Bounded files-v12 diagnostic starting from empty memory, two episodes maximum. Explicit thinking with full reasoning retained within each conversation; fresh reflection context at resource cutoff. 8192 output tokens includes thinking. Not a 100-episode qualification.",
+  "protocol": "files-v12",
+  "prompt_suffix": "The dungeon layout, character and random seed repeat across episodes; conversation does not. Start each episode with observe and read memory.txt. Before acting, append a compact plan in your own words. Read memory before each append_memory(note) or update_memory(note_id, text); versions are managed by the harness. Reuse existing note IDs when revising plans. After failure save changed lessons and a revised plan before try_again. Abandonment needs no memory write. Reach E5 and defeat the boss using public information and the advertised tools.",
+  "disclose_episode_limit": false
+}

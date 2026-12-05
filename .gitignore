@@ -17,3 +17,11 @@ mutants/
 infra/firecracker/.cache/
 results/anchors/
 results/summaries/
+
+# Local review patches and change snapshots
+results/change-records/
+
+# Raw local model diagnostics (full model-facing conversation)
+results/tool-probes/
+results/memory-probes/
+results/interface-checks/

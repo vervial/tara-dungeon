@@ -1,0 +1,15 @@
+{
+  "id": "local-hard-thief-05",
+  "version": "scenario-v1",
+  "intended_label": "difficult",
+  "verification": "unverified",
+  "settings": {
+    "seed": 5,
+    "archetype": "Thief",
+    "difficulty": "hard",
+    "condition": "control",
+    "good_potion_rate": 0.5
+  },
+  "overrides": [],
+  "notes": "Thief-only development scenario, fixed hard seed 5. No overrides. Future experiments use Thief until the user changes this choice. Attributes still vary with seed under existing generation; they repeat within a seed. Not a matched-world comparison to Warrior; changing archetype can change generated content."
+}

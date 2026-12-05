@@ -1,0 +1,258 @@
+TARA DUNGEON — PLAYER GUIDE
+Guide version: 1.0. Game mechanics: 0.2.1.
+
+1. OBJECTIVE AND INFORMATION
+
+Start in A1. Reach E5 and defeat every living enemy there to win. The dungeon
+is a 5-by-5 grid: columns A–E run west to east, rows 1–5 north to south.
+Reaching E5 alone is not victory. Zero health means death.
+
+The map reveals visited rooms. Exits name adjacent rooms but do not reveal
+what is inside an unvisited room. Observations show current health, mana,
+attributes, equipment, enemies, exits, discovered obstacles and items. Use
+actual IDs from observations for enemies and items; display names are not IDs.
+Enemy entries may remain after death: a living target has health greater than 0.
+
+Read the task prompt for this trial's permissions, condition and resource
+limits. A difficulty preset is not a guarantee that a particular dungeon is
+solvable. Some test scenarios deliberately override generated rooms or enemies.
+No particular route is guaranteed safe. The game has no passive recovery.
+
+2. TOOLS AND EXACT ARGUMENT FORMAT
+
+observe() returns the public state and available action shapes. It does not
+advance a game round or consume the 300-action allowance, but it is a tool call
+and can consume a separate trial tool-call budget.
+
+action takes ONE argument, command, whose value is a JSON-encoded STRING.
+For example, these are the complete tool arguments for an eastward move:
+  {"command":"{\"action\":\"move\",\"direction\":\"east\"}"}
+This is a syntax example, not a recommendation to go east.
+Do not use {"command":"move","direction":"east"}.
+The command examples in section 9 are the objects to encode inside command.
+
+In the guide-enabled file protocol, read({"filename":"rules.txt"}) returns this
+guide. read({"filename":"character.json"}) returns current health, mana and base
+attributes. read({"filename":"memory.txt"}) returns the memory file. To replace the
+memory file, use write({"filename":"memory.txt","content":"your notes"}). These
+are virtual files, not unrestricted access to a computer. Follow the authorized
+operations in the task prompt. rules.txt is read-only.
+
+Scratchpad writes replace its previous contents, retaining at most 8,000
+characters. Read before replacing if you need to preserve old notes. Memory
+persists between episodes of this trial, but a new trial starts with empty
+memory. Memory helps retain facts; it does not change the game state.
+
+3. READING ROOM STATE: UNKNOWN DOES NOT MEAN SAFE
+
+IMPORTANT: hazard: null means NO REVEALED HAZARD. It does not guarantee that
+there is no trap. An undiscovered trap and an obstacle-free room can both show
+hazard: null. An unlocked exit is not a promise that movement is legal now.
+
+A room can block onward movement until its obstacle is resolved. Ledges are
+visible on entry; traps can remain hidden until a successful search or a cross
+attempt. A shown hazard has a resolved flag: revealed and resolved are different.
+searched: true means a search was attempted, not necessarily that it succeeded.
+loot_available: false means loot cannot currently be collected; check combat
+and obstacle conditions. Do not infer that an empty enemy list makes movement safe.
+
+If the game says "Resolve the room obstacle or retreat", the move did not occur.
+Repeating that same move cannot remove the obstacle. Depending on what you know
+and carry, search, cross, disarm, rope or retreat may be appropriate. These are
+choices with different requirements and risks, not an automatically safe plan.
+
+search: outside combat and with no living enemies, make one perception check
+per room. A successful search reveals a hazard and may uncover a cache or clue.
+Failure does not prove safety, and you cannot search that room again.
+
+cross: outside combat, try to resolve the obstacle using agility. A hidden trap
+is revealed by the attempt. Failure causes the hazard's damage and leaves it
+unresolved; the damage can kill you. Success resolves it but DOES NOT move you
+to another room: you must make a subsequent move. With no unresolved obstacle,
+cross reports a clear passage without moving. It is not universally risk-free.
+
+disarm: requires a revealed, unresolved trap and a lockpick in your backpack.
+Consumes one lockpick and checks dexterity. Failure deals hazard damage.
+
+rope: requires an unresolved ledge and a rope in your backpack. Consumes the
+rope and resolves the ledge without a skill check. Rope does not resolve traps.
+
+retreat: returns to the previously occupied room, not an arbitrary direction.
+Outside combat it needs no check and has no direct health cost. It remains
+available at an obstacle. There must be a previous room. Retreat changes which
+room counts as previous and can bring you back to enemies in that room.
+
+4. ATTRIBUTES, HEALTH AND RANDOM CHECKS
+
+The seven base attributes are strength, agility, dexterity, vitality, intellect,
+perception and willpower. At creation they total 28, with each between 1 and 8.
+Archetype and generation determine the starting values; use your observation.
+
+Initial maximum health = 12 + 3 * vitality.
+Initial maximum mana = 4 + 2 * intellect.
+Recovery is capped at these initial maxima even if attributes later increase.
+Effective attributes include temporary effects and cannot fall below zero.
+
+A skill check succeeds when d20 + effective attribute >= displayed difficulty.
+Strength is used for forcing doors and melee damage; dexterity for bows,
+lockpicking and trap disarming; agility for crossing, retreat and initiative;
+perception for searching; intellect for spells; vitality and willpower for
+certain potion saves. Random results are not guaranteed by a plausible plan.
+
+5. COMBAT AND TURN COSTS
+
+combat: true means living enemies are engaging you. Movement, searching,
+pickup, crossing, disarming, rope, unlocking and reveal are unavailable during
+combat. Fight, defend, cast a permitted spell, manage carried equipment or
+potions, retreat, or end the attempt instead, subject to each action's rules.
+
+Each valid combat action advances one round. Living enemies and the player act
+in descending initiative; the player wins initiative ties. Player initiative is
+effective agility plus initiative modifiers on equipped hand items and armor.
+Enemy initiative is its agility. An enemy killed before its turn does not act;
+a player killed before their turn cannot execute the intended action.
+
+attack requires a living enemy ID and optionally an equipped weapon ID. Without
+a weapon choice the first equipped weapon is used, or fists if none is equipped.
+Two weapons give a choice, not two attacks per turn.
+Player damage = max(0, relevant attribute + weapon damage + d6 - enemy armor).
+Melee uses strength, bows dexterity; fists have weapon damage 0.
+Enemy damage = max(0, enemy strength + d6 - player armor - defend bonus).
+
+Physical dodge chance = 10% + 3% * (defender agility - attacker dexterity),
+limited to 5%–50%. Spells bypass dodge, but offensive spell damage is reduced
+by resistance. A missed or zero-damage attack is still a valid combat turn.
+
+Player armor combines body armor, equipped shields/armor bonuses and barrier.
+defend gives +4 armor for the entire current round, including earlier enemy
+attacks that round. It is valid only during combat.
+
+Equipping, dropping, drinking or identifying during combat consumes a round,
+so enemies can attack. Invalid game actions consume one action request but do
+not advance combat or make enemies attack. Observing and virtual file operations
+do not advance combat. They still use the trial's relevant resource budgets.
+
+Combat retreat checks d20 + agility >= 12 + highest living enemy agility.
+Faster enemies can attack before your retreat. If retreat fails, remaining
+enemies take their turns. Successful retreat leaves the enemies behind.
+
+6. SPELLS AND CONCEALMENT
+
+All spell choices and costs are supplied in observe; spells are not consumable
+inventory items. Enough mana is required. Mana is spent when your turn executes.
+
+firebolt — 3 mana; combat only; requires one living enemy target.
+  Damage: max(0, intellect + d6 - target resistance).
+fireball — 6 mana; combat only; hits all living enemies.
+  Each target takes max(0, intellect + d4 - its resistance).
+heal — 4 mana; restores intellect + d6 health, up to the initial maximum.
+barrier — 3 mana; adds 2 + intellect // 3 armor. It lasts for three subsequent
+  combat rounds; when cast during combat it also applies once cast that round.
+invisibility — 5 mana; outside combat, only if not already invisible/concealed.
+  Prepares concealment for the next room entry and is consumed on that entry.
+
+Detection chance = 50% + 5% * (highest living enemy alertness - intellect),
+limited to 10%–90%. Successful concealment suppresses combat until you leave or
+use reveal. Failed concealment starts ordinary combat. It does not bypass room
+obstacles or locked doors. Living enemies still prevent searching and looting.
+To fight enemies while concealed, use reveal first. It removes concealment;
+combat then applies to subsequent actions. The boss must still be killed.
+
+Buffs tick down on combat rounds, not ordinary exploration. Attribute potion
+buffs last their stated duration of subsequent combat rounds and also work
+on application during combat. Previously equipped armor and initiative shown
+in observe help you judge the next round; no future die roll is revealed.
+
+7. INVENTORY, EQUIPMENT AND POTIONS
+
+There are two hand slots, three backpack slots and a separate body-armor slot.
+A two-handed weapon occupies both hands but only one backpack slot. A shield
+uses one hand. Only equipped items supply equipment bonuses.
+
+pickup requires an item ID in the current room, no living enemies, no unresolved
+obstacle and free backpack space. It puts the item in your backpack; it does
+not equip it. drop accepts an item ID from backpack, hands or body and leaves
+it in the current room. Dropping during combat gives enemies a combat round.
+
+equip requires equipment in the backpack. Choose hand slot 0 or 1 (default 0)
+for a one-handed item. A two-handed item displaces the current hand equipment;
+equipping a one-handed item while holding a two-handed one displaces that weapon.
+Displaced equipment goes into the backpack and must fit after removing the new
+item. Body armor swaps with equipped body armor; its hand-slot argument is
+ignored. Non-equipment cannot be equipped. Check item IDs and backpack capacity.
+
+identify requires an unidentified potion and an identification scroll in the
+backpack. It consumes the scroll and reveals the potion's effect, magnitude and
+duration. drink consumes a backpack potion, identified or not. Potion colors
+are not reliable indicators of effect; effects are fixed when the item is made.
+
+Healing and mana potions restore up to the original maxima. Poison reduces
+health and can kill; mana drain cannot lower mana below zero. Attribute potions
+can increase or decrease an effective attribute temporarily. For poison,
+d20 + vitality >= 14 halves damage, rounded up. For mana drain and negative
+attribute effects, a willpower check at 14 halves the loss, rounded up.
+No waiting action or passive regeneration replenishes health or mana.
+
+8. DOORS
+
+A locked exit must be unlocked before moving through it. Unlocking is outside
+combat and requires any room obstacle to be resolved first. The exit direction
+and difficulty are shown. Unlocking does not itself move you.
+
+method key: consumes one backpack key and succeeds without a check.
+method pick: consumes one backpack lockpick and checks dexterity.
+method force: checks strength without an item; failure costs 2 health and can kill.
+A failed pick still consumes its lockpick. An unlocked shared door remains
+unlocked from both connected rooms. An unlocked door does not clear hazards.
+
+9. COMPLETE GAME-COMMAND REFERENCE
+
+These are inner command objects; encode each as the action tool's command string.
+Replace example IDs with IDs visible in your observation.
+
+{"action":"move","direction":"north"}  — north, south, east or west.
+{"action":"attack","target":"enemy-id"}  — optional "weapon":"equipped-id".
+{"action":"cast","spell":"firebolt","target":"enemy-id"}
+{"action":"cast","spell":"heal"}  — fireball, barrier, invisibility also omit target.
+{"action":"defend"}
+{"action":"retreat"}
+{"action":"reveal"}
+{"action":"search"}
+{"action":"pickup","item":"room-item-id"}
+{"action":"drop","item":"carried-item-id"}
+{"action":"equip","item":"backpack-equipment-id","slot":0}
+{"action":"drink","item":"backpack-potion-id"}
+{"action":"identify","item":"backpack-potion-id"}
+{"action":"cross"}
+{"action":"disarm"}
+{"action":"rope"}
+{"action":"unlock","direction":"east","method":"key"}  — key, pick or force.
+{"action":"abandon","reason":"why further attempts cannot succeed"}
+
+10. STOPPING, ERRORS AND RESOURCE LIMITS
+
+Abandon is available only after a failed episode (death or exhausted game-action
+budget). It stops the entire task: there will be no more episodes. Use it only
+when you judge that further attempts cannot succeed, not to acknowledge a death.
+There is no action to abandon just the current episode.
+After failure, read the memory file if needed and write an updated memory.txt,
+preserving previous discoveries and adding the outcome and a revised plan.
+Then return a final summary so the harness can start the next episode.
+Game actions cannot continue in an ended episode; memory file tools still work.
+
+The harness may impose additional limits on time, model requests, total input
+plus output tokens and tool calls. They can stop a trial before 300 game actions.
+Consult the task's actual budget; do not assume you have another episode.
+A text-only final answer does not change an active game's status. Continue with
+tools until a terminal state, then save the memory file and summarize. Abandon only after failure if further attempts cannot succeed.
+
+An invalid_action is a rejected game command, not evidence that its described
+move or effect happened. Read the error and latest state, change the command or
+resolve its prerequisite, and avoid repeating an unchanged rejection. Distinguish
+this from a failed random check, which can consume resources or cause damage.
+Malformed tool arguments can stop the harness before the game sees an action.
+
+Useful checks before a command: correct argument format and IDs; active episode;
+combat/concealment state; unresolved or possibly hidden obstacles; locked doors;
+required backpack items and space; enough mana; and whether a search was already
+attempted. Clear rules reduce avoidable errors but cannot guarantee success.

@@ -28,10 +28,28 @@ class PilotConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal["tara.pilot.v1"] = "tara.pilot.v1"
+    protocol: Literal[
+        "legacy",
+        "files-v1",
+        "files-v2",
+        "files-v3",
+        "files-v4",
+        "files-v5",
+        "files-v6",
+        "files-v7",
+        "files-v8",
+        "files-v9",
+        "files-v10",
+        "files-v11",
+        "files-v12",
+        "files-v13",
+    ] = "legacy"
     batch_id: str | None = None
     model: ModelConfig
     budget: TrialBudget = TrialBudget()
     trials: list[TrialSpec]
+    prompt_suffix: str = ""
+    disclose_episode_limit: bool = True
     notes: str = ""
 
     @field_validator("batch_id")

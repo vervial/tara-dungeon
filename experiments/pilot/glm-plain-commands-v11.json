@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-plain-commands-v11",
+  "model": {
+    "name": "glm-4.7-flash-mlx",
+    "backend": "bionic-glm-text",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": 1024,
+    "reasoning_effort": "none",
+    "reasoning_history": "omit",
+    "top_p": 1.0,
+    "repeat_penalty": 1.1,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 36,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 360,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 90
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 60
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Sampling calibration after v10 greedy generation repeated until its token cap. Same shared layout v3, line grammar, public evidence, memory gate, scenario, condition and bounded two-episode budgets. Temperature 0.7, top_p 1.0, repeat_penalty 1.1. A single matched failed-prompt probe returned a valid action with these settings; that does not qualify reliability or factual memory. Historical failed variants are preserved.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

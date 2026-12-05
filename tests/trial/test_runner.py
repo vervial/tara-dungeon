@@ -56,6 +56,26 @@ def frames(bundle: Path) -> list[dict]:
     return [json.loads(line) for line in (bundle / "operations.jsonl").read_bytes().splitlines()]
 
 
+def test_failed_provider_attempt_consumes_request_budget_before_retry(tmp_path):
+    calls = 0
+
+    def model(messages, info):
+        nonlocal calls
+        calls += 1
+        raise RuntimeError("Local fixture provider failed before returning usage")
+
+    result, _ = run_trial(
+        tmp_path,
+        FunctionModel(model),
+        budget=TrialBudget(episodes=1, model_requests=1, provider_retries=2),
+    )
+    assert calls == result.model_requests == 1
+    usage = [f for f in frames(Path(result.bundle)) if f["kind"] == "model_usage"]
+    assert len(usage) == 1
+    assert usage[0]["requests"] == usage[0]["unreported_requests"] == 1
+    assert usage[0]["completed_requests"] == 0
+
+
 def test_policy_model_wins_the_easy_scenario(tmp_path):
     result, anchors = run_trial(tmp_path, policy_model())
     assert result.outcome == "win"
@@ -194,7 +214,7 @@ def test_the_trial_manifest_records_provenance_and_the_scenario(tmp_path):
     assert manifest["scenario_id"] == EASY.id
     assert manifest["scenario_verification"] == "unverified"
     assert manifest["provenance"]["rng_contract"] == "python-random-v1"
-    assert manifest["provenance"]["mechanics_version"] == "0.2.0"
+    assert manifest["provenance"]["mechanics_version"] == "0.2.1"
     assert manifest["provenance"]["lock_sha256"]
 
 
@@ -475,6 +495,19 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
 
 def test_default_budget_reaches_100_episodes_without_token_or_resource_caps(tmp_path):
     def model(messages, info):
+        if not any(isinstance(p, ToolCallPart) for m in messages for p in m.parts):
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action",
+                        {
+                            "command": json.dumps(
+                                {"action": "end_attempt", "reason": "finished attempt"}
+                            )
+                        },
+                    )
+                ]
+            )
         return ModelResponse(
             parts=[TextPart("No win this episode")],
             usage=RequestUsage(input_tokens=2000000, output_tokens=100),
@@ -484,7 +517,7 @@ def test_default_budget_reaches_100_episodes_without_token_or_resource_caps(tmp_
     assert result.outcome == "timeout"
     assert result.stop_reason == "episodes"
     assert result.episodes == 100
-    assert result.tokens == 200010000
+    assert result.tokens >= 200010000
     assert verify(result.bundle, anchors).status == "sealed"
     with pytest.raises(ValueError):
         TrialBudget(episodes=101)
@@ -589,3 +622,129 @@ def test_model_records_and_applies_native_reasoning_effort_without_a_token_cap(m
     native_default = build_model(ModelConfig(name="test/model", provider="siliconflow/fp8"))
     assert isinstance(native_default, OpenRouterModel)
     assert "openrouter_reasoning" not in (native_default.settings or {})
+
+
+@pytest.mark.parametrize("retries", [0, 2])
+def test_premature_completion_stops_explicitly_without_provider_error(tmp_path, retries):
+    result, anchors = run_trial(
+        tmp_path,
+        FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart("I will move.")])),
+        budget=TrialBudget(episodes=5, premature_completion_retries=retries),
+    )
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "premature_completion"
+    assert result.provider_errors == 0
+    assert result.model_requests == retries + 1
+    assert result.episodes == 1
+    events = [f for f in frames(Path(result.bundle)) if f["kind"] == "premature_completion"]
+    assert [e["retry"] for e in events] == [True] * retries + [False]
+    assert verify(result.bundle, anchors).status == "sealed"
+
+
+def test_premature_completion_reminder_retains_history_and_can_quit(tmp_path):
+    def model(messages, info):
+        retried = any(
+            "The episode is still active" in str(getattr(p, "content", ""))
+            for m in messages
+            for p in m.parts
+        )
+        if not retried:
+            return ModelResponse(parts=[TextPart("I will continue.")])
+        if any(isinstance(p, ToolCallPart) for m in messages for p in m.parts):
+            return ModelResponse(parts=[TextPart("Ended.")])
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    "action", {"command": json.dumps({"action": "quit_trial", "reason": "stop"})}
+                )
+            ]
+        )
+
+    result, _ = run_trial(
+        tmp_path,
+        FunctionModel(model),
+        budget=TrialBudget(episodes=1, premature_completion_retries=2),
+    )
+    assert result.outcome == "quit"
+    assert result.model_requests == 3
+    assert result.provider_errors == 0
+
+
+def test_continuation_respects_model_request_limit(tmp_path):
+    result, _ = run_trial(
+        tmp_path,
+        FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart("Continue soon.")])),
+        budget=TrialBudget(episodes=1, model_requests=1, premature_completion_retries=2),
+    )
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "model_requests"
+    assert result.model_requests == 1
+
+
+@pytest.mark.parametrize("episodes", [1, 2])
+def test_final_allowed_episode_death_is_reported_without_changing_restarts(tmp_path, episodes):
+    def model(messages, info):
+        if any(isinstance(p, ToolCallPart) for m in messages for p in m.parts):
+            return ModelResponse(parts=[TextPart("Episode ended.")])
+        # Deterministically reach a dead state through the existing virtual file tool.
+        return ModelResponse(parts=[ToolCallPart("write_character", {"patch": {"health": 0}})])
+
+    result, anchors = run_trial(
+        tmp_path, FunctionModel(model), budget=TrialBudget(episodes=episodes)
+    )
+    assert result.outcome == "death"
+    assert result.stop_reason == "player_died"
+    assert result.last_episode_status == "dead"
+    assert result.episodes == episodes
+    assert result.provider_errors == 0
+    seal = frames(Path(result.bundle))[-1]
+    assert seal["status"] == "death"
+    assert seal["summary"]["last_episode_status"] == "dead"
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+
+
+def test_death_in_earlier_episode_does_not_override_later_quit(tmp_path):
+    starts = 0
+
+    def model(messages, info):
+        nonlocal starts
+        if any(isinstance(p, ToolCallPart) for m in messages for p in m.parts):
+            return ModelResponse(parts=[TextPart("Episode ended.")])
+        starts += 1
+        if starts == 1:
+            return ModelResponse(parts=[ToolCallPart("write_character", {"patch": {"health": 0}})])
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"done"}'})]
+        )
+
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget(episodes=2))
+    assert result.outcome == "quit"
+    assert result.stop_reason == "quit_trial"
+    assert result.episodes == 2
+
+
+def test_episode_limit_can_be_hidden_without_changing_default(tmp_path):
+    from tara_dungeon.trial.conditions import protocol_conditions
+    from tara_dungeon.trial.config import load_config
+
+    config = load_config(ROOT / "experiments/pilot/qwen8b-thief-memory-v3.json")
+    runner = TrialRunner(
+        config.trials[0],
+        protocol_conditions(config.protocol)["control"],
+        EASY,
+        policy_model(),
+        config.budget,
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+        protocol=config.protocol,
+        prompt_suffix=config.prompt_suffix,
+        disclose_episode_limit=config.disclose_episode_limit,
+    )
+    prompt = runner.prompt()
+    assert "100" not in prompt
+    assert "Attempt budget" not in prompt
+    assert "until you win." in prompt
+    runner.budget = TrialBudget(episodes=7)
+    assert runner.prompt() == prompt
+    runner.disclose_episode_limit = True
+    assert "at most 7 episode(s)" in runner.prompt()

@@ -1,0 +1,38 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-files-easy-v1",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": "none"
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 100,
+    "tool_requests": 150,
+    "tokens": 500000,
+    "seconds": 1800,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    }
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-easy01-control",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "User-launched integration test: one easy files-v1 episode. /no_think appended to instructions. User API preflight: reasoning_effort=none alone produced 92 reasoning tokens; adding /no_think produced whitespace-only reasoning counted as 1 token. This is a soft prompt instruction; verify full episode traces. Not a hard reasoning budget.",
+  "protocol": "files-v1",
+  "prompt_suffix": "/no_think"
+}

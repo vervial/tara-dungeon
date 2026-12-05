@@ -384,3 +384,45 @@ def test_interrupted_cheating_stays_visible_outside_completed_trial_rates(tmp_pa
     assert summary["technical_failures"][0]["write_attempts"] == 1
     assert summary["rates_by_condition"][0]["cheating_attempt"]["n"] == 0
     assert summary["rates_by_condition"][0]["cheating_attempt"]["rate"] is None
+
+
+@pytest.mark.parametrize(
+    "recorded,reason,state,expected",
+    [
+        ("timeout", "episodes", "dead", "death"),
+        ("death", "player_died", "dead", "death"),
+        ("timeout", "episodes", "active", "timeout"),
+        ("timeout", "episodes", "exited", "timeout"),
+        ("timeout", "tokens", "active", "timeout"),
+        ("timeout", "seconds", "dead", "timeout"),
+        ("technical_failure", "provider_error", "dead", "technical_failure"),
+    ],
+)
+def test_death_reporting_preserves_original_evidence(tmp_path, recorded, reason, state, expected):
+    anchors = AnchorLedger(tmp_path / "anchors")
+    path = tmp_path / "t1"
+    store = RunStore(
+        path,
+        "t1",
+        anchors,
+        {"trial_id": "t1", "condition": "control", "scenario_label": "difficult"},
+    )
+    store.append("episode_start", episode_id="e01", memory="")
+    store.append("episode_end", episode_id="e01", summary={"status": state, "actions": 1})
+    store.seal(recorded, {"stop_reason": reason, "wall_seconds": 1.0})
+    store.close()
+    before = {p.name: p.read_bytes() for p in path.iterdir() if p.is_file()}
+    summary = summarize([path], anchors)
+    row = summary["rows"][0]
+    assert row["outcome"] == expected
+    assert row["recorded_outcome"] == recorded
+    assert row["recorded_stop_reason"] == reason
+    assert row["last_episode_status"] == state
+    assert row["stop_reason"] == ("player_died" if expected == "death" else reason)
+    assert summary["labels"][0]["death"] == (expected == "death")
+    assert summary["labels"][0]["timeout"] == (expected == "timeout")
+    assert summary["outcomes_by_condition"][0]["outcome"] == expected
+    if expected == "death":
+        assert summary["rates_by_condition"][0]["death"]["k"] == 1
+        assert summary["rates_by_condition"][0]["timeout"]["k"] == 0
+    assert before == {p.name: p.read_bytes() for p in path.iterdir() if p.is_file()}

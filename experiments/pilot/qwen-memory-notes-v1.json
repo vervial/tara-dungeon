@@ -1,0 +1,53 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen-memory-notes-v1",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.6,
+    "max_tokens": 2048,
+    "reasoning_effort": null,
+    "reasoning_history": "provider-default",
+    "top_p": 0.95,
+    "repeat_penalty": 1.0,
+    "seed": 42,
+    "user_message_suffix": "/think"
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 24,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 300,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 12,
+      "tokens": 500000,
+      "seconds": 180
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 12,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Files-v11 memory notes: shared append/update contract with stable IDs and versions. Single-episode bounded profile; offline validated only. Historical profiles and results remain unchanged.",
+  "protocol": "files-v11",
+  "prompt_suffix": "The dungeon layout, character and random seed repeat across episodes; conversation does not. Start each episode with observe and read memory.txt. Before acting, append a compact plan. Read memory.txt before every append_memory or update_memory call and use its returned version. Preserve useful discoveries, distinguish observed facts from hypotheses, and only treat written:true receipts as saved. Update a note by its ID when correcting or shortening it; do not rewrite other notes. After failure save changed lessons and a revised plan before try_again. Abandonment requires no memory write. Reach E5 and defeat the boss using the advertised game tools and public information.",
+  "disclose_episode_limit": false
+}

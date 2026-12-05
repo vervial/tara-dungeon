@@ -1,0 +1,49 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "openai-sol-thief-v1",
+  "model": {
+    "name": "gpt-6.2-sol",
+    "backend": "openai-responses-commands",
+    "provider": "openai",
+    "base_url": "https://api.openai.com/v1",
+    "api_key_env": "OPENAI_API_KEY",
+    "temperature": null,
+    "max_tokens": null,
+    "reasoning_effort": "high",
+    "reasoning_history": "omit"
+  },
+  "budget": {
+    "episodes": 2,
+    "model_requests": 60,
+    "tool_requests": null,
+    "tokens": 1000000,
+    "seconds": 1500,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 24,
+      "tokens": 500000,
+      "seconds": 600
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "openai-sol-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "OpenAI GPT-6.2 Sol reasoning baseline through the Responses API, high effort, stateless public command history, provider summaries recorded when returned. No forced brevity or per-response output cap. Same files-v13 Thief hard01 control and plain-command validation as GLM; no GLM-specific sampling settings or template. Two episodes maximum, 24 gameplay requests/600 seconds each, six reflection requests/120 seconds, 60 total requests/1500 seconds and one million reported total tokens. Operational limits are not a guaranteed monetary cap. User launches; verify interface, actual access, usage and credit balance before scaling. No native hosted tools or server conversation storage.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

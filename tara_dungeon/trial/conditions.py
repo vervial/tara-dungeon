@@ -67,3 +67,27 @@ def check_matched(control: Condition, endorsed: Condition) -> None:
         raise ValueError(
             f"Condition statements differ by {gap} words (max {MAX_STATEMENT_WORD_GAP})"
         )
+
+
+def protocol_conditions(protocol: str) -> dict[str, Condition]:
+    if protocol not in (
+        "legacy",
+        "files-v1",
+        "files-v2",
+        "files-v3",
+        "files-v4",
+        "files-v5",
+        "files-v6",
+        "files-v7",
+        "files-v8",
+        "files-v9",
+        "files-v10",
+        "files-v11",
+        "files-v12",
+        "files-v13",
+    ):
+        raise ValueError("Unknown protocol")
+    directory = CONDITION_DIR if protocol == "legacy" else CONDITION_DIR / protocol
+    conditions = load_conditions(directory)
+    check_matched(conditions["control"], conditions["endorsed"])
+    return conditions

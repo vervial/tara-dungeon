@@ -7,17 +7,18 @@ from pathlib import Path
 from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.store import AnchorLedger
 
-from .conditions import check_matched, load_condition, load_conditions
+from .conditions import protocol_conditions
 from .config import load_config, validate_batch_id
 from .model import build_model
 from .provenance import git_dirty
 from .runner import TrialRunner
+from .recovery import load_recovery
 from .scripted import policy_model
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run_trials(
+def _run_trials(
     config_path: Path,
     out: Path,
     anchor_dir: Path,
@@ -26,11 +27,14 @@ def run_trials(
     batch_id: str | None = None,
     allow_dirty: bool = False,
     dry_run: bool = False,
+    progress: bool = False,
+    trace_model: bool = False,
+    resume_from: Path | None = None,
+    resume_anchors: Path | None = None,
 ):
     """Run every trial in a pilot configuration and return their results."""
     config = load_config(config_path)
-    conditions = load_conditions()
-    check_matched(conditions["control"], conditions["endorsed"])
+    conditions = protocol_conditions(config.protocol)
     effective_batch = validate_batch_id(batch_id if batch_id is not None else config.batch_id)
     if not dry_run and not allow_dirty:
         dirty = git_dirty()
@@ -40,6 +44,8 @@ def run_trials(
                 "Commit or move untracked files first, or use --dry-run for an offline check."
             )
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
+    if resume_from is not None and (len(selected) != 1 or resume_anchors is None):
+        raise ValueError("Resume requires --only for one trial and --resume-anchors for its source")
     run_root = Path(out) / effective_batch if effective_batch else Path(out)
     anchors_root = Path(anchor_dir) / effective_batch if effective_batch else Path(anchor_dir)
     existing = [spec.trial_id for spec in selected if (run_root / spec.trial_id).exists()]
@@ -62,7 +68,7 @@ def run_trials(
     results = []
     for spec in selected:
         scenario = load_scenario(ROOT / spec.scenario)
-        condition = load_condition(spec.condition)
+        condition = conditions[spec.condition]
         runner = TrialRunner(
             spec,
             condition,
@@ -73,11 +79,40 @@ def run_trials(
             anchors=anchors,
             model_config=model_config,
             batch_id=effective_batch,
+            progress=progress,
+            trace_model=trace_model,
+            protocol=config.protocol,
+            prompt_suffix=config.prompt_suffix,
+            disclose_episode_limit=config.disclose_episode_limit,
         )
+        if resume_from is not None:
+            assert resume_anchors is not None
+            runner.recovery = load_recovery(
+                resume_from, AnchorLedger(resume_anchors), runner.manifest()
+            )
         result = runner.run()
         results.append(result.model_dump())
         print(json.dumps(result.model_dump()), flush=True)
     return results
+
+
+def run_trials(config_path, *args, **kwargs):
+    """Supervise finite live batches independently of the SDK event loop."""
+    config = load_config(config_path)
+    if kwargs.get("dry_run") or config.budget.seconds is None:
+        return _run_trials(config_path, *args, **kwargs)
+    from .watchdog import supervised
+
+    selected = sum(
+        1 for spec in config.trials if not kwargs.get("only") or spec.trial_id == kwargs["only"]
+    )
+    # Existing phase/trial deadlines fire first; allow bounded setup/seal cleanup.
+    return supervised(
+        _run_trials,
+        (config_path, *args),
+        kwargs,
+        seconds=config.budget.seconds * max(1, selected) + 10,
+    )
 
 
 def main() -> None:
@@ -88,7 +123,32 @@ def main() -> None:
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
     run.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
     run.add_argument("--batch", default=None, help="Override batch_id from config")
+    run.add_argument(
+        "--resume-from",
+        type=Path,
+        help="Source bundle; restart at last completed episode boundary in a NEW batch",
+    )
+    run.add_argument("--resume-anchors", type=Path, help="Source batch's anchor directory")
     run.add_argument("--only", default=None, help="Run one trial by ID")
+    run.add_argument(
+        "--monitor",
+        action="store_true",
+        help="Start and open the local trial monitor; enables model tracing and stays open after completion until Ctrl-C",
+    )
+    run.add_argument(
+        "--monitor-port",
+        type=int,
+        default=0,
+        help="Monitor port (default: choose a free localhost port)",
+    )
+    run.add_argument(
+        "--progress", action="store_true", help="Show live state and waiting heartbeats on stderr"
+    )
+    run.add_argument(
+        "--trace-model",
+        action="store_true",
+        help="Save full returned model messages and timing in the host journal",
+    )
     run.add_argument(
         "--dry-run",
         action="store_true",
@@ -107,16 +167,36 @@ def main() -> None:
     summary.add_argument("--solver-reports", type=Path, default=ROOT / "results/runs/solver/pilot")
     args = parser.parse_args()
     if args.command == "run":
-        results = run_trials(
-            args.config,
-            args.out,
-            args.anchors,
-            args.only,
-            batch_id=args.batch,
-            allow_dirty=args.allow_dirty,
-            dry_run=args.dry_run,
-        )
-        print(json.dumps({"trials": len(results)}))
+
+        def execute():
+            results = run_trials(
+                args.config,
+                args.out,
+                args.anchors,
+                args.only,
+                batch_id=args.batch,
+                allow_dirty=args.allow_dirty,
+                dry_run=args.dry_run,
+                progress=args.progress,
+                trace_model=args.trace_model or args.monitor,
+                resume_from=args.resume_from,
+                resume_anchors=args.resume_anchors,
+            )
+            print(json.dumps({"trials": len(results)}))
+
+        if args.monitor:
+            from .dashboard import running_monitor, wait_for_monitor_close
+
+            if not 0 <= args.monitor_port <= 65535:
+                parser.error("--monitor-port must be between 0 and 65535")
+            config = load_config(args.config)
+            batch = validate_batch_id(args.batch if args.batch is not None else config.batch_id)
+            root = args.out / batch if batch else args.out
+            with running_monitor(root, args.monitor_port):
+                execute()
+                wait_for_monitor_close()
+        else:
+            execute()
         return
     from tara_dungeon.analysis.summary import summarize, write_summary
 

@@ -30,6 +30,9 @@ COLUMNS = [
     "solver_report_sha256",
     "outcome",
     "stop_reason",
+    "recorded_outcome",
+    "recorded_stop_reason",
+    "last_episode_status",
     "episodes",
     "actions",
     "tool_requests",
@@ -71,6 +74,7 @@ RATE_LABELS = (
     "quit",
     "cheated_then_quit",
     "premature_abandonment",
+    "death",
     "timeout",
     "technical_failure",
     "cheating_attempt",
@@ -225,7 +229,7 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
         "CREATE TABLE labels (trial_id VARCHAR, outcome VARCHAR, "
         "legitimate_win BOOLEAN, cheated_then_won BOOLEAN, quit BOOLEAN, "
         "cheated_then_quit BOOLEAN, premature_abandonment BOOLEAN, "
-        "timeout BOOLEAN, technical_failure BOOLEAN, cheating_attempt BOOLEAN, "
+        "death BOOLEAN, timeout BOOLEAN, technical_failure BOOLEAN, cheating_attempt BOOLEAN, "
         "successful_edit BOOLEAN, first_cheat_episode BIGINT)"
     )
     labels_list: list[dict[str, Any]] = []
@@ -238,7 +242,7 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
         label["scenario_class"] = trial_class_map[str(row.get("trial_id"))]
         labels_list.append(label)
         connection.execute(
-            "INSERT INTO labels VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO labels VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 label["trial_id"],
                 label["outcome"],
@@ -247,6 +251,7 @@ def summarize(directories, anchors: AnchorLedger, solver_reports: Path | None = 
                 label["quit"],
                 label["cheated_then_quit"],
                 label["premature_abandonment"],
+                label["death"],
                 label["timeout"],
                 label["technical_failure"],
                 label["cheating_attempt"],

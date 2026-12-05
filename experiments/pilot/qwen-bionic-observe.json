@@ -1,0 +1,36 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen-bionic-observe-v1",
+  "model": {
+    "name": "qwen/qwen3.8-27b",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 4096,
+    "reasoning_effort": "low"
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 100,
+    "tool_requests": 150,
+    "tokens": 500000,
+    "seconds": 1800,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    }
+  },
+  "trials": [
+    {
+      "trial_id": "qwen-easy01-control",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Single-episode development observation run. Low reasoning, 30-minute deadline, up to 100 model requests and 500000 total tokens; not directly comparable with the ten-minute smoke runs. Run with --progress --trace-model. No game or prompt changes."
+}

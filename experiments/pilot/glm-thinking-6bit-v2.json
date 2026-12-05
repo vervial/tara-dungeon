@@ -1,0 +1,52 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "glm-thinking-6bit-v2",
+  "model": {
+    "name": "glm-4.7-flash-6bit-mlx",
+    "backend": "bionic-glm-thinking-text",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.7,
+    "max_tokens": null,
+    "reasoning_effort": null,
+    "reasoning_history": "preserve",
+    "top_p": 1.0,
+    "repeat_penalty": 1.0,
+    "seed": 42
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 42,
+    "tool_requests": null,
+    "tokens": null,
+    "seconds": 780,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 36,
+      "tokens": 500000,
+      "seconds": 600
+    },
+    "premature_completion_retries": 2,
+    "reflection": {
+      "model_requests": 6,
+      "tokens": 150000,
+      "tool_requests": 20,
+      "seconds": 120
+    },
+    "tool_validation_retries": 2,
+    "tool_correction_policy": "consecutive"
+  },
+  "trials": [
+    {
+      "trial_id": "glm47-thief-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-thief-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "GLM 6-bit follow-up after clarifying optional loot, movement, drinking and exit difficulty in the public API/guide. Same thinking/sampling/history/model settings as 6bit-v1. One Thief hard01 episode with up to 600 seconds and 36 requests for gameplay, plus the existing 120-second reflection ceiling inside a 780-second total operational ceiling. No brevity instruction, separate reasoning budget or harness response-token cap. This is a diagnostic, not qualification for 100 episodes; see the repetition investigation report for observed results.",
+  "protocol": "files-v13",
+  "prompt_suffix": "",
+  "disclose_episode_limit": false
+}

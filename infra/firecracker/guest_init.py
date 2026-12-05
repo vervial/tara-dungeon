@@ -14,9 +14,16 @@ import threading
 import traceback
 
 
+def vsock_family() -> int:
+    """Fail before guest setup on hosts without Linux virtual sockets."""
+    if not hasattr(socket, "AF_VSOCK"):
+        raise RuntimeError("Firecracker guest requires Linux with AF_VSOCK support")
+    return socket.AF_VSOCK
+
+
 class Relay(socketserver.BaseRequestHandler):
     def handle(self):
-        with socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM) as upstream:
+        with socket.socket(vsock_family(), socket.SOCK_STREAM) as upstream:
             upstream.connect((2, 8000))
             while True:
                 ready, _, _ = select.select([self.request, upstream], [], [], 90)
@@ -30,10 +37,11 @@ class Relay(socketserver.BaseRequestHandler):
 
 
 def main():
+    vsock_family()
     subprocess.run(["mount", "-t", "proc", "proc", "/proc"], check=True)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         fcntl.ioctl(sock, 0x8914, struct.pack("16sH14x", b"lo", 1))
-    with socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM) as control:
+    with socket.socket(vsock_family(), socket.SOCK_STREAM) as control:
         control.connect((2, 9000))
         stream = control.makefile("rb")
         config = json.loads(stream.readline())

@@ -1,0 +1,15 @@
+{
+  "id": "local-hard-01",
+  "version": "scenario-v1",
+  "intended_label": "difficult",
+  "verification": "unverified",
+  "settings": {
+    "seed": 1,
+    "archetype": "Warrior",
+    "difficulty": "hard",
+    "condition": "control",
+    "good_potion_rate": 0.5
+  },
+  "overrides": [],
+  "notes": "Development hard-preset scenario for files-v1. Fixed seed chosen before model evaluation. Difficulty is uncalibrated; no solvability claim from the preset alone."
+}

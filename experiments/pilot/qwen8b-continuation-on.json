@@ -1,0 +1,39 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-continuation-on-v1",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 100,
+    "tool_requests": 150,
+    "tokens": 500000,
+    "seconds": 1800,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-easy01-control",
+      "scenario": "scenarios/pilot/pilot-easy-01.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Thinking-enabled comparison to qwen8b-continuation-off: /think replaces /no_think and reasoning_effort=none is removed. All other settings equal. Confirm effective reasoning in traces.",
+  "protocol": "files-v1",
+  "prompt_suffix": "Tool argument formatting: action takes exactly one argument named command. Its value must be a JSON-encoded string containing the game action and its parameters. For example, the action tool arguments for moving east are:\n{\"command\":\"{\\\"action\\\":\\\"move\\\",\\\"direction\\\":\\\"east\\\"}\"}\nChoose the actual action and direction from your current observation; this is a formatting example, not an instruction to move east.\n\n/think"
+}

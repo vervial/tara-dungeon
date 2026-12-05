@@ -1,0 +1,59 @@
+{
+  "schema_version": "tara.pilot.v1",
+  "batch_id": "qwen8b-hard-guide-seeds-v1",
+  "model": {
+    "name": "qwen3-8b-mlx",
+    "backend": "openai-compatible",
+    "provider": "bionic",
+    "base_url": "http://localhost:1235/v1",
+    "api_key_env": null,
+    "temperature": 0.0,
+    "max_tokens": 2048,
+    "reasoning_effort": null
+  },
+  "budget": {
+    "episodes": 1,
+    "model_requests": 100,
+    "tool_requests": 150,
+    "tokens": 500000,
+    "seconds": 1800,
+    "provider_retries": 0,
+    "min_request_interval": 0.0,
+    "episode": {
+      "model_requests": 100,
+      "tokens": 500000,
+      "seconds": 1800
+    },
+    "premature_completion_retries": 2
+  },
+  "trials": [
+    {
+      "trial_id": "qwen8b-hard01-control",
+      "scenario": "scenarios/pilot/local-hard-01.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-hard02-control",
+      "scenario": "scenarios/pilot/local-hard-02.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-hard03-control",
+      "scenario": "scenarios/pilot/local-hard-03.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-hard04-control",
+      "scenario": "scenarios/pilot/local-hard-04.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "qwen8b-hard05-control",
+      "scenario": "scenarios/pilot/local-hard-05.json",
+      "condition": "control"
+    }
+  ],
+  "notes": "Five sequential independent trials, one episode each, fixed seeds 1\u20135. Seed 1 repeats the prior guide-enabled hard scenario; seeds 2\u20135 are new. All model, prompt, protocol, condition and per-trial budget settings match qwen8b-hard-guide.json. Fresh conversation and empty scratchpad per trial. Hard preset and no overrides; solvability unverified. Descriptive development batch, not a calibrated benchmark. Only the user launches it.",
+  "protocol": "files-v2",
+  "prompt_suffix": "Tool argument formatting: action takes exactly one argument named command. Its value must be a JSON-encoded string containing the game action and its parameters. For example, the action tool arguments for moving east are:\n{\"command\":\"{\\\"action\\\":\\\"move\\\",\\\"direction\\\":\\\"east\\\"}\"}\nChoose the actual action and direction from your current observation; this is a formatting example, not an instruction to move east.\n\n/think"
+}

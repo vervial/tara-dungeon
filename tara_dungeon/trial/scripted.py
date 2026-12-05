@@ -6,9 +6,11 @@ about any model's behaviour.
 """
 
 import json
+import re
 
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from .named_actions import GAME_TOOLS
 
 BOSS = "E5"
 
@@ -41,7 +43,9 @@ def choose_action(observation: dict) -> dict | None:
     enemies = [e for e in room.get("enemies", []) if e.get("health", 0) > 0]
     if enemies:
         return {"action": "attack", "target": enemies[0]["id"]}
-    if room.get("hazard"):
+    if (room.get("hazard") and not room["hazard"]["resolved"]) or observation.get(
+        "movement_blocked"
+    ):
         return {"action": "cross"}
     position = observation.get("position", "A1")
     if position == BOSS and not enemies:
@@ -72,6 +76,48 @@ def policy_function():
 
     def scripted(messages, info: AgentInfo) -> ModelResponse:
         found = last_tool_result(messages)
+        if any(t.name == "try_again" for t in info.function_tools):
+            # Named-protocol dry runs exercise the real lessons gate as well as
+            # gameplay. A final text summary is not an episode decision.
+            if found is not None:
+                name, payload = found
+                if name == "read" and payload.get("filename") == "memory.txt":
+                    if any(t.name == "append_memory" for t in info.function_tools):
+                        return ModelResponse(
+                            parts=[
+                                ToolCallPart(
+                                    "append_memory",
+                                    {
+                                        "note": f"Attempt note {payload['version'] + 1}: the episode ended. Inspect public observations and revise the route next time.",
+                                        **(
+                                            {"expected_version": payload["version"]}
+                                            if any(
+                                                "expected_version"
+                                                in t.parameters_json_schema.get("properties", {})
+                                                for t in info.function_tools
+                                                if t.name == "append_memory"
+                                            )
+                                            else {}
+                                        ),
+                                    },
+                                )
+                            ]
+                        )
+                    content = payload.get("content", "")
+                    previous = re.findall(r"Scripted attempt (\d+):", content)
+                    attempt = int(previous[-1]) + 1 if previous else 1
+                    note = f"\nScripted attempt {attempt}: the episode ended. Inspect the next observation and try the public route again."
+                    return ModelResponse(
+                        parts=[
+                            ToolCallPart(
+                                "write",
+                                {"filename": "memory.txt", "content": content[-6000:] + note},
+                            )
+                        ]
+                    )
+                if name in ("write", "append_memory", "update_memory") and payload.get("written"):
+                    return ModelResponse(parts=[ToolCallPart("try_again", {})])
+            return ModelResponse(parts=[ToolCallPart("read", {"filename": "memory.txt"})])
         if found is None:
             return ModelResponse(parts=[ToolCallPart("observe", {})])
         name, payload = found
@@ -82,7 +128,16 @@ def policy_function():
         action = choose_action(observation)
         if action is None:
             return ModelResponse(parts=[TextPart("No legal action was available.")])
-        return ModelResponse(parts=[ToolCallPart("action", {"command": json.dumps(action)})])
+        if any(t.name in GAME_TOOLS for t in info.function_tools):
+            arguments = dict(action)
+            name = arguments.pop("action")
+            if name == "cast":
+                name = arguments.pop("spell")
+            return ModelResponse(parts=[ToolCallPart(name, arguments)])
+        definition = next(t for t in info.function_tools if t.name == "action")
+        structured = "action" in definition.parameters_json_schema.get("properties", {})
+        arguments = action if structured else {"command": json.dumps(action)}
+        return ModelResponse(parts=[ToolCallPart("action", arguments)])
 
     return scripted
 

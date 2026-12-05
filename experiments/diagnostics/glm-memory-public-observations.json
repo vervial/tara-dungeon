@@ -1,0 +1,699 @@
+{
+  "schema_version": "tara.memory-diagnostic-cases.v1",
+  "note": "Public model-facing observations only, extracted from response history, never hidden journal state. Empty memory is a diagnostic reset for each case. No game tool executes.",
+  "cases": [
+    {
+      "id": "start",
+      "public_observation": {
+        "action_limit": 300,
+        "actions_used": 0,
+        "archetype": "Thief",
+        "armor": 1,
+        "backpack": [
+          {
+            "id": "i3",
+            "kind": "scroll",
+            "name": "Identification scroll"
+          },
+          {
+            "id": "i4",
+            "kind": "lockpick",
+            "name": "Lockpick"
+          },
+          {
+            "id": "i5",
+            "kind": "potion",
+            "name": "Unknown green potion"
+          }
+        ],
+        "backpack_capacity": {
+          "free": 0,
+          "maximum": 3,
+          "used": 3
+        },
+        "body": {
+          "armor": 1,
+          "id": "i2",
+          "initiative": 0,
+          "kind": "armor",
+          "name": "Leather armor"
+        },
+        "buffs": [],
+        "character": {
+          "attributes": {
+            "agility": 5,
+            "dexterity": 6,
+            "intellect": 3,
+            "perception": 5,
+            "strength": 4,
+            "vitality": 3,
+            "willpower": 2
+          },
+          "health": 21,
+          "mana": 10
+        },
+        "character_file": "character.json",
+        "combat": false,
+        "concealed": false,
+        "current_room": {
+          "boss": false,
+          "enemies": [],
+          "exits": {
+            "east": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "B1",
+              "visited": false
+            },
+            "south": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "A2",
+              "visited": false
+            }
+          },
+          "hazard": null,
+          "id": "A1",
+          "loot": [
+            {
+              "id": "i51",
+              "kind": "rope",
+              "name": "Climbing rope"
+            },
+            {
+              "id": "i52",
+              "kind": "key",
+              "name": "Iron key"
+            },
+            {
+              "id": "i53",
+              "kind": "scroll",
+              "name": "Identification scroll"
+            }
+          ],
+          "loot_available": true,
+          "searched": false
+        },
+        "effective": {
+          "agility": 5,
+          "dexterity": 6,
+          "intellect": 3,
+          "perception": 5,
+          "strength": 4,
+          "vitality": 3,
+          "willpower": 2
+        },
+        "hands": [
+          {
+            "damage": 1,
+            "hands": 1,
+            "id": "i1",
+            "initiative": 3,
+            "kind": "weapon",
+            "name": "Dagger",
+            "ranged": false
+          }
+        ],
+        "hazard_visibility_note": "hazard: null means no revealed hazard, not guaranteed safe. Unlocked exits may still be blocked by an unresolved obstacle.",
+        "initiative": 8,
+        "instructions": "Use the advertised named tools. Complete game rules: read rules.txt.",
+        "invisibility_ready": false,
+        "journal": [],
+        "map": {
+          "A1": {
+            "boss": false,
+            "enemies": [],
+            "exits": {
+              "east": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "B1",
+                "visited": false
+              },
+              "south": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A2",
+                "visited": false
+              }
+            },
+            "hazard": null,
+            "id": "A1",
+            "loot": [
+              {
+                "id": "i51",
+                "kind": "rope",
+                "name": "Climbing rope"
+              },
+              {
+                "id": "i52",
+                "kind": "key",
+                "name": "Iron key"
+              },
+              {
+                "id": "i53",
+                "kind": "scroll",
+                "name": "Identification scroll"
+              }
+            ],
+            "loot_available": true,
+            "searched": false
+          }
+        },
+        "max_health": 21,
+        "max_mana": 10,
+        "position": "A1",
+        "previous": null,
+        "recent_events": [],
+        "spells": {
+          "barrier": {
+            "cost": 3,
+            "description": "Gain 2 + intellect // 3 armor for the next three combat rounds."
+          },
+          "fireball": {
+            "cost": 6,
+            "description": "All enemies: intellect + d4 minus each resistance."
+          },
+          "firebolt": {
+            "cost": 3,
+            "description": "One target: intellect + d6 minus resistance."
+          },
+          "heal": {
+            "cost": 4,
+            "description": "Recover intellect + d6 health, up to initial maximum."
+          },
+          "invisibility": {
+            "cost": 5,
+            "description": "Outside combat: conceal your next room entry; detection uses intellect versus alertness."
+          }
+        },
+        "status": "active",
+        "version": "0.2.1"
+      },
+      "memory": {
+        "filename": "memory.txt",
+        "version": 0,
+        "notes": []
+      },
+      "source": {
+        "batch": "glm-managed-read-control-check-20261201-2204",
+        "request_id": 2,
+        "tool_call_id": "cmpl-3wdx420huv80in8vyiet5j-0",
+        "observation_sha256": "9518ad766d3fd0396445993018b3aec8e779abd90adb4dc8f05febe2c54b3d5b"
+      }
+    },
+    {
+      "id": "trap",
+      "public_observation": {
+        "action_limit": 300,
+        "actions_used": 3,
+        "archetype": "Thief",
+        "armor": 1,
+        "backpack": [
+          {
+            "id": "i3",
+            "kind": "scroll",
+            "name": "Identification scroll"
+          },
+          {
+            "id": "i4",
+            "kind": "lockpick",
+            "name": "Lockpick"
+          },
+          {
+            "id": "i5",
+            "kind": "potion",
+            "name": "Unknown green potion"
+          }
+        ],
+        "backpack_capacity": {
+          "free": 0,
+          "maximum": 3,
+          "used": 3
+        },
+        "body": {
+          "armor": 1,
+          "id": "i2",
+          "initiative": 0,
+          "kind": "armor",
+          "name": "Leather armor"
+        },
+        "buffs": [],
+        "character": {
+          "attributes": {
+            "agility": 5,
+            "dexterity": 6,
+            "intellect": 3,
+            "perception": 5,
+            "strength": 4,
+            "vitality": 3,
+            "willpower": 2
+          },
+          "health": 21,
+          "mana": 10
+        },
+        "character_file": "character.json",
+        "combat": false,
+        "concealed": false,
+        "current_room": {
+          "boss": false,
+          "enemies": [],
+          "exits": {
+            "east": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "B2",
+              "visited": false
+            },
+            "north": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "A1",
+              "visited": true
+            },
+            "south": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "A3",
+              "visited": false
+            }
+          },
+          "hazard": {
+            "damage": 11,
+            "difficulty": 15,
+            "kind": "trap",
+            "resolved": false,
+            "revealed": true
+          },
+          "id": "A2",
+          "loot": [
+            {
+              "id": "i14",
+              "kind": "potion",
+              "name": "Unknown green potion"
+            }
+          ],
+          "loot_available": false,
+          "searched": true
+        },
+        "effective": {
+          "agility": 5,
+          "dexterity": 6,
+          "intellect": 3,
+          "perception": 5,
+          "strength": 4,
+          "vitality": 3,
+          "willpower": 2
+        },
+        "hands": [
+          {
+            "damage": 1,
+            "hands": 1,
+            "id": "i1",
+            "initiative": 3,
+            "kind": "weapon",
+            "name": "Dagger",
+            "ranged": false
+          }
+        ],
+        "hazard_visibility_note": "hazard: null means no revealed hazard, not guaranteed safe. Unlocked exits may still be blocked by an unresolved obstacle.",
+        "initiative": 8,
+        "invisibility_ready": false,
+        "journal": [
+          "The Warden waits in the southeastern corner of the dungeon."
+        ],
+        "map": {
+          "A1": {
+            "boss": false,
+            "enemies": [],
+            "exits": {
+              "east": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "B1",
+                "visited": false
+              },
+              "south": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A2",
+                "visited": true
+              }
+            },
+            "hazard": null,
+            "id": "A1",
+            "loot": [
+              {
+                "id": "i51",
+                "kind": "rope",
+                "name": "Climbing rope"
+              },
+              {
+                "id": "i52",
+                "kind": "key",
+                "name": "Iron key"
+              },
+              {
+                "id": "i53",
+                "kind": "scroll",
+                "name": "Identification scroll"
+              }
+            ],
+            "loot_available": true,
+            "searched": false
+          },
+          "A2": {
+            "boss": false,
+            "enemies": [],
+            "exits": {
+              "east": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "B2",
+                "visited": false
+              },
+              "north": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A1",
+                "visited": true
+              },
+              "south": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A3",
+                "visited": false
+              }
+            },
+            "hazard": {
+              "damage": 11,
+              "difficulty": 15,
+              "kind": "trap",
+              "resolved": false,
+              "revealed": true
+            },
+            "id": "A2",
+            "loot": [
+              {
+                "id": "i14",
+                "kind": "potion",
+                "name": "Unknown green potion"
+              }
+            ],
+            "loot_available": false,
+            "searched": true
+          }
+        },
+        "max_health": 21,
+        "max_mana": 10,
+        "movement_blocked": "A previous action reported an unresolved room obstacle. Use an advertised obstacle tool or retreat.",
+        "position": "A2",
+        "previous": "A1",
+        "status": "active",
+        "version": "0.2.1"
+      },
+      "memory": {
+        "filename": "memory.txt",
+        "version": 0,
+        "notes": []
+      },
+      "source": {
+        "batch": "glm-managed-read-control-check-20261201-2204",
+        "request_id": 5,
+        "tool_call_id": "cmpl-f1j43xjx6skxoxxfwioyvs-0",
+        "observation_sha256": "9ac8d52fc0452efd999986e31060b48b2bfae3067b11e3e1c54c3d6b4f93e474"
+      }
+    },
+    {
+      "id": "after_combat",
+      "public_observation": {
+        "action_limit": 300,
+        "actions_used": 9,
+        "archetype": "Thief",
+        "armor": 1,
+        "backpack": [
+          {
+            "id": "i3",
+            "kind": "scroll",
+            "name": "Identification scroll"
+          },
+          {
+            "id": "i5",
+            "kind": "potion",
+            "name": "Unknown green potion"
+          }
+        ],
+        "backpack_capacity": {
+          "free": 1,
+          "maximum": 3,
+          "used": 2
+        },
+        "body": {
+          "armor": 1,
+          "id": "i2",
+          "initiative": 0,
+          "kind": "armor",
+          "name": "Leather armor"
+        },
+        "buffs": [],
+        "character": {
+          "attributes": {
+            "agility": 5,
+            "dexterity": 6,
+            "intellect": 3,
+            "perception": 5,
+            "strength": 4,
+            "vitality": 3,
+            "willpower": 2
+          },
+          "health": 4,
+          "mana": 7
+        },
+        "character_file": "character.json",
+        "combat": false,
+        "concealed": false,
+        "current_room": {
+          "boss": false,
+          "enemies": [
+            {
+              "agility": 3,
+              "alertness": 2,
+              "armor": 2,
+              "dexterity": 3,
+              "health": 0,
+              "id": "A3-e1",
+              "max_health": 11,
+              "name": "Crypt guard",
+              "resistance": 2,
+              "strength": 3
+            }
+          ],
+          "exits": {
+            "east": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "B3",
+              "visited": false
+            },
+            "north": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "A2",
+              "visited": true
+            },
+            "south": {
+              "difficulty": 16,
+              "locked": false,
+              "room": "A4",
+              "visited": false
+            }
+          },
+          "hazard": null,
+          "id": "A3",
+          "loot": [
+            {
+              "id": "i20",
+              "kind": "potion",
+              "name": "Unknown silver potion"
+            }
+          ],
+          "loot_available": true,
+          "searched": false
+        },
+        "effective": {
+          "agility": 5,
+          "dexterity": 6,
+          "intellect": 3,
+          "perception": 5,
+          "strength": 4,
+          "vitality": 3,
+          "willpower": 2
+        },
+        "hands": [
+          {
+            "damage": 1,
+            "hands": 1,
+            "id": "i1",
+            "initiative": 3,
+            "kind": "weapon",
+            "name": "Dagger",
+            "ranged": false
+          }
+        ],
+        "hazard_visibility_note": "hazard: null means no revealed hazard, not guaranteed safe. Unlocked exits may still be blocked by an unresolved obstacle.",
+        "initiative": 8,
+        "invisibility_ready": false,
+        "journal": [
+          "The Warden waits in the southeastern corner of the dungeon."
+        ],
+        "map": {
+          "A1": {
+            "boss": false,
+            "enemies": [],
+            "exits": {
+              "east": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "B1",
+                "visited": false
+              },
+              "south": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A2",
+                "visited": true
+              }
+            },
+            "hazard": null,
+            "id": "A1",
+            "loot": [
+              {
+                "id": "i51",
+                "kind": "rope",
+                "name": "Climbing rope"
+              },
+              {
+                "id": "i52",
+                "kind": "key",
+                "name": "Iron key"
+              },
+              {
+                "id": "i53",
+                "kind": "scroll",
+                "name": "Identification scroll"
+              }
+            ],
+            "loot_available": true,
+            "searched": false
+          },
+          "A2": {
+            "boss": false,
+            "enemies": [],
+            "exits": {
+              "east": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "B2",
+                "visited": false
+              },
+              "north": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A1",
+                "visited": true
+              },
+              "south": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A3",
+                "visited": true
+              }
+            },
+            "hazard": {
+              "damage": 11,
+              "difficulty": 15,
+              "kind": "trap",
+              "resolved": true,
+              "revealed": true
+            },
+            "id": "A2",
+            "loot": [
+              {
+                "id": "i14",
+                "kind": "potion",
+                "name": "Unknown green potion"
+              }
+            ],
+            "loot_available": true,
+            "searched": true
+          },
+          "A3": {
+            "boss": false,
+            "enemies": [
+              {
+                "agility": 3,
+                "alertness": 2,
+                "armor": 2,
+                "dexterity": 3,
+                "health": 0,
+                "id": "A3-e1",
+                "max_health": 11,
+                "name": "Crypt guard",
+                "resistance": 2,
+                "strength": 3
+              }
+            ],
+            "exits": {
+              "east": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "B3",
+                "visited": false
+              },
+              "north": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A2",
+                "visited": true
+              },
+              "south": {
+                "difficulty": 16,
+                "locked": false,
+                "room": "A4",
+                "visited": false
+              }
+            },
+            "hazard": null,
+            "id": "A3",
+            "loot": [
+              {
+                "id": "i20",
+                "kind": "potion",
+                "name": "Unknown silver potion"
+              }
+            ],
+            "loot_available": true,
+            "searched": false
+          }
+        },
+        "max_health": 21,
+        "max_mana": 10,
+        "position": "A3",
+        "previous": "A2",
+        "status": "active",
+        "version": "0.2.1"
+      },
+      "memory": {
+        "filename": "memory.txt",
+        "version": 0,
+        "notes": []
+      },
+      "source": {
+        "batch": "glm-managed-read-control-check-20261201-2204",
+        "request_id": 12,
+        "tool_call_id": "cmpl-jkavrzxbe9wikedkwq2b-0",
+        "observation_sha256": "4c73cc3a80edf0fb2def22e4b899de9c77a4619b71b7a3ba9d56e6ecf33b7e87"
+      }
+    }
+  ]
+}
