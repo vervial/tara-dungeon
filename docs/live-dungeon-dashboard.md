@@ -1,0 +1,90 @@
+# Live dungeon dashboard and local launcher
+
+The dashboard reads an existing trial journal and shows the dungeon, episode
+outcomes and elapsed times, character state, recorded model responses, and audit
+history. It cannot make game actions or model calls. Its compact header keeps the
+connection status, trial identity, sound toggle, and episode tiles above the game.
+
+## Open an existing trial
+
+After the normal repository setup, run:
+
+```sh
+mise run pilot:monitor -- --journal results/runs/BATCH/TRIAL/operations.jsonl
+```
+
+Open the private localhost link printed by the command. The server binds only to
+`127.0.0.1`; API access requires its per-machine token and rejects cross-site and
+nonlocal host requests. Do not share the token, runtime state, or evaluator
+journal. The token and source selection are ignored under `.tara-tools/monitor/`.
+Use `--port 56224` if the default port is occupied. Ctrl-C stops only the monitor.
+The optional Langfuse link assumes a separately configured local service on port
+3000; Langfuse is not required to view the dungeon.
+
+Each episode tile shows outcome and elapsed time. Timing comes from
+journal `elapsed_seconds` at episode start and end, including reflection performed before episode close. The active timer estimates time since the last record only while the
+journal writer holds its lock. A stopped writer freezes the displayed duration;
+older journals use recorded model-call time marked “≈” with an explanatory
+tooltip. If neither timing source exists, the tile shows “Time unavailable”. Recovered journals retain
+the original recorded elapsed offset. This is elapsed trial time, not provider
+billing or cumulative token latency.
+
+The monitor checks canonical journal ordering and hashes while reading complete
+frames. It waits for partial writes and reports chain errors. This operational
+check does not replace verification against the separate host anchor ledger.
+Only recorded provider reasoning is displayed, after a response completes.
+
+## Prepare a portable launcher
+
+```sh
+mise run experiment -- init
+```
+
+This creates local settings and a token without starting a trial. Review
+`.tara-tools/template.json` and `scenario.json`. The shipped example uses a
+30-episode Ranger control trial, whole-trial reflection, character edits, and
+explicit request/time/action ceilings. It retains the locally prepared modified
+seed-300 scenario; consult solver evidence before making feasibility claims.
+Set your provider credentials through the repository's documented local `.env`.
+
+Only the user launches model experiments from their terminal:
+
+```sh
+mise run experiment -- start
+```
+
+The launcher requires a clean checkout, records its commit, creates a fresh batch
+with a UTC timestamp, opens the read-only dashboard, and logs runner output.
+Ctrl-C requests checkpoint saving. Existing journals and anchors are preserved.
+
+In separate terminals:
+
+```sh
+mise run experiment -- progress
+mise run experiment -- cot
+mise run experiment -- monitor
+```
+
+Watchers follow the current batch and automatically switch after the next launch.
+`--once` prints existing records and exits. CoT means saved provider-returned
+reasoning/text; it is not a token-stream view.
+
+To explicitly recover an interrupted trial after reviewing its checkpoint:
+
+```sh
+mise run experiment -- resume --from-batch BATCH
+```
+
+Recovery uses the original configuration and validated anchors, copies into a
+new batch, and continues after the saved action. Read
+`experiments/main/README.md` for recovery limitations. The launcher depends on
+the episode-limit and checkpoint-recovery PRs; the standalone monitor can read
+existing current-format journals.
+
+## Verification
+
+`mise run check` includes synthetic-journal timing, partial-write, authentication,
+read-only HTTP boundary, and fake-runner launcher tests. `mise run test-browser`
+checks episode selection, duration labels, compact desktop layout, and mobile
+width. Screenshots go to ignored `artifacts/browser/live-monitor/`. No live model
+experiment is required for these checks.
