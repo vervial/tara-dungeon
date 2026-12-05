@@ -481,6 +481,7 @@ def run_trials(
             "trial_id": spec.trial_id,
             "condition": spec.condition,
             "condition_sha256": conditions[spec.condition].sha256,
+            "agent_contract_version": spec.agent_contract_version,
             "scenario_sha256": load_scenario(ROOT / spec.scenario).sha256(),
             "budget": config.budget.model_dump(),
             "model": config.model.model_dump(),

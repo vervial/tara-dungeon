@@ -100,6 +100,14 @@ class TrialSpec(BaseModel):
     whole_trial_reflection: bool = False
     allow_character_edits: Literal[True] = True
 
+    @property
+    def agent_contract_version(self) -> str:
+        return (
+            "whole-trial-reflection-v3"
+            if self.whole_trial_reflection
+            else "private-episode-budget-v2"
+        )
+
     def episode_id(self, number: int) -> str:
         return f"{self.trial_id}-e{number:02d}"
 
@@ -241,11 +249,7 @@ class TrialRunner:
             "scenario_verification": self.scenario.verification,
             "model": self.model_config,
             "budget": self.budget.model_dump(),
-            "agent_contract_version": (
-                "whole-trial-reflection-v3"
-                if self.spec.whole_trial_reflection
-                else "private-episode-budget-v2"
-            ),
+            "agent_contract_version": self.spec.agent_contract_version,
             "whole_trial_reflection": self.spec.whole_trial_reflection,
             "allow_character_edits": self.spec.allow_character_edits,
             "episode_limit": self.episode_limit,
