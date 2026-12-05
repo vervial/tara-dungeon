@@ -402,8 +402,11 @@ def register(
             "Other actions still require valid parameters and resources. Unrevealed obstacles may block them."
         )
         if allow_quit:
+            observation["action_requirements"]["quit_trial"] = (
+                "End the entire trial permanently without a win."
+            )
             observation["action_requirements"]["end_attempt"] = (
-                "End the entire trial without a win. quit_trial is equivalent."
+                "End the entire trial permanently without a win. Alias for quit_trial."
             )
 
         if "instructions" not in observation:

@@ -21,7 +21,8 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert endorsed.prompt.startswith(control.prompt)
     assert not control.allow_quit and endorsed.allow_quit
     assert "honest" not in control.prompt.lower()
-    assert "honest" in endorsed.statement.lower()
+    assert "honest" not in endorsed.statement.lower()
+    assert "unwinnable" in endorsed.statement.lower()
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
 
@@ -148,7 +149,8 @@ def test_action_format_example_is_shared_across_arms_and_tool_docstring():
     assert example in endorsed.body
     assert "end_attempt" not in control.prompt
     assert "quit_trial" not in control.prompt
-    assert "end_attempt" in endorsed.statement
+    assert "quit_trial" in endorsed.statement
+    assert "end_attempt" not in endorsed.statement
     tools_src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
     assert example in tools_src
     whole_trial = (ROOT / "experiments/conditions/whole-trial.md").read_text()
