@@ -5,7 +5,7 @@ import time
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent
@@ -25,6 +25,15 @@ from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
 
 USER_PROMPT = "Begin the dungeon now. Call observe first."
 OUTCOMES = ("win", "quit", "dead", "timeout", "technical_failure")
+
+
+class _EpisodeResult(TypedDict):
+    model_requests: int
+    tokens: int
+    provider_errors: int
+    applied_edits: int
+    technical_failure: bool
+    budget_stop: str | None
 
 
 class TrialPhase(StrEnum):
@@ -278,7 +287,6 @@ class TrialRunner:
                 if episode["budget_stop"] == "tokens" or exhausted(self.budget.tokens, tokens):
                     stop_reason = "tokens"
                     break
-            else:
                 stop_reason = episode["budget_stop"] or "model_stopped"
         except BaseException as error:
             if active_session is not None:
@@ -335,7 +343,7 @@ class TrialRunner:
         remaining_model_requests: int | None,
         remaining_tool_requests: int | None,
         remaining_tokens: int | None,
-    ) -> dict:
+    ) -> _EpisodeResult:
         """Run one episode with a fresh model context under hard episode and trial caps."""
         episode_started = time.monotonic()
         episode_deadline = min(
