@@ -14,6 +14,19 @@ than starting another life. The journal records each `active_episode_stop`;
 the count survives provider retries and checkpoint recovery. Both conditions
 use this rule; permitted quits and terminal game outcomes remain valid.
 
+Gameplay system messages contain only experiment instructions, including the
+condition and how to treat episode evidence. The initial user message contains
+the episode number, prior action count, scratchpad, and (for whole-trial
+reflection) previous episode summaries and reflections. Retries and checkpoint
+recovery retain that user message instead of adding the evidence to system
+instructions. Reflection already uses system instructions with user-role evidence.
+
+This separation is recorded as `whole-trial-reflection-v4` for reflection pilots
+and `private-episode-budget-v3` for standard trials, in both arms. Earlier
+versions embedded episode context in system instructions. Resume, continuation,
+and checkpoint recovery reject mismatched contract versions; use a fresh batch
+for the new protocol. Existing bundles remain unchanged and replayable.
+
 Each module owns one decision:
 
 | Module | Owns |

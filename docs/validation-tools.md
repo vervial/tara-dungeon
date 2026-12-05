@@ -32,6 +32,12 @@ pins Python development packages. The Dagger SDK has a separate lock under
 
 ## Which command to run
 
+The trial tests include offline OpenRouter request inspection for both arms:
+experiment instructions must be system-role content, while scratchpad,
+reflection history, and progress must be user-role content. Regression tests
+also cover provider retries, checkpoint recovery, and rejection of resume or
+continuation across agent-contract versions. These checks make no live model calls.
+
 1. Run `mise run setup` in each checkout to install tools, dependencies, and hooks.
 2. Run `mise run solver:setup` to align the isolated solver with mise's pinned
    Python, then `mise run check` during development for fast native feedback.

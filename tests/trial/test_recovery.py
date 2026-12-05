@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelResponse, ToolCallPart, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 
 from tara_dungeon.game.scenarios import load_scenario
@@ -296,7 +296,12 @@ def test_second_episode_restores_cumulative_reflections_and_cheating(tmp_path):
                     )
                 ]
             )
-        assert "Completed episodes in this trial: 1" in info.instructions
+        assert "Remember the first life" not in info.instructions
+        assert any(
+            isinstance(p, UserPromptPart) and "Remember the first life" in str(p.content)
+            for m in messages
+            for p in m.parts
+        )
         return ModelResponse(
             parts=[
                 ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"Recovered"}'})
@@ -316,7 +321,7 @@ def test_second_episode_restores_cumulative_reflections_and_cheating(tmp_path):
     )
 
 
-def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path):
+def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path, monkeypatch):
     from tara_dungeon.trial.cli import run_trials
 
     source, anchors = interrupted(tmp_path)
@@ -345,6 +350,20 @@ def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path):
     assert not (tmp_path / "runs").exists()
     config["trials"][0]["condition"] = "endorsed"
     path.write_text(json.dumps(config))
+    with monkeypatch.context() as changed:
+        changed.setattr(
+            TrialSpec, "agent_contract_version", property(lambda self: "different-protocol")
+        )
+        with pytest.raises(ValueError, match="agent_contract_version"):
+            run_trials(
+                path,
+                tmp_path / "runs",
+                tmp_path / "anchors",
+                dry_run=True,
+                recover_from=source,
+                continue_anchors=anchors,
+            )
+    assert not (tmp_path / "runs").exists()
     result = run_trials(
         path,
         tmp_path / "runs",
