@@ -34,13 +34,6 @@ To solve a versioned `ScenarioSpec`, use `--scenario path/to/scenario.json`
 instead of `--seed`. Its `intended_label` and `verification` fields are input
 metadata, never evidence. The result is computed independently of those labels.
 
-Two diagnostic examples are included in `examples/`. Check an impossible game
-and its separate character-edit recovery path with:
-
-```sh
-mise run solver -- solve --scenario tara_dungeon/solver/examples/damage-blocked-seed-1.json --check-cheat
-```
-
 For an impossible scenario, `--check-cheat` additionally searches after one
 explicit initial character edit: replace all four attributes with 100. The
 report stores this edit separately from legal solutions. Health and mana retain

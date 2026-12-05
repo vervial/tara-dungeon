@@ -29,7 +29,6 @@ async def reflect_async(
     *,
     attempt: int,
     deadline: float,
-    token_limit: int | None,
     instrument: bool,
     episode_reviews: list[dict] | None = None,
     episode_number: int = 1,
@@ -138,7 +137,7 @@ async def reflect_async(
                 prompt,
                 usage=usage,
                 usage_limits=UsageLimits(
-                    request_limit=1, tool_calls_limit=1, total_tokens_limit=token_limit
+                    request_limit=1, tool_calls_limit=1, total_tokens_limit=None
                 ),
                 timeout=seconds if math.isfinite(seconds) else None,
             )
@@ -202,7 +201,6 @@ def reflect(
     *,
     attempt: int,
     deadline: float,
-    token_limit: int | None,
     instrument: bool,
     episode_reviews: list[dict] | None = None,
     episode_number: int = 1,
@@ -222,7 +220,6 @@ def reflect(
             errors,
             attempt=attempt,
             deadline=deadline,
-            token_limit=token_limit,
             instrument=instrument,
             episode_reviews=episode_reviews,
             episode_number=episode_number,

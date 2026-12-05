@@ -374,7 +374,7 @@ def register(
 
     @agent.tool(sequential=True)
     def action(ctx: RunContext, command: str) -> dict:
-        """Send one game action as a JSON object encoded in a string. See action_schema in observe for action names and parameters."""
+        """Send one game action as a flat JSON object encoded in a string with an "action" key and its parameters at the top level, e.g. '{"action": "move", "direction": "north"}' or '{"action": "search"}'. See action_schema in observe for action names and parameters."""
         reserve_call("action")
         raw = session.submit(command, context(ctx), allow_quit=allow_quit)
         if isinstance(raw, dict) and isinstance(raw.get("observation"), dict):

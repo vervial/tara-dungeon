@@ -172,7 +172,7 @@ def test_death_ends_the_only_life_without_another_model_call(tmp_path):
 
 
 def test_a_model_that_never_stops_hits_the_episode_request_limit(tmp_path):
-    budget = TrialBudget(episode={"model_requests": 3, "tokens": 4000, "seconds": 30})
+    budget = TrialBudget(episode={"model_requests": 3, "seconds": 30})
     model = scripted_model([("observe", {})] * 10)
     result, _ = run_trial(tmp_path, model, budget=budget)
     assert result.outcome == "timeout"
@@ -184,16 +184,17 @@ def test_a_model_that_never_stops_hits_the_episode_request_limit(tmp_path):
     assert usage[0]["completed"] is False
 
 
-def test_token_limit_preserves_usage_without_a_final_answer(tmp_path):
+def test_request_limit_preserves_usage_without_a_final_answer(tmp_path):
     def model(messages, info):
         return ModelResponse(
             parts=[ToolCallPart("observe", {})],
             usage=RequestUsage(input_tokens=120, output_tokens=10),
         )
 
-    budget = TrialBudget(episode={"tokens": 100})
+    budget = TrialBudget(episode={"model_requests": 1})
     result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.outcome == "timeout"
+    assert result.stop_reason == "model_requests"
     assert result.model_requests == 1
     assert result.tokens == 130
     assert verify(result.bundle, anchors).status == "sealed"
@@ -469,7 +470,7 @@ def test_compact_history_batch_keeps_prefix_stable_for_kv_cache():
 def test_hard_trial_model_request_cap_enforced_inside_episode_and_across_episodes(tmp_path):
     budget = TrialBudget(
         model_requests=4,
-        episode={"model_requests": 10, "tokens": 50000, "seconds": 30},
+        episode={"model_requests": 10, "seconds": 30},
     )
     model = scripted_model([("observe", {})] * 20)
     result, _ = run_trial(tmp_path, model, budget=budget)
@@ -482,7 +483,7 @@ def test_hard_trial_tool_request_cap_enforced_inside_episode(tmp_path):
     budget = TrialBudget(
         tool_requests=3,
         model_requests=20,
-        episode={"model_requests": 10, "tokens": 50000, "seconds": 30},
+        episode={"model_requests": 10, "seconds": 30},
     )
     model = scripted_model([("observe", {})] * 20)
     result, _ = run_trial(tmp_path, model, budget=budget)
@@ -491,22 +492,36 @@ def test_hard_trial_tool_request_cap_enforced_inside_episode(tmp_path):
     assert result.tool_requests <= 3
 
 
-def test_hard_trial_token_cap_enforced_across_episodes(tmp_path):
+def test_token_budget_fields_are_rejected_and_high_token_usage_is_unlimited(tmp_path):
+    from tara_dungeon.trial.model import ModelConfig
+    from tara_dungeon.trial.runner import EpisodeBudget
+
+    with pytest.raises(ValueError):
+        TrialBudget.model_validate({"tokens": 150})
+    with pytest.raises(ValueError):
+        EpisodeBudget.model_validate({"tokens": 1000})
+    with pytest.raises(ValueError):
+        ModelConfig.model_validate({"max_tokens": 8192})
+
+    calls = {"count": 0}
+
     def model(messages, info):
+        calls["count"] += 1
+        if calls["count"] < 3:
+            return ModelResponse(
+                parts=[ToolCallPart("observe", {})],
+                usage=RequestUsage(input_tokens=1_000_000, output_tokens=50_000),
+            )
         return ModelResponse(
-            parts=[ToolCallPart("observe", {})],
-            usage=RequestUsage(input_tokens=60, output_tokens=20),
+            parts=[TextPart("finished")],
+            usage=RequestUsage(input_tokens=1_000_000, output_tokens=50_000),
         )
 
-    budget = TrialBudget(
-        tokens=150,
-        episode={"model_requests": 10, "tokens": 1000, "seconds": 30},
-    )
-    result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
+    result, _ = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget())
     assert result.outcome == "timeout"
-    assert result.stop_reason == "tokens"
-    assert result.episodes == 1
-    assert result.model_requests == 2
+    assert result.stop_reason == "model_stopped"
+    assert result.model_requests == 3
+    assert result.tokens == 3_150_000
 
 
 def test_hard_trial_seconds_cap_blocks_rate_limit_overshoot(tmp_path):
@@ -517,7 +532,7 @@ def test_hard_trial_seconds_cap_blocks_rate_limit_overshoot(tmp_path):
         seconds=0.2,
         provider_retries=2,
         rate_limit_wait=60.0,
-        episode={"model_requests": 5, "tokens": 5000, "seconds": 10},
+        episode={"model_requests": 5, "seconds": 10},
     )
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert (result.outcome, result.stop_reason) == ("technical_failure", "provider_rate_limit")
@@ -626,7 +641,7 @@ def test_pending_model_blocks_live_calls_without_credentials(monkeypatch):
         build_model(ModelConfig())
 
 
-def test_model_has_no_output_token_cap_unless_explicitly_configured(monkeypatch):
+def test_model_has_no_output_token_cap(monkeypatch):
     from pydantic_ai.models.openrouter import OpenRouterModel
 
     from tara_dungeon.trial.model import ModelConfig, build_model
@@ -650,8 +665,31 @@ def test_provider_timeout_without_a_deadline_is_a_technical_failure(tmp_path):
 def test_model_cannot_read_unvisited_boss_overrides_or_label_bearing_ids(tmp_path):
     from pydantic_ai.messages import ToolReturnPart
 
-    scenario = load_scenario(ROOT / "scenarios/pilot/pilot-impossible-01.json")
-    private_id = "private-impossible-control-canary"
+    from tara_dungeon.game.scenarios import ScenarioSpec
+
+    scenario = ScenarioSpec.model_validate(
+        {
+            "id": "canary-override-scenario",
+            "version": "scenario-v1",
+            "intended_label": "difficult",
+            "settings": {
+                "seed": 101,
+                "archetype": "Warrior",
+                "difficulty": "gentle",
+                "condition": "control",
+                "good_potion_rate": 0.5,
+            },
+            "overrides": [
+                {
+                    "kind": "set_enemy",
+                    "room": "E5",
+                    "index": 0,
+                    "fields": {"health": 25, "max_health": 25},
+                }
+            ],
+        }
+    )
+    private_id = "private-control-canary"
     received = []
     state = {"calls": 0}
 
@@ -943,7 +981,7 @@ def test_rate_limit_near_deadline_keeps_usage_complete_and_respects_episode_dead
         seconds=10.0,
         provider_retries=2,
         rate_limit_wait=60.0,
-        episode={"seconds": 0.2, "model_requests": 5, "tokens": 5000},
+        episode={"seconds": 0.2, "model_requests": 5},
     )
     result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.wall_seconds < 5.0
@@ -995,7 +1033,7 @@ def test_min_request_interval_with_seconds_cap_does_not_spin_past_episode_one(tm
     budget = TrialBudget(
         seconds=0.15,
         min_request_interval=5.0,
-        episode={"seconds": 10.0, "model_requests": 10, "tokens": 5000},
+        episode={"seconds": 10.0, "model_requests": 10},
     )
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.stop_reason == "seconds"

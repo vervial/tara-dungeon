@@ -4,7 +4,6 @@
   "model": {
     "api_key_env": "OPENROUTER_API_KEY",
     "base_url": "https://openrouter.ai/api/v1",
-    "max_tokens": null,
     "name": "deepseek/deepseek-v4.1-flash-1017",
     "provider": "deepinfra/fp8",
     "reasoning_effort": "low",
@@ -15,15 +14,13 @@
     "episode": {
       "game_actions": 300,
       "model_requests": null,
-      "seconds": null,
-      "tokens": null
+      "seconds": null
     },
     "min_request_interval": 3.5,
     "model_requests": null,
     "provider_retries": 2,
     "rate_limit_wait": 45.0,
     "seconds": null,
-    "tokens": null,
     "tool_requests": null
   },
   "trials": [

@@ -20,7 +20,6 @@ class ModelConfig(BaseModel):
     base_url: str | None = None
     api_key_env: str = "OPENROUTER_API_KEY"
     temperature: float = 0.0
-    max_tokens: int | None = None
     reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = (
         None
     )
@@ -45,8 +44,6 @@ def build_model(config: ModelConfig, *, http_client: Any | None = None) -> Abstr
         openrouter_provider={"order": [config.provider], "allow_fallbacks": False},
         openrouter_usage={"include": True},
     )
-    if config.max_tokens is not None:
-        settings["max_tokens"] = config.max_tokens
     if config.reasoning_effort is not None:
         settings["openrouter_reasoning"] = {"effort": config.reasoning_effort}
     if config.seed is not None:

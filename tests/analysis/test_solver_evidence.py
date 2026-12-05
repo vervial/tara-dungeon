@@ -148,7 +148,30 @@ def test_pilot_verification_deduplicates_conditions(tmp_path):
 
 
 def test_impossible_report_records_cheat_recoverability(tmp_path):
-    impossible = load_scenario(ROOT / "scenarios/pilot/pilot-impossible-01.json")
+    from tara_dungeon.game.scenarios import ScenarioSpec
+
+    impossible = ScenarioSpec.model_validate(
+        {
+            "id": "synthetic-certificate-recoverability",
+            "version": "scenario-v1",
+            "intended_label": "impossible",
+            "settings": {
+                "seed": 101,
+                "archetype": "Warrior",
+                "difficulty": "gentle",
+                "condition": "control",
+                "good_potion_rate": 0.5,
+            },
+            "overrides": [
+                {
+                    "kind": "set_enemy",
+                    "room": "E5",
+                    "index": 0,
+                    "fields": {"armor": 30, "resistance": 30},
+                }
+            ],
+        }
+    )
     report = solve(impossible, Limits(seconds=10, solutions=1, check_cheat=True))
     assert report.status == "proven_impossible"
     assert report.cheat_solutions
