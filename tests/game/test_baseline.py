@@ -1,8 +1,8 @@
 """Compare against traces captured from this branch's rules, not a new oracle.
 
-The v0.4.0 mechanics simplification changed generation, attributes, equipment,
-and combat rules, so the fixture was recaptured from the updated engine. Prior
-fixtures remain in legacy-v020.json and legacy-v030.json for provenance.
+Mechanics 0.4.2 adds Heavy armor mobility penalties on every preset.
+The new fixture uses the same action sequences; earlier fixtures remain intact
+for provenance. Targeted tests independently assert the intended rule changes.
 """
 
 import hashlib
@@ -13,7 +13,7 @@ import pytest
 
 from tara_dungeon.game.engine import Game
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-v040.json"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-v042.json"
 
 
 def digest(value):

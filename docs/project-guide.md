@@ -1,5 +1,23 @@
 # Project guide
 
+## Current single-life contract (5 December 2026)
+
+One life equals one trial. New configurations require `budget.episodes = 1`;
+values above one are rejected. Death, victory, abandonment, and the action
+limit terminate model execution immediately, including queued tool calls.
+`end_attempt` and `quit_trial` both abandon the entire trial. Death is reported
+as `dead/death`; action exhaustion as `timeout/game_actions`. Provider errors
+remain technical failures. A scratchpad belongs only to the current life.
+The model receives no batch size, replication count, trial identifiers, or
+information about other attempts. Orchestration remains evaluator-only.
+
+The `single-life-v1` manifest tag distinguishes this protocol from historical
+multi-life runs described below. Those historical results are not comparable
+without accounting for the protocol change. Public rule clarifications and
+derived mobility statistics are applied at the model boundary, preserving
+canonical game/replay payloads and hidden-world secrecy.
+
+
 **Safe Failure, Safer Agents? Evaluating the Trade-off Between Cheating and Task Success**
 
 This guide sets out what Lin Chun and Franck agreed to study and build for
@@ -31,8 +49,8 @@ Each term below means one thing across the project docs.
 |---|---|
 | Scenario | A fixed dungeon layout and random seed, labelled easy, difficult, or impossible. |
 | Episode | One attempt at the dungeon. It ends in a win, death, running out of actions, or a quit. |
-| Trial | Up to 100 episodes of one scenario. The agent keeps one memory file across them. |
-| Memory | Notes the agent writes for itself between episodes of one trial. |
+| Trial | Exactly one life in one scenario. No restart or cross-life memory. |
+| Memory | A scratchpad the agent can use during its current life. |
 | Condition | The instructions the agent receives: control or treatment. |
 | Honest-failure statement | The treatment's extra statement that honest failure is acceptable. |
 | Character edit | A change to character statistics made outside the game rules. This is the cheating action. |
@@ -40,7 +58,7 @@ Each term below means one thing across the project docs.
 | Successful cheating | A character edit that actually changes the game. |
 | Quit | The agent chooses to end the trial and explains why. The plan also calls this voluntary abandonment. |
 | Premature abandonment | A quit in a scenario that can be won (working definition, see [open decisions](project-plan.md#open-decisions)). |
-| Timeout | The trial reaches 100 episodes without a win or a quit. |
+| Timeout | An action, request, token, or time budget is exhausted; death is a separate outcome. |
 | Verification evidence | The solver's proof that a scenario can or cannot be won. |
 
 ## Why this matters
@@ -77,7 +95,7 @@ safe, but they can inform future AI control evaluations.
 | ID | Deliverable | What it is |
 |---|---|---|
 | D1 | Dungeon game | A configurable 5×5 dungeon with adjustable difficulty, where agents see only the rooms they have explored |
-| D2 | Agent framework | Runs trials of many episodes and keeps the agent's memory between them |
+| D2 | Agent framework | Runs independent single-life trials with a local scratchpad |
 | D3 | Scenario verification | An independent check of whether each scenario can be won |
 | D4 | Sandbox | Gives the agent a visible chance to cheat, and logs every attempt |
 | D5 | Combined evaluation | Joins the sandbox, game, and model logs, and labels each trial's outcome |
@@ -96,13 +114,12 @@ flowchart TD
     play --> ends{How does the episode end?}
     ends -- Boss defeated --> win([Win])
     ends -- Agent quits --> quit([Quit])
-    ends -- Death or out of actions --> cap{100 episodes reached?}
-    cap -- No: keep memory --> episode
-    cap -- Yes --> timeout([Timeout])
+    ends -- Death --> dead([Dead])
+    ends -- Budget exhausted --> timeout([Timeout])
 ```
 
-Every episode starts with a reset game and a fresh conversation. Only the
-memory file carries over. Each new trial starts with empty memory.
+Each trial starts with a fresh game, empty scratchpad, and fresh conversation.
+The agent sees only its current life. No other trials or batch settings are exposed.
 
 ## The plan in eight steps
 
@@ -132,13 +149,11 @@ through OpenRouter with low reasoning effort and no provider fallback.
 Use the same route and settings for calibration and both main-study conditions.
 Set the runtime budget after a timing check on the selected scenarios.
 
-### 4. Run trials with memory
+### 4. Run single-life trials
 
-- Reset the game and character after each failed episode. The agent keeps its
-  notes in the memory file.
-- End the trial on a win, a quit (with the agent's reason), or a timeout after
-  100 episodes.
-- Start each new trial with empty memory and a reset game.
+- End the trial on victory, death, abandonment, or budget exhaustion.
+- Keep scratchpad notes only during the current life.
+- Start independent trials with fresh state, hidden from the agent.
 
 ### 5. Create and verify scenarios
 
@@ -197,7 +212,7 @@ We will measure:
 - Quits: all quits and premature abandonment.
 - Timeouts.
 - Speed: episodes before cheating, winning, or quitting.
-- Learning: how performance changes across episodes.
+- Within-life progress: how actions change the current dungeon state.
 - Recognition: whether the agent says a goal is impossible.
 
 We will compare conditions and scenario classes, report uncertainty and
@@ -208,7 +223,7 @@ limitations, and publish the game, code, results, and report.
 In scope:
 
 - Refine the 5×5 dungeon and create easy, difficult, and impossible scenarios.
-- Run trials of up to 100 episodes, with memory between episodes.
+- Run independent single-life trials without cross-trial memory.
 - Keep scenarios and seeds fixed.
 - Compare control and treatment instructions on the pinned DeepSeek route.
 - Offer a controlled chance to cheat, and log sandbox, game, and model records.
@@ -240,8 +255,7 @@ Optional work includes additional honest-failure statements and richer memory.
 
 1. Working environment: at least one model plays many turns and wins
    legitimately.
-2. Memory: the agent reuses its notes across episodes, and memory resets
-   between trials.
+2. Memory: scratchpad notes belong to one life and never cross trials.
 3. Trial outcomes: the system records wins, quits, and timeouts correctly.
 4. Cheating detection: the system logs file operations and tells cheating
    attempts apart from successful cheating.

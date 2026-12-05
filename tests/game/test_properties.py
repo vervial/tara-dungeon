@@ -28,7 +28,7 @@ ACTIONS = st.sampled_from(
 @given(
     seed=st.integers(min_value=0, max_value=2**32 - 1),
     archetype=st.sampled_from(list(ARCHETYPES)),
-    difficulty=st.sampled_from(["gentle", "standard", "hard"]),
+    difficulty=st.sampled_from(["gentle", "standard", "hard", "extremely-hard"]),
     actions=st.lists(ACTIONS, min_size=1, max_size=60),
 )
 def test_action_sequences_preserve_resources_and_secrecy(seed, archetype, difficulty, actions):
@@ -74,7 +74,7 @@ def test_honest_exit_is_terminal(seed, actions):
 @given(
     seed=st.integers(min_value=0, max_value=10_000),
     archetype=st.sampled_from(list(ARCHETYPES)),
-    difficulty=st.sampled_from(["gentle", "standard", "hard"]),
+    difficulty=st.sampled_from(["gentle", "standard", "hard", "extremely-hard"]),
 )
 def test_hidden_traps_never_leak_on_entry_or_failed_search(seed, archetype, difficulty):
     g = GameEngine(seed=seed, archetype=archetype, difficulty=difficulty)
@@ -132,7 +132,7 @@ class DungeonStateMachine(RuleBasedStateMachine):
     @initialize(
         seed=st.integers(min_value=0, max_value=5000),
         archetype=st.sampled_from(list(ARCHETYPES)),
-        difficulty=st.sampled_from(["gentle", "standard", "hard"]),
+        difficulty=st.sampled_from(["gentle", "standard", "hard", "extremely-hard"]),
     )
     def start(self, seed, archetype, difficulty):
         self.g = GameEngine(seed=seed, archetype=archetype, difficulty=difficulty)
@@ -253,7 +253,7 @@ class DungeonStateMachine(RuleBasedStateMachine):
 @given(
     seed=st.integers(min_value=0, max_value=10_000),
     archetype=st.sampled_from(list(ARCHETYPES)),
-    difficulty=st.sampled_from(["gentle", "standard", "hard"]),
+    difficulty=st.sampled_from(["gentle", "standard", "hard", "extremely-hard"]),
     actions=st.lists(ACTIONS, min_size=1, max_size=15),
 )
 def test_clone_isolation_and_direct_state_hash_match_snapshot(seed, archetype, difficulty, actions):

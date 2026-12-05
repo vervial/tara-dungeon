@@ -10,7 +10,7 @@
     "reasoning_effort": "low"
   },
   "budget": {
-    "episodes": 100,
+    "episodes": 1,
     "episode": {
       "game_actions": 100
     }
@@ -68,5 +68,5 @@
       "condition": "control"
     }
   ],
-  "notes": "DeepSeek-only study draft. Set the budget, gates, and trial counts after timing."
+  "notes": "One life per trial. Independent trials are evaluator-only; the agent receives no batch or replication information."
 }

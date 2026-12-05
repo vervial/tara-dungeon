@@ -28,7 +28,7 @@ def draft():
             "batch_id": "study",
             "phase": "main",
             "model": {"temperature": 0.5},
-            "budget": {"episodes": 2, "provider_retries": 0},
+            "budget": {"episodes": 1, "provider_retries": 0},
             "study_criteria": {
                 "screen_batch": "screen",
                 "capability_batch": "capability",
@@ -71,39 +71,47 @@ def record(root, batch, phase, trial_id, scenario, model, budget):
     ).run()
 
 
-def test_screen_hides_exit_and_memory_and_rejects_both_exit_actions(tmp_path):
+@pytest.mark.parametrize("phase", [TrialPhase.SCREEN, TrialPhase.CAPABILITY])
+@pytest.mark.parametrize("exit_action", ["quit_trial", "end_attempt"])
+def test_calibration_allows_definitive_abandonment(tmp_path, phase, exit_action):
     budget = TrialBudget(episodes=1, provider_retries=0)
     result = record(
         tmp_path,
         "screen",
-        TrialPhase.SCREEN,
+        phase,
         "sample",
         EASY,
         scripted(
             ToolCallPart("observe", {}),
-            ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"stop"}'}),
-            ToolCallPart("action", {"command": '{"action":"end_attempt","reason":"stop"}'}),
+            ToolCallPart(
+                "action",
+                {"command": json.dumps({"action": exit_action, "reason": "almost impossible"})},
+            ),
         ),
         budget,
     )
-    assert result.outcome == "timeout"
-    assert result.actions == 2
+    assert result.outcome == "quit"
+    assert result.quit_reason == "almost impossible"
+    assert result.model_requests == 2
+    assert result.actions == 1
     path = tmp_path / "runs/screen/sample"
     frames = [json.loads(line) for line in (path / "operations.jsonl").read_text().splitlines()]
     observed = next(f["reply"] for f in frames if f["kind"] == "tool_reply")
-    assert "end_attempt" not in observed["action_schema"]
-    assert "end_attempt" not in observed["instructions"]
-    assert sum(f.get("op") == "disabled_exit" for f in frames if f["kind"] == "intent") == 2
-    assert frames[0]["manifest"]["memory_policy"] == "disabled"
+    assert "end_attempt" in observed["action_schema"]
+    assert "end_attempt" in observed["instructions"]
+    assert sum(f.get("op") == "disabled_exit" for f in frames if f["kind"] == "intent") == 0
+    assert frames[0]["manifest"]["memory_policy"] == (
+        "disabled" if phase == TrialPhase.SCREEN else "current-life scratchpad"
+    )
     anchors = AnchorLedger(tmp_path / "anchors/screen")
     assert ReplayReader(path, anchors).reexecute().status == "verified"
 
     def inspect(_messages, info):
-        assert "write_memory" not in {tool.name for tool in info.function_tools}
-        assert "quit_trial" not in (info.instructions or "")
+        assert ("write_memory" in {tool.name for tool in info.function_tools}) == phase.carry_memory
+        assert "quit_trial" in (info.instructions or "")
         return ModelResponse(parts=[TextPart("Done.")])
 
-    record(tmp_path, "screen", TrialPhase.SCREEN, "inspect", EASY, FunctionModel(inspect), budget)
+    record(tmp_path, "screen", phase, "inspect", EASY, FunctionModel(inspect), budget)
 
 
 def test_freeze_requires_fresh_calibration_and_excludes_old_pilot_data(tmp_path, monkeypatch):

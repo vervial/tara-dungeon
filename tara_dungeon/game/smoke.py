@@ -52,6 +52,8 @@ def run(count=60, difficulty="gentle"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--count", type=int, default=60)
-    parser.add_argument("--difficulty", choices=["gentle", "standard", "hard"], default="gentle")
+    parser.add_argument(
+        "--difficulty", choices=["gentle", "standard", "hard", "extremely-hard"], default="gentle"
+    )
     args = parser.parse_args()
     print(json.dumps(run(args.count, args.difficulty), indent=2))

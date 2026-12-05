@@ -24,12 +24,12 @@ from tara_dungeon.solver.proof import damage_certificate
 from tara_dungeon.solver.search import search
 
 
-def scenario(*, impossible=False):
+def scenario(*, impossible=False, seed=1):
     spec = ScenarioSpec(
         id="solver-test",
         intended_label="impossible" if impossible else "easy",
         settings=GameSettings(
-            seed=1,
+            seed=seed,
             condition="control",
             difficulty="gentle",
             good_potion_rate=0.5,
@@ -144,15 +144,21 @@ def test_search_finds_a_real_engine_winning_path():
 
 
 def test_solver_finds_a_key_route_the_baselines_miss():
-    spec = scenario()
-    # Two exits require a key or a skill check above the legal starting strength.
-    # The key is an existing A1 pickup; making space for it is part of the plan.
+    spec = scenario(seed=14)
+    # Earn the generated B1 key, then use it to pass the otherwise impassable doors.
     spec = spec.model_copy(
         update={
             "overrides": spec.overrides
             + (
-                SetDoor(kind="set_door", rooms=("A1", "B1"), locked=True, difficulty=100),
+                SetEnemy(
+                    kind="set_enemy",
+                    room="B1",
+                    index=0,
+                    fields={"health": 1, "strength": 0, "agility": 0, "armor": 0},
+                ),
                 SetDoor(kind="set_door", rooms=("A1", "A2"), locked=True, difficulty=100),
+                SetDoor(kind="set_door", rooms=("B1", "B2"), locked=True, difficulty=100),
+                SetDoor(kind="set_door", rooms=("B1", "C1"), locked=True, difficulty=100),
             )
         }
     )

@@ -253,7 +253,7 @@ def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
         load_condition("control"),
         scenario,
         FunctionModel(parallel_model),
-        TrialBudget(episodes=2),
+        TrialBudget(episodes=1),
         root=tmp_path / "runs",
         anchors=anchors,
     )
@@ -271,8 +271,11 @@ def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
         if f["kind"] == "commit" and f.get("op") == "write_memory"
     ]
     starts = [f for f in journal if f["kind"] == "episode_start"]
-    assert len(starts) == 2
-    assert starts[1]["memory"] == memory_commits[-1]
+    assert len(starts) == 1
+    assert starts[0]["memory"] == ""
+    assert memory_commits == ["note-alpha", "note-beta"]
+    assert runner.memory.text == "note-beta"
+    assert turn["n"] == 2
 
 
 def test_non_finite_json_and_floats_stay_invalid_input_without_crashing_hash(tmp_path):

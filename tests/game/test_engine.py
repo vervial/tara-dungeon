@@ -163,7 +163,8 @@ class TestEngine:
 
     def test_identification_preserves_fixed_effect(self):
         g = self.game()
-        p = next(i for i in g.bag if i["kind"] == "potion")
+        p = g.potion()
+        g.bag = [p, g.item("scroll", "Identification scroll")]
         secret = copy.deepcopy(p["secret"])
         g.act({"action": "identify", "item": p["id"]})
         assert p["effect"] == secret["effect"]
@@ -209,6 +210,8 @@ class TestEngine:
 
     def test_two_handed_swap_respects_backpack(self):
         g = self.game(archetype="Warrior")
+        g.weapon = g.make_weapon("sword")
+        g.shield = g.item("shield", "Wooden shield", hands=1, armor=1, initiative=-1)
         w = g.make_weapon("greataxe")
         g.bag = [w, g.item("scroll", "Scroll"), g.item("key", "Key")]
         g.act({"action": "equip", "item": w["id"]})
@@ -221,6 +224,7 @@ class TestEngine:
 
     def test_onehand_swap_with_twohand(self):
         g = self.game(archetype="Ranger")
+        g.weapon = g.make_weapon("shortbow")
         old = g.weapon
         w = g.make_weapon("dagger")
         g.bag = [w]
@@ -230,6 +234,8 @@ class TestEngine:
 
     def test_floor_equip_swaps_to_floor_even_with_full_bag(self):
         g = self.game(archetype="Warrior")
+        g.weapon = g.make_weapon("sword")
+        g.shield = g.item("shield", "Wooden shield", hands=1, armor=1, initiative=-1)
         old_weapon, old_shield = g.weapon, g.shield
         axe = g.make_weapon("greataxe")
         g.bag = [g.item("key", "Key"), g.item("key", "Key"), g.item("key", "Key")]

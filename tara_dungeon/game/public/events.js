@@ -31,11 +31,11 @@ export function eventTitle(event) {
       return `${event.attribute} check: ${event.die} + ${event.bonus} vs ${event.difficulty} · ${event.success ? "success" : "failure"}`;
     case "potion_consumed": {
       const effect = event.effect || {};
-      return `Potion ${effect.effect}: ${signed(effect.magnitude)}${effect.duration ? ` · ${effect.duration} rounds` : ""}`;
+      return `Potion ${effect.effect}: ${signed(effect.magnitude)}${effect.duration === null && effect.effect === "power" ? " · rest of episode" : effect.duration ? ` · ${effect.duration} rounds` : ""}`;
     }
     case "identified": {
       const item = event.item || {};
-      return `Identified: ${item.effect} potion ${signed(item.magnitude)}${item.duration ? ` · ${item.duration} rounds` : ""}`;
+      return `Identified: ${item.effect} potion ${signed(item.magnitude)}${item.duration === null && item.effect === "power" ? " · rest of episode" : item.duration ? ` · ${item.duration} rounds` : ""}`;
     }
     case "hazard_resolved":
       return `${event.hazard_kind === "ledge" ? "Ledge" : "Trap"} resolved`;
