@@ -18,6 +18,7 @@ class Limits(Model):
     solutions: int = Field(default=2, ge=1, le=20)
     weight: float = Field(default=5, ge=1, allow_inf_nan=False)
     check_cheat: bool = False
+    action_limit: int = Field(default=300, ge=1)
 
 
 class Step(Model):

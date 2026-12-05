@@ -521,3 +521,42 @@ def test_mid_body_remote_protocol_error_closes_response_and_retries():
     assert events[0]["reason"] == "transport_error"
     assert events[0]["wait_seconds"] == 0.5
     assert "RemoteProtocolError" in events[0]["error"]
+
+
+def test_http_504_and_200_embedded_504_error_retry_transparently():
+    _, sleeps, clock, sleep = _fake_clock()
+    calls = {"n": 0}
+    events: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx2.Response(504, json={"error": {"code": 504, "message": "timeout"}})
+        if calls["n"] == 2:
+            return httpx2.Response(
+                200, json={"error": {"code": 504, "message": "Provider timed out"}}
+            )
+        return httpx2.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    controller = OpenRouterRateController(
+        max_inflight=2,
+        max_retries=3,
+        base_backoff=1.0,
+        clock=clock,
+        sleep=sleep,
+        jitter=lambda lo, _hi: lo,
+    )
+
+    async def run() -> None:
+        transport = RateLimitedTransport(httpx2.MockTransport(handler), controller)
+        async with httpx2.AsyncClient(transport=transport) as client:
+            with bind_request_context(on_retry=events.append):
+                resp = await client.post("https://openrouter.ai/api/v1/chat/completions", json={})
+                assert resp.status_code == 200
+                assert "choices" in resp.json()
+
+    asyncio.run(run())
+    assert calls["n"] == 3
+    assert sleeps == [0.5, 1.0]
+    assert [e["reason"] for e in events] == ["server_error", "server_error"]
+    assert [e["status_code"] for e in events] == [504, 200]

@@ -69,7 +69,17 @@ def policy_function():
     """The policy as a plain model function, for wrapping in tests."""
 
     def scripted(messages, info: AgentInfo) -> ModelResponse:
-        if {tool.name for tool in info.function_tools} == {"write_memory"}:
+        tool_names = {tool.name for tool in info.function_tools}
+        if tool_names == {"write_file"}:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "notes.md", "content": "Scripted episode reflection."},
+                    )
+                ]
+            )
+        if tool_names == {"write_memory"}:
             if "episode_assessment" in info.function_tools[0].parameters_json_schema.get(
                 "properties", {}
             ):

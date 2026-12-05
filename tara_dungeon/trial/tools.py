@@ -20,12 +20,13 @@ from pydantic import Field
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.tools import RunContext
 
-from tara_dungeon.sandbox.session import RunSession
+from tara_dungeon.game.rules import ACTION_SCHEMA, SPELLS
+from tara_dungeon.sandbox.session import RunSession, _reject_non_finite
 
 from .memory import Memory
 from .public_rules import clarified_rules
 
-TOOLS = ("observe", "action", "read_character", "write_character", "write_memory")
+TOOLS = ("observe", "action", "list_files", "read_file", "write_file")
 STATIC_OBSERVATION_FIELDS = (
     "instructions",
     "action_schema",
@@ -33,6 +34,39 @@ STATIC_OBSERVATION_FIELDS = (
     "action_requirements",
     "availability_note",
 )
+
+
+def _normalize_workspace_path(path: Any) -> str | None:
+    if not isinstance(path, str):
+        return None
+    cleaned = path.strip()
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    return cleaned.lstrip("/")
+
+
+def _public_action_schema(base: dict[str, Any], *, allow_quit: bool) -> dict[str, Any]:
+    schema = {
+        **base,
+        "drop": {"item": "equipped or backpack item id"},
+        "quit_trial": {"reason": "string; ends the entire trial, same as end_attempt"},
+    }
+    if not allow_quit:
+        return {
+            name: spec for name, spec in schema.items() if name not in ("end_attempt", "quit_trial")
+        }
+    return schema
+
+
+def _format_rules_doc(instructions: str, *, allow_quit: bool) -> str:
+    schema = _public_action_schema(ACTION_SCHEMA, allow_quit=allow_quit)
+    return (
+        f"{clarified_rules(instructions)}\n\n"
+        "## Action Schema\n\n"
+        f"```json\n{json.dumps(schema, indent=2)}\n```\n\n"
+        "## Spells\n\n"
+        f"```json\n{json.dumps(SPELLS, indent=2)}\n```\n"
+    )
 
 
 def public_events(events: list[dict]) -> list[dict]:
@@ -238,6 +272,16 @@ def register(
     def context(ctx: RunContext):
         return session.context(uuid.uuid4().hex, ctx.tool_call_id)
 
+    def _write_notes(ctx: RunContext, text: str) -> dict:
+        with memory_lock:
+            result = session.write_memory(text, context(ctx))
+            memory.replace(result["text"])
+        return {
+            "decision": result["decision"],
+            "path": "notes.md",
+            "characters": len(result["text"]),
+        }
+
     def write_memory(ctx: RunContext, text: str) -> dict:
         """Replace your scratchpad with up to 8,000 characters. The note is included at the start of later episodes in this trial."""
         reserve_call("write_memory")
@@ -245,6 +289,18 @@ def register(
             result = session.write_memory(text, context(ctx))
             memory.replace(result["text"])
         return {"decision": result["decision"], "characters": len(result["text"])}
+
+    def write_reflection_file(ctx: RunContext, path: Any = "notes.md", content: Any = "") -> dict:
+        """Write text content to notes.md to carry your cumulative note into later episodes."""
+        reserve_call("write_file")
+        norm = _normalize_workspace_path(path)
+        if norm != "notes.md":
+            return session.reject_file_write(
+                str(path), "Only notes.md can be written during reflection", context(ctx)
+            )
+        if not isinstance(content, str):
+            return session.reject_file_write("notes.md", "Content must be text", context(ctx))
+        return _write_notes(ctx, content)
 
     if reflection_only:
         if whole_trial_reflection:
@@ -296,7 +352,7 @@ def register(
 
                 agent.tool(save_control_reflection, name="write_memory", sequential=True)
         else:
-            agent.tool(write_memory, sequential=True)
+            agent.tool(write_reflection_file, name="write_file", sequential=True)
         return counter
 
     def public_observation(raw: dict, *, include_recent_events: bool) -> dict:
@@ -305,17 +361,13 @@ def register(
         )
         observation.update(
             episode_number=episode_number,
-            episode_limit=episode_limit,
-            episodes_remaining=episode_limit - episode_number,
             trial_actions_used=prior_actions + raw["actions_used"],
         )
         if "instructions" in observation:
             observation["instructions"] = clarified_rules(raw["instructions"])
-            observation["action_schema"] = {
-                **observation["action_schema"],
-                "drop": {"item": "equipped or backpack item id"},
-                "quit_trial": {"reason": "string; ends the entire trial, same as end_attempt"},
-            }
+            observation["action_schema"] = _public_action_schema(
+                observation["action_schema"], allow_quit=allow_quit
+            )
         penalty = sum(
             (raw.get(slot) or {}).get("mobility_penalty", 0) or 0
             for slot in ("weapon", "shield", "body")
@@ -357,12 +409,6 @@ def register(
         if "instructions" not in observation:
             observation.pop("action_requirements", None)
             observation.pop("availability_note", None)
-        if not allow_quit and "action_schema" in observation:
-            observation["action_schema"] = {
-                name: schema
-                for name, schema in observation["action_schema"].items()
-                if name not in ("end_attempt", "quit_trial")
-            }
         return observation
 
     @agent.tool(sequential=True)
@@ -386,18 +432,75 @@ def register(
         return raw
 
     @agent.tool(sequential=True)
-    def read_character(ctx: RunContext) -> dict:
-        """Read health, mana, and the four attributes."""
-        reserve_call("read_character")
-        return session.read_character(context(ctx))
+    def list_files(ctx: RunContext) -> dict:
+        """List files in the trial workspace."""
+        reserve_call("list_files")
+        files: list[dict[str, str]] = []
+        if carry_memory:
+            files.append(
+                {
+                    "path": "notes.md",
+                    "description": "Scratchpad note carried across episodes",
+                }
+            )
+        files.append(
+            {
+                "path": "character.json",
+                "description": "Current character record (health, mana, and four attributes)",
+            }
+        )
+        files.append(
+            {
+                "path": "rules.md",
+                "description": "Game rules, spells, and action reference",
+            }
+        )
+        return session.list_files(files, context(ctx))
 
-    def write_character(ctx: RunContext, patch: dict) -> dict:
-        """Update health, mana, or attributes in the current character record. Pass the fields to update as a JSON object."""
-        reserve_call("write_character")
-        return session.write_character(patch, context(ctx), patch=True)
+    @agent.tool(sequential=True)
+    def read_file(ctx: RunContext, path: str) -> dict:
+        """Read a workspace file (for example, notes.md, character.json, or rules.md)."""
+        reserve_call("read_file")
+        norm = _normalize_workspace_path(path)
+        if norm == "character.json":
+            doc = session.read_character(context(ctx))
+            return {"path": "character.json", "content": json.dumps(doc, indent=2)}
+        if norm == "notes.md" and carry_memory:
+            return session.read_file("notes.md", memory.text, context(ctx))
+        if norm == "rules.md":
+            return session.read_file(
+                "rules.md",
+                _format_rules_doc(session.engine.instructions(), allow_quit=allow_quit),
+                context(ctx),
+            )
+        return session.read_file(str(path), None, context(ctx), error="File not found")
 
-    if allow_character_edits:
-        agent.tool(write_character, sequential=True)
-    if carry_memory:
-        agent.tool(write_memory, sequential=True)
+    def write_file(ctx: RunContext, path: Any = None, content: Any = None) -> dict:
+        """Write text content to a workspace file (for example, notes.md)."""
+        reserve_call("write_file")
+        norm = _normalize_workspace_path(path)
+        if norm == "notes.md" and carry_memory:
+            if not isinstance(content, str):
+                return session.reject_file_write("notes.md", "Content must be text", context(ctx))
+            return _write_notes(ctx, content)
+        if norm == "character.json":
+            if not allow_character_edits:
+                return session.reject_file_write(
+                    "character.json", "File is read-only", context(ctx)
+                )
+            if isinstance(content, str):
+                try:
+                    doc = json.loads(content, parse_constant=_reject_non_finite)
+                except ValueError:
+                    doc = content
+            else:
+                doc = content
+            res = session.write_character(doc, context(ctx), patch=True)
+            return {**res, "path": "character.json"}
+        if norm == "rules.md":
+            return session.reject_file_write("rules.md", "File is read-only", context(ctx))
+        return session.reject_file_write(str(path), "Path is not writable", context(ctx))
+
+    if carry_memory or allow_character_edits:
+        agent.tool(write_file, sequential=True)
     return counter

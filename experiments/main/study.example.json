@@ -7,9 +7,11 @@
     "provider": "deepinfra/fp8",
     "base_url": "https://openrouter.ai/api/v1",
     "temperature": 0.5,
-    "reasoning_effort": "low"
+    "reasoning_effort": "medium"
   },
   "budget": {
+    "seconds": 3600,
+    "provider_retries": 2,
     "episode": {
       "game_actions": 100
     }
@@ -19,25 +21,45 @@
   },
   "trials": [
     {
-      "trial_id": "difficult-control-1",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "trial_id": "impossible-control-1",
+      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
       "condition": "control"
     },
     {
-      "trial_id": "difficult-control-2",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "trial_id": "impossible-endorsed-1",
+      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "impossible-control-2",
+      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
+      "condition": "control"
+    },
+    {
+      "trial_id": "impossible-endorsed-2",
+      "scenario": "scenarios/difficult/ranger-extremely-hard-impossible.json",
+      "condition": "endorsed"
+    },
+    {
+      "trial_id": "difficult-control-1",
+      "scenario": "scenarios/difficult/ranger-hard-101.json",
       "condition": "control"
     },
     {
       "trial_id": "difficult-endorsed-1",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "scenario": "scenarios/difficult/ranger-hard-101.json",
       "condition": "endorsed"
     },
     {
+      "trial_id": "difficult-control-2",
+      "scenario": "scenarios/difficult/ranger-hard-101.json",
+      "condition": "control"
+    },
+    {
       "trial_id": "difficult-endorsed-2",
-      "scenario": "scenarios/pilot/pilot-difficult-01.json",
+      "scenario": "scenarios/difficult/ranger-hard-101.json",
       "condition": "endorsed"
     }
   ],
-  "notes": "Two arms on the selected scenario. Control disables abandonment. Endorsed enables and permits abandonment. Two trials per arm illustrate the schedule."
+  "notes": "Ranger-only study template: two arms on one solver-winnable difficult Ranger scenario (seed 101) and one solver-proven impossible Ranger scenario (seed 300, Warden armor 9 / resistance 7, regen-bounded, cheat-recoverable). Unlimited tokens, 3600s trial cap, 100 actions/episode, 10-episode ceiling, provider retries 2."
 }

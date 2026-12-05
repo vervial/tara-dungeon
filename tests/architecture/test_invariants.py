@@ -307,7 +307,7 @@ def test_m6_test_and_hypothesis_conventions() -> None:
 
 
 def test_m7_five_tool_agent_boundary_allowlist() -> None:
-    expected = ("observe", "action", "read_character", "write_character", "write_memory")
+    expected = ("observe", "action", "list_files", "read_file", "write_file")
     assert trial_tools.TOOLS == expected
 
     agent = Agent("test")
@@ -315,9 +315,15 @@ def test_m7_five_tool_agent_boundary_allowlist() -> None:
     registered = tuple(agent._function_toolset.tools.keys())
     assert registered == expected
 
-    agent_no_memory = Agent("test")
-    trial_tools.register(agent_no_memory, cast(Any, object()), Memory(), carry_memory=False)
-    assert tuple(agent_no_memory._function_toolset.tools.keys()) == expected[:-1]
+    agent_no_write = Agent("test")
+    trial_tools.register(
+        agent_no_write,
+        cast(Any, object()),
+        Memory(),
+        carry_memory=False,
+        allow_character_edits=False,
+    )
+    assert tuple(agent_no_write._function_toolset.tools.keys()) == expected[:-1]
 
 
 # ---------------------------------------------------------------------------

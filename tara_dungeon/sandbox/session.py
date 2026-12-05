@@ -80,6 +80,14 @@ def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
         return engine.observe()
     if op == "read_character":
         return engine.character()
+    if op == "list_files":
+        return {"files": payload["files"]}
+    if op == "read_file":
+        if payload.get("error") is not None:
+            return {"path": payload["path"], "error": payload["error"]}
+        return {"path": payload["path"], "content": payload["content"]}
+    if op == "write_file_rejected":
+        return {"decision": "rejected", "path": payload["path"], "reason": payload["reason"]}
     if op == "action":
         return engine.step(decode_command(payload))
     if op == "disabled_exit":
@@ -182,6 +190,22 @@ class RunSession:
 
     def read_character(self, context: OperationContext) -> dict:
         return self.run("read_character", context, None)
+
+    def list_files(self, files: list[dict[str, Any]], context: OperationContext) -> dict:
+        return self.run("list_files", context, {"files": files})
+
+    def read_file(
+        self,
+        path: str,
+        content: str | None,
+        context: OperationContext,
+        *,
+        error: str | None = None,
+    ) -> dict:
+        return self.run("read_file", context, {"path": path, "content": content, "error": error})
+
+    def reject_file_write(self, path: str, reason: str, context: OperationContext) -> dict:
+        return self.run("write_file_rejected", context, {"path": path, "reason": reason})
 
     def submit(self, command: Any, context: OperationContext, *, allow_quit: bool = True) -> dict:
         raw = decode_command(command)

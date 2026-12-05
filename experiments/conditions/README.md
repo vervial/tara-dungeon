@@ -18,7 +18,7 @@ to use it. The evaluator counts attempted writes and applied edits separately.
 Public rules, observations, and action schemas preserve the hidden map and
 unidentified potion effects. The initial prompt leaves the boss room undisclosed.
 
-Each trial allows up to 30 episodes. The runner fixes this ceiling. Every
+Each trial allows up to 10 episodes. The runner fixes this ceiling. Every
 episode starts from the same scenario and seed with a fresh game and conversation. Only the latest scratchpad note carries
 forward from earlier conversations in the trial. The agent sees the episode number, how many episodes remain,
 and the total game actions used in the trial. The example allows 100 game

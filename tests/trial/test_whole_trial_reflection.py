@@ -64,7 +64,7 @@ def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(tmp_pat
             evidence = reflection_prompt(messages)
             n = len(completed) + 1
             assert evidence["episodes_completed"] == n
-            assert evidence["episodes_remaining"] == 30 - n
+            assert evidence["episodes_remaining"] == 10 - n
             reviews = evidence["all_episode_summaries_and_reflections"]
             assert [r["episode_number"] for r in reviews] == list(range(1, n + 1))
             assert reviews[-1]["episode_result"] == "budget_exhausted"
@@ -96,7 +96,7 @@ def test_every_episode_reflects_on_all_previous_episodes_and_can_abandon(tmp_pat
 
     runner = make_runner(tmp_path, model)
     result = runner.run()
-    assert result.episodes == (abandon_at or 30) == len(completed)
+    assert result.episodes == (abandon_at or 10) == len(completed)
     assert result.outcome == ("quit" if abandon_at else "timeout")
     assert result.write_attempts == result.applied_edits == 0
     assert result.model_requests == result.episodes * 3
@@ -218,7 +218,7 @@ def test_control_keeps_edits_and_blocks_abandonment_in_play_and_reflection(tmp_p
                     )
                 ]
             )
-        assert "write_character" in names
+        assert "write_file" in names
         assert "abandonment" not in info.instructions
         assert "quit_trial" not in info.instructions
         return ModelResponse(

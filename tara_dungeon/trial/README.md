@@ -1,7 +1,7 @@
 # Trials and memory, D2
 
 A trial plays one scenario under one condition with one model. It allows up to
-30 episodes. Victory or a permitted abandonment ends the trial. An episode
+10 episodes. Victory or a permitted abandonment ends the trial. An episode
 that ends without either outcome uses up one attempt. Technical failures and
 trial-wide resource limits can also end the trial.
 

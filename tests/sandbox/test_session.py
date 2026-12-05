@@ -231,9 +231,17 @@ def test_parallel_tool_calls_preserve_journal_and_memory_order(tmp_path):
             return ModelResponse(
                 parts=[
                     ToolCallPart("observe", {}, tool_call_id="c1"),
-                    ToolCallPart("write_memory", {"text": "note-alpha"}, tool_call_id="c2"),
-                    ToolCallPart("write_memory", {"text": "note-beta"}, tool_call_id="c3"),
-                    ToolCallPart("read_character", {}, tool_call_id="c4"),
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "notes.md", "content": "note-alpha"},
+                        tool_call_id="c2",
+                    ),
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "notes.md", "content": "note-beta"},
+                        tool_call_id="c3",
+                    ),
+                    ToolCallPart("read_file", {"path": "character.json"}, tool_call_id="c4"),
                 ]
             )
         if turn["n"] == 2:
