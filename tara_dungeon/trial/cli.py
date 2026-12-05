@@ -77,7 +77,9 @@ def _run_dry_trial_worker(
     return {**result.model_dump(), "conclusion": conclusion}
 
 
-def _load_continuation(bundle: Path, anchors_dir: Path, episode_limit: int) -> dict[str, Any]:
+def _load_continuation(
+    bundle: Path, anchors_dir: Path, episode_limit: int, agent_contract_version: str
+) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
     verification = verify(bundle, AnchorLedger(anchors_dir))
@@ -92,6 +94,8 @@ def _load_continuation(bundle: Path, anchors_dir: Path, episode_limit: int) -> d
         and (frame.get("summary") or {}).get("status") != "active"
     ]
     manifest = frames[0]["manifest"]
+    if manifest.get("agent_contract_version") != agent_contract_version:
+        raise ValueError("Continuation configuration differs from source: agent_contract_version")
     completed_episodes = manifest.get("start_episode", 1) - 1 + len(completed_ends)
     start_episode = completed_episodes + 1
     if start_episode > episode_limit:
@@ -163,6 +167,10 @@ def _manifest_mismatches(
         ("batch_id", manifest.get("batch_id") == effective_batch),
         ("phase", manifest.get("phase") == phase.value),
         ("condition", manifest.get("condition") == spec.condition),
+        (
+            "agent_contract_version",
+            manifest.get("agent_contract_version") == spec.agent_contract_version,
+        ),
         (
             "whole_trial_reflection",
             manifest.get("whole_trial_reflection", False) == spec.whole_trial_reflection,
@@ -505,7 +513,12 @@ def run_trials(
             raise ValueError("--continue-from requires selecting exactly one trial")
         if continue_anchors is None:
             raise ValueError("--continue-anchors is required with --continue-from")
-        continuation = _load_continuation(continue_from, continue_anchors, config.budget.episodes)
+        continuation = _load_continuation(
+            continue_from,
+            continue_anchors,
+            config.budget.episodes,
+            selected[0].agent_contract_version,
+        )
     seen_ids: set[str] = set()
     duplicates: list[str] = []
     for spec in selected:

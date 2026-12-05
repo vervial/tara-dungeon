@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from pydantic_ai.exceptions import ModelRateLimitError
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RequestUsage
 
@@ -1807,7 +1807,9 @@ def test_run_trials_writes_conclusion_and_continues_from_sealed_bundle(tmp_path,
     seen_prompts: list[str] = []
 
     def fail_on_ep2(messages, info):
-        instructions = info.instructions or ""
+        instructions = "\n".join(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
         if {t.name for t in info.function_tools} == {"write_file"}:
             return ModelResponse(
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "ep1 lesson"})]
@@ -1859,7 +1861,9 @@ def test_run_trials_writes_conclusion_and_continues_from_sealed_bundle(tmp_path,
     checked_cont: list[str] = []
 
     def win_from_ep2(messages, info):
-        instructions = info.instructions or ""
+        instructions = "\n".join(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
         if {t.name for t in info.function_tools} != {"write_file"}:
             checked_cont.append(instructions)
         return play(messages, info)
@@ -2049,7 +2053,12 @@ def test_workspace_tools_hide_episode_cap_and_enforce_file_permissions(tmp_path)
 
     def workspace_model(messages, info):
         assert "of 10" not in (info.instructions or "")
-        assert "Episode 1." in (info.instructions or "")
+        assert "Episode 1." not in (info.instructions or "")
+        assert any(
+            isinstance(p, UserPromptPart) and "Episode 1." in str(p.content)
+            for m in messages
+            for p in m.parts
+        )
         for message in messages:
             for part in getattr(message, "parts", []):
                 if isinstance(part, ToolReturnPart):
