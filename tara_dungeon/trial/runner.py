@@ -81,6 +81,8 @@ class EpisodeBudget(BaseModel):
 class TrialBudget(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    episodes: int = Field(default=EPISODE_LIMIT, ge=1, le=30, strict=True)
+
     model_requests: int | None = Field(default=None, ge=1)
     tool_requests: int | None = Field(default=None, ge=1)
     seconds: float | None = Field(default=None, gt=0)
@@ -212,7 +214,7 @@ class TrialRunner:
 
     @property
     def episode_limit(self) -> int:
-        return EPISODE_LIMIT if self.phase in (TrialPhase.PILOT, TrialPhase.MAIN) else 1
+        return self.budget.episodes if self.phase in (TrialPhase.PILOT, TrialPhase.MAIN) else 1
 
     def manifest(self) -> dict:
         return {
@@ -361,7 +363,7 @@ class TrialRunner:
                 else:
                     outcome, stop_reason = "timeout", episode["budget_stop"] or "model_stopped"
             else:
-                if self.start_episode + episodes - 1 == EPISODE_LIMIT:
+                if self.start_episode + episodes - 1 == self.budget.episodes:
                     outcome, stop_reason = "timeout", "episode_limit"
         except BaseException as error:
             if active_session is not None:
