@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from tara_dungeon.game.scenarios import load_scenario
@@ -22,14 +22,14 @@ def test_thirty_episode_ceiling_and_early_quit(tmp_path, quit_early):
                     ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"Stop"}'})
                 ]
             )
-        return ModelResponse(parts=[TextPart("No further action")])
+        return ModelResponse(parts=[ToolCallPart("action", {"command": '{"action":"search"}'})])
 
     runner = TrialRunner(
         TrialSpec(trial_id="ceiling", scenario="unused", condition="endorsed"),
         load_condition("endorsed"),
         load_scenario("scenarios/pilot/pilot-easy-01.json"),
         FunctionModel(model),
-        TrialBudget(episodes=30),
+        TrialBudget(episodes=30, episode={"game_actions": 1}),
         root=tmp_path / "runs",
         anchors=AnchorLedger(tmp_path / "anchors"),
     )
