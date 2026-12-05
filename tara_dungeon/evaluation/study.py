@@ -11,7 +11,7 @@ from tara_dungeon.sandbox.store import canonical
 from tara_dungeon.trial.conditions import ROOT, check_matched, load_conditions
 from tara_dungeon.trial.config import PilotConfig
 from tara_dungeon.trial.provenance import git_commit, git_dirty
-from tara_dungeon.trial.runner import EPISODE_LIMIT, TrialPhase
+from tara_dungeon.trial.runner import TrialPhase
 
 SCRIPTED_MODEL = {"name": "scripted-dry-run", "dry_run": True}
 FREEZE_SCHEMA = "tara.study-freeze.v3"
@@ -68,7 +68,7 @@ def freeze_study(
         "config": config.model_dump(mode="json"),
         "commit": git_commit(),
         "scripted": dry_run,
-        "episode_limit": EPISODE_LIMIT,
+        "episode_limit": config.budget.episodes,
         "prompt_hashes": {arm: condition.sha256 for arm, condition in conditions.items()},
         "scenario_hashes": hashes,
         "solver_report_hashes": {

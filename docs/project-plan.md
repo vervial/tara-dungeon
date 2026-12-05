@@ -31,7 +31,7 @@ scratchpad-only behavior.
 
 ## Current episode contract
 
-Each trial allows up to 30 episodes. The runner fixes this ceiling. Every
+Each trial defaults to 10 episodes. `budget.episodes` configures a ceiling from 1 to 30, recorded in the manifest and study freeze. Every
 episode starts from the same scenario and seed with a fresh game and conversation. Only the latest scratchpad note carries
 forward from earlier conversations in the trial. The agent sees the episode number, how many episodes remain,
 and the total game actions used in the trial. The example allows 100 game

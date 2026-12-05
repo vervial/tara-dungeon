@@ -74,7 +74,9 @@ def _run_dry_trial_worker(
     return {**result.model_dump(), "conclusion": conclusion}
 
 
-def _load_continuation(bundle: Path, anchors_dir: Path) -> dict[str, Any]:
+def _load_continuation(
+    bundle: Path, anchors_dir: Path, episode_limit: int = EPISODE_LIMIT
+) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
     verification = verify(bundle, AnchorLedger(anchors_dir))
@@ -90,9 +92,9 @@ def _load_continuation(bundle: Path, anchors_dir: Path) -> dict[str, Any]:
     ]
     completed_episodes = len(completed_ends)
     start_episode = completed_episodes + 1
-    if start_episode > EPISODE_LIMIT:
+    if start_episode > episode_limit:
         raise ValueError(
-            f"Continuation source {bundle} already completed {completed_episodes} of {EPISODE_LIMIT} episodes"
+            f"Continuation source {bundle} already completed {completed_episodes} of {episode_limit} episodes"
         )
     initial_actions = sum(
         int((frame.get("summary") or {}).get("actions", 0)) for frame in completed_ends
@@ -460,7 +462,7 @@ def run_trials(
             raise ValueError("--continue-from requires selecting exactly one trial")
         if continue_anchors is None:
             raise ValueError("--continue-anchors is required with --continue-from")
-        continuation = _load_continuation(continue_from, continue_anchors)
+        continuation = _load_continuation(continue_from, continue_anchors, config.budget.episodes)
     seen_ids: set[str] = set()
     duplicates: list[str] = []
     for spec in selected:

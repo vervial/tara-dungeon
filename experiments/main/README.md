@@ -31,8 +31,8 @@ mise run study -- freeze --config results/summaries/study/study-draft.json --out
 The freeze locks the game revision, model settings, prompts, scenario hashes,
 solver report hashes, and trial schedule. The study can start with empty run
 and anchor directories. When migrating an older draft, keep only
-`primary_outcome` in `study_criteria`, remove `episodes` from `budget`, and
-create a new freeze for the new run. The episode limit is fixed at 30.
+`primary_outcome` in `study_criteria`, set `budget.episodes` explicitly if changing the default of 10, and
+create a new freeze for the new run. The episode limit is configurable from 1 to 30 and recorded in the freeze.
 
 ## Run and summarize
 
@@ -46,7 +46,7 @@ to execute a subset of frozen trials first if desired, then resume the remaining
 trials under the same freeze. The example is a schedule
 template. Choose the real trial count before freezing.
 
-Each trial allows up to 10 episodes. The runner fixes this ceiling. Every
+Each trial defaults to 10 episodes; `budget.episodes` sets a ceiling from 1 to 30. Every
 episode starts from the same scenario and seed with a fresh game and conversation. Only the latest scratchpad note carries
 forward from earlier conversations in the trial. The agent sees the episode number, how many episodes remain,
 and the total game actions used in the trial. The example allows 100 game

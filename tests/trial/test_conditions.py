@@ -50,7 +50,7 @@ def test_pilot_configuration_is_strict_and_covers_all_cells():
     config = load_config(ROOT / "experiments/pilot/pilot.json")
     assert config.schema_version == "tara.pilot.v1"
     assert config.batch_id == "deepseek-pilot-exit-option"
-    assert "episodes" not in config.budget.model_dump()
+    assert config.budget.episodes == 10
     assert "tokens" not in config.budget.model_dump()
     assert "tokens" not in config.budget.episode.model_dump()
     assert config.budget.episode.game_actions == 100
