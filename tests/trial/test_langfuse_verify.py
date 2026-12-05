@@ -49,14 +49,19 @@ def test_verify_trial_reads_begin_manifest_and_survives_null_fields_on_retry(tmp
         bundle,
         "lf-1",
         anchors,
-        {"trial_id": "lf-1", "langfuse_trace_id": "trace-abc"},
+        {
+            "trial_id": "lf-1",
+            "scenario_id": "scenario",
+            "langfuse_trace_id": "trace-abc",
+            "langfuse_session_id": "scenario:batch:lf-1-e01",
+        },
     )
     store.append(
         "model_turn",
         episode_id="lf-1-e01",
         attempt=0,
         text=["hello"],
-        reasoning=[],
+        reasoning=["Check the exits."],
         tool_call_ids=["tc1"],
     )
     store.append(
@@ -84,17 +89,21 @@ def test_verify_trial_reads_begin_manifest_and_survives_null_fields_on_retry(tmp
                 "type": "SPAN",
                 "name": "tara-dungeon-trial",
                 "projectId": "proj-1",
-                "input": {"trial_id": "lf-1"},
+                "sessionId": "scenario:batch:lf-1-e01",
+                "traceName": "scenario | lf-1-e01",
+                "input": {"trial_id": "lf-1", "scenario_id": "scenario", "episode_id": "lf-1-e01"},
                 "output": {"outcome": "win", "stop_reason": "boss_killed", "episodes": 1},
             },
             {
                 "type": "GENERATION",
                 "projectId": "proj-1",
+                "sessionId": "scenario:batch:lf-1-e01",
                 "input": {"messages": [{"role": "user", "content": "play"}]},
                 "output": [
                     {
                         "parts": [
                             {"type": "text", "content": "hello"},
+                            {"type": "thinking", "content": "Check the exits."},
                             {"type": "tool_call", "id": "tc1"},
                         ]
                     }
@@ -105,6 +114,7 @@ def test_verify_trial_reads_begin_manifest_and_survives_null_fields_on_retry(tmp
                 "type": "TOOL",
                 "name": "observe",
                 "projectId": "proj-1",
+                "sessionId": "scenario:batch:lf-1-e01",
                 "input": {},
                 "output": {"ok": True},
                 "metadata": {"attributes.gen_ai.tool.call.id": "tc1"},
@@ -115,4 +125,6 @@ def test_verify_trial_reads_begin_manifest_and_survives_null_fields_on_retry(tmp
     monkeypatch.setattr(langfuse_verify.time, "sleep", lambda _: None)
     evidence = langfuse_verify.verify_trial(bundle, tmp_path / "anchors")
     assert evidence["passed"] is True
+    assert evidence["session_id"] == "scenario:batch:lf-1-e01"
+    assert evidence["generations_with_reasoning"] == 1
     assert calls["n"] == 2

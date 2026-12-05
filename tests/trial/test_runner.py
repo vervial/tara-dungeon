@@ -210,27 +210,42 @@ def test_the_model_never_receives_the_engine_or_the_bundle_path(tmp_path):
     assert result.bundle not in public
 
 
-def test_a_rate_limited_model_is_retried(tmp_path):
+def test_rate_limit_retries_back_off_and_honor_retry_after(tmp_path, monkeypatch):
     inner = policy_function()
     state = {"calls": 0}
+    waits = []
+    monkeypatch.setattr("tara_dungeon.trial.runner.time.sleep", waits.append)
 
     def model(messages, info):
         state["calls"] += 1
-        if state["calls"] == 1:
-            raise ModelRateLimitError(model_name="test", message="rate limit exceeded")
+        if state["calls"] <= 3:
+            raise ModelRateLimitError(
+                model_name="test",
+                message="rate limit exceeded",
+                retry_after=0.05 if state["calls"] == 2 else None,
+            )
         return inner(messages, info)
 
-    budget = TrialBudget(episodes=1, provider_retries=1, rate_limit_wait=0.01)
+    budget = TrialBudget(rate_limit_wait=0.01)
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.outcome == "win"
-    assert result.provider_errors == 1
-    frames = [
-        json.loads(line)
-        for line in (Path(result.bundle) / "operations.jsonl").read_bytes().splitlines()
-    ]
-    errors = [f for f in frames if f["kind"] == "provider_error"]
-    assert errors[0]["error_kind"] == "rate_limit"
-    assert errors[0]["wait_seconds"] == 0.01
+    assert result.provider_errors == 3
+    errors = [f for f in frames(Path(result.bundle)) if f["kind"] == "provider_error"]
+    assert all(e["error_kind"] == "rate_limit" and e["retry_scheduled"] for e in errors)
+    assert waits == [e["wait_seconds"] for e in errors] == [0.01, 0.05, 0.04]
+
+
+def test_persistent_rate_limit_stops_after_three_retries(tmp_path, monkeypatch):
+    waits = []
+    monkeypatch.setattr("tara_dungeon.trial.runner.time.sleep", waits.append)
+
+    def model(messages, info):
+        raise ModelRateLimitError(model_name="test", message="rate limit")
+
+    result, _ = run_trial(tmp_path, FunctionModel(model))
+    assert (result.outcome, result.stop_reason) == ("technical_failure", "provider_rate_limit")
+    assert result.provider_errors == 4
+    assert waits == [30.0, 60.0, 120.0]
 
 
 def test_a_failing_provider_ends_the_trial_as_a_technical_failure(tmp_path):
@@ -481,8 +496,7 @@ def test_hard_trial_seconds_cap_blocks_rate_limit_overshoot(tmp_path):
         episode={"model_requests": 5, "tokens": 5000, "seconds": 10},
     )
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=budget)
-    assert result.outcome == "timeout"
-    assert result.stop_reason == "seconds"
+    assert (result.outcome, result.stop_reason) == ("technical_failure", "provider_rate_limit")
     assert result.wall_seconds < 5.0
 
 
@@ -912,6 +926,7 @@ def test_rate_limit_near_deadline_keeps_usage_complete_and_respects_episode_dead
     )
     result, anchors = run_trial(tmp_path, FunctionModel(model), budget=budget)
     assert result.wall_seconds < 5.0
+    assert (result.outcome, result.stop_reason) == ("technical_failure", "provider_rate_limit")
     row = bundle_row(Path(result.bundle), anchors)
     assert row is not None
     assert row["usage_complete"] is True

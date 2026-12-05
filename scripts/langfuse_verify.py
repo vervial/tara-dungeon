@@ -83,7 +83,9 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
     trace_id = manifest.get("langfuse_trace_id")
     if not trace_id:
         raise ValueError("Bundle has no trace ID; run the trial with --trace")
+    session_id = manifest.get("langfuse_session_id")
     turns = [frame for frame in frames if frame["kind"] == "model_turn"]
+    episode_ids = {turn["episode_id"] for turn in turns}
     expected_turns = Counter(
         (tuple(turn["text"]), tuple(turn["reasoning"]), tuple(turn["tool_call_ids"]))
         for turn in turns
@@ -98,7 +100,7 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
     final = frames[-1]["summary"]
     outcome = {key: final[key] for key in ("outcome", "stop_reason", "episodes")}
     for attempt in range(15):
-        rows = observations(trace_id, fields="basic,io,metadata,model,usage")
+        rows = observations(trace_id, fields="basic,io,metadata,model,usage,trace_context")
         generations = [
             row for row in rows if row["type"] == "GENERATION" and row.get("output") is not None
         ]
@@ -147,12 +149,24 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
                 malformed = True
         root_matches = False
         for row in rows:
+            if row.get("name") != "tara-dungeon-trial":
+                continue
             try:
+                trace_input = json_value(row.get("input"))
                 if (
-                    row.get("name") == "tara-dungeon-trial"
-                    and (json_value(row.get("input")) or {}).get("trial_id") == manifest["trial_id"]
+                    isinstance(trace_input, dict)
+                    and trace_input.get("trial_id") == manifest["trial_id"]
                     and json_value(row.get("output")) == outcome
                 ):
+                    if session_id:
+                        scenario_id = manifest["scenario_id"]
+                        episode_id = trace_input.get("episode_id")
+                        if (
+                            trace_input.get("scenario_id") != scenario_id
+                            or episode_ids != {episode_id}
+                            or row.get("traceName") != f"{scenario_id[:120]} | {episode_id}"
+                        ):
+                            continue
                     root_matches = True
                     break
             except (KeyError, TypeError, ValueError):
@@ -169,6 +183,10 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
             "tool_replies": not malformed and actual_replies == expected_replies,
             "tool_inputs": all(row.get("input") is not None for row in tools),
         }
+        if session_id:
+            checks["episode_session"] = bool(rows) and all(
+                row.get("sessionId") == session_id for row in rows
+            )
         if all(checks.values()):
             evidence = {
                 "passed": True,
@@ -181,6 +199,8 @@ def verify_trial(bundle: Path, anchors: Path) -> dict:
                 "outcome": outcome["outcome"],
                 "checks": checks,
             }
+            if session_id:
+                evidence["session_id"] = session_id
             (bundle / "langfuse-verification.json").write_text(
                 json.dumps(evidence, indent=2) + "\n"
             )

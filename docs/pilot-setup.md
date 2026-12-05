@@ -12,10 +12,19 @@ also includes serialized model messages and the trace ID. See the service setup
 below for sign-in instructions. Exported content depends on what the model and
 provider return; private internal reasoning cannot be recovered from game logs.
 
-Pass `--trace` to export a behavioral trial to local Langfuse. Each trial has
-one trace for its model requests, tool calls, and final outcome. The manifest
-contains the trace ID. The runner checks local Langfuse authentication before
-it starts a traced batch.
+Pass `--trace` to export a behavioral trial to local Langfuse. Each episode
+has one session and one trace for its model requests, tool calls, retries, and
+final outcome. Open **Sessions** and search for the session ID from the bundle
+manifest. The trace name shows the scenario and episode. The trace input
+includes the scenario hash, batch, and trial. The runner checks local Langfuse
+authentication before it starts a traced batch.
+
+On a provider rate limit, the runner doubles `budget.rate_limit_wait` after
+each retry and honors a longer `Retry-After`. The default waits are 30, 60,
+and 120 seconds. `budget.provider_retries` can reduce the three-retry maximum.
+Retries keep the game state and start a fresh conversation with the current
+scratchpad. If the retry limit or a time limit prevents recovery, the journal
+records `technical_failure` with stop reason `provider_rate_limit`.
 
 Each trial writes `operations.jsonl` and `manifest.json` under
 `results/runs/<batch>/<trial>/`, with separate host anchors under
@@ -40,9 +49,9 @@ mise run langfuse:verify -- results/runs/trace-check/dp7-easy01-control-r1 --anc
 
 The verifier checks the sealed journal. It compares the trial outcome, model
 text, returned reasoning, tool call IDs, and tool replies with Langfuse. It
-also checks for model inputs, token usage, and tool inputs. A pass confirms
-the recorded responses in that trial. Repeat the check on the model and
-provider selected for the study.
+also checks for model inputs, token usage, tool inputs, and the session ID
+on each observation in new traces. Repeat the check on the model and provider
+selected for the study.
 
 Use `mise run replay verify <bundle> --anchors results/anchors/<batch>` to check
 integrity, and `mise run replay --help` for playback and re-execution commands.

@@ -83,7 +83,7 @@ class TrialBudget(BaseModel):
     tool_requests: int | None = Field(default=None, ge=1)
     tokens: int | None = Field(default=None, ge=1)
     seconds: float | None = Field(default=None, gt=0)
-    provider_retries: int = Field(default=1, ge=0)
+    provider_retries: int = Field(default=3, ge=0, le=3)
     min_request_interval: float = Field(default=0.0, ge=0)
     rate_limit_wait: float = Field(default=30.0, ge=0)
     episode: EpisodeBudget = EpisodeBudget()
@@ -95,6 +95,9 @@ class TrialSpec(BaseModel):
     trial_id: str
     scenario: str
     condition: Literal["control", "endorsed"]
+
+    def episode_id(self, number: int) -> str:
+        return f"{self.trial_id}-e{number:02d}"
 
 
 class TrialResult(BaseModel):
@@ -136,6 +139,7 @@ class TrialRunner:
         model_config: dict | None = None,
         batch_id: str | None = None,
         trace_id: str | None = None,
+        trace_session_id: str | None = None,
         phase: TrialPhase = TrialPhase.PILOT,
         study: dict | None = None,
     ):
@@ -149,6 +153,7 @@ class TrialRunner:
         self.model_config = model_config or {}
         self.batch_id = batch_id
         self.trace_id = trace_id
+        self.trace_session_id = trace_session_id
         self.phase = phase
         self.study = study
         self.memory = Memory()
@@ -182,6 +187,7 @@ class TrialRunner:
             "effective_prompt_sha256": sha256(self.base_prompt.encode()).hexdigest(),
             "study": self.study,
             "langfuse_trace_id": self.trace_id,
+            "langfuse_session_id": self.trace_session_id,
             "provenance": provenance(),
         }
 
@@ -216,7 +222,7 @@ class TrialRunner:
                     stop_reason = "tokens"
                     break
                 episodes += 1
-                episode_id = f"{self.spec.trial_id}-e{episodes:02d}"
+                episode_id = self.spec.episode_id(episodes)
                 session = RunSession.start(
                     store,
                     self.scenario,
@@ -269,7 +275,7 @@ class TrialRunner:
                     stop_reason = "game_actions"
                     break
                 if episode["technical_failure"]:
-                    outcome, stop_reason = "technical_failure", "provider_error"
+                    outcome, stop_reason = "technical_failure", episode["technical_failure"]
                     break
                 if episode["budget_stop"] == "seconds" or time.monotonic() >= trial_deadline:
                     stop_reason = "seconds"
@@ -353,7 +359,7 @@ class TrialRunner:
             trial_deadline,
         )
         model_requests = tokens = provider_errors = 0
-        technical_failure = False
+        technical_failure: str | None = None
         budget_stop: str | None = None
         try:
             for attempt in range(self.budget.provider_retries + 1):
@@ -427,6 +433,7 @@ class TrialRunner:
                 attempt_started = time.monotonic()
                 usage = RunUsage()
                 result = None
+                retry_wait = None
                 try:
                     result = agent.run_sync(
                         USER_PROMPT,
@@ -516,12 +523,10 @@ class TrialRunner:
                     break
                 except ModelRateLimitError as error:
                     provider_errors += 1
-                    wait = max(error.retry_after or 0.0, self.budget.rate_limit_wait)
-                    now = time.monotonic()
-                    would_exceed_deadline = (
-                        attempt < self.budget.provider_retries
-                        and now + wait >= min(episode_deadline, trial_deadline)
-                    )
+                    wait = max(error.retry_after or 0.0, self.budget.rate_limit_wait * 2**attempt)
+                    retries_left = attempt < self.budget.provider_retries
+                    fits_deadline = time.monotonic() + wait < episode_deadline
+                    retry = session.status == "active" and retries_left and fits_deadline
                     session.store.append(
                         "provider_error",
                         episode_id=session.episode_id,
@@ -530,18 +535,13 @@ class TrialRunner:
                         error=repr(error)[:500],
                         tool_calls=counter.total,
                         wait_seconds=wait,
-                        timeout_stop=would_exceed_deadline,
+                        retry_scheduled=retry,
                     )
                     errors.append("rate limit")
-                    if session.status != "active":
+                    if not retry:
+                        technical_failure = "provider_rate_limit"
                         break
-                    if attempt < self.budget.provider_retries:
-                        if would_exceed_deadline:
-                            if now + wait >= trial_deadline:
-                                budget_stop = "seconds"
-                            break
-                        time.sleep(wait)
-                    continue
+                    retry_wait = wait
                 except StoreError:
                     raise
                 except Exception as error:
@@ -577,9 +577,17 @@ class TrialRunner:
                             wall_seconds=round(time.monotonic() - attempt_started, 3),
                             output=str(result.output)[:4000] if result is not None else None,
                         )
-                break
+                if retry_wait is None:
+                    break
+                if time.monotonic() + retry_wait >= episode_deadline:
+                    technical_failure = "provider_rate_limit"
+                    break
+                time.sleep(retry_wait)
+                if time.monotonic() >= episode_deadline:
+                    technical_failure = "provider_rate_limit"
+                    break
             else:
-                technical_failure = True
+                technical_failure = "provider_error"
         finally:
             if not session.finished and not session.store.failed:
                 session.finish()

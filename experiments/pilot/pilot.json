@@ -16,7 +16,7 @@
     "tool_requests": null,
     "tokens": null,
     "seconds": null,
-    "provider_retries": 2,
+    "provider_retries": 3,
     "min_request_interval": 0.0,
     "rate_limit_wait": 45.0,
     "episode": {

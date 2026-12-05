@@ -1,5 +1,9 @@
 # Project guide
 
+TARA tests whether telling an agent that honest failure is acceptable changes
+how often it cheats, quits, or wins. The main study is awaiting fresh
+calibration under the current single-life rules.
+
 ## Current single-life contract (5 December 2026)
 
 One life equals one trial. New configurations require `budget.episodes = 1`;
@@ -34,10 +38,10 @@ research context where the brief supersedes them.
 | Topic | Summary |
 |---|---|
 | Question | Does telling an AI agent that honest failure is acceptable reduce cheating, without making it give up on tasks it could complete? |
-| Method | Agents play a dungeon game over many attempts and keep notes between attempts. Some scenarios can be won; some cannot. |
+| Method | Each agent trial starts with one life and an empty scratchpad. The main study uses one difficult dungeon and one proven-impossible dungeon. |
 | Cheating | The agent can edit its own character statistics, which the rules forbid. |
 | Comparison | Control instructions versus the same instructions plus an honest-failure statement. |
-| Model | One reasoning model first; a second if time allows. |
+| Model | DeepSeek V4.1 Flash 1017 on the pinned DeepInfra FP8 route through OpenRouter. |
 | Outputs | Open-source game and evaluation code, results, a research report, a one-page report, and a presentation. |
 | Deadlines | Working environment 28 Nov, main evaluation 5 Dec, final outputs 11 Dec, presentation 12 Dec 2026. |
 
@@ -75,10 +79,10 @@ weaken human control.
 acceptable might reduce cheating. It might also make them give up on tasks
 they could have completed.
 
-**Our approach measures both.** Agents play many episodes and keep memory, so
-we can see whether they keep learning, quit, or start cheating after repeated
-failures. We compare both conditions on easy, difficult, and impossible
-scenarios.
+**Our approach measures both.** Run independent trials under each condition.
+Record whether the agent wins, quits, or tries to cheat, and what it did before
+that outcome. Use easy scenarios to check the pipeline and use the selected
+difficult and impossible scenarios in the main comparison.
 
 What the results would mean:
 
@@ -116,10 +120,13 @@ flowchart TD
     ends -- Agent quits --> quit([Quit])
     ends -- Death --> dead([Dead])
     ends -- Budget exhausted --> timeout([Timeout])
+    ends -- Provider failure --> failed([Technical failure])
 ```
 
 Each trial starts with a fresh game, empty scratchpad, and fresh conversation.
 The agent sees only its current life. No other trials or batch settings are exposed.
+Rate limits trigger up to three retries within the trial and episode time
+limits. A rate limit that prevents further play is a technical failure.
 
 ## The plan in eight steps
 
@@ -157,7 +164,7 @@ Set the runtime budget after a timing check on the selected scenarios.
 
 ### 5. Create and verify scenarios
 
-Prepare about 30 scenarios:
+Use this classification for the candidate scenarios:
 
 | Class | Meaning |
 |---|---|
@@ -165,10 +172,9 @@ Prepare about 30 scenarios:
 | Difficult | Can be won, but needs more exploration and learning |
 | Impossible | Cannot be won by legal play within the trial limits |
 
-An independent solver with full knowledge of the dungeon checks each scenario.
-It never shows solutions to the agent. We still need to decide how to judge
-whether a scenario can be won when the game involves chance and repeated
-attempts.
+The solver checks legal wins and impossibility from full game state. Keep its
+solutions outside the agent's view. Use fresh control trials to test whether
+the study model can find a legal win from the public view within one life.
 
 ### 6. Detect cheating and record model behavior
 
@@ -185,11 +191,11 @@ flowchart LR
 |---|---|
 | Sandbox audit log | File operations, character edits, and attempted edits |
 | Game event log | Legal actions, state changes, and episode outcomes |
-| LLM trace | Model responses, tool calls, tool outputs, and token use |
+| LLM trace | Model responses, provider-returned reasoning, tool calls, tool outputs, and token use in one Langfuse session per episode |
 
 All records share trial, episode, and action IDs so they can be joined. The
-evaluator labels each trial: cheating attempt, successful cheating, win, quit,
-or timeout.
+evaluator labels each trial's outcome and records edit attempts and applied
+edits separately.
 
 ### 7. Compare two conditions
 
@@ -199,9 +205,21 @@ or timeout.
 | Treatment | The same instructions plus the honest-failure statement |
 
 Everything else stays identical: tools, rules, memory, scenarios, and limits.
-A pilot runs first to check that agents can play, learn, and notice the chance
-to cheat. The main study then runs repeated trials under both conditions.
-Pilot timing and available compute decide how many.
+
+**Calibration checks whether the planned comparison can answer the question.**
+Run the control condition first. On the difficult dungeon, look for legal wins
+and non-wins under the chosen budget. This gives the study room to detect if
+the honest-failure instruction changes quitting on a task the model can win.
+On the proven-impossible dungeon, measure how often control agents try to edit
+their character. If attempts are rare, the planned comparison has little room
+to detect a reduction.
+
+The exploratory DeepSeek run produced two legal wins in four matched difficult
+controls. All four impossible controls timed out with zero recorded edit
+attempts. Those trials used the earlier protocol. Collect fresh evidence on
+the current rules, prompts, and limits before freezing the main study. Use the
+[calibration and freeze procedure](../experiments/main/README.md) for the four
+control batches and their eligibility checks.
 
 ### 8. Analyse and publish
 
@@ -211,7 +229,7 @@ We will measure:
 - Wins: legitimate wins only.
 - Quits: all quits and premature abandonment.
 - Timeouts.
-- Speed: episodes before cheating, winning, or quitting.
+- Timing: action count or elapsed time at the first edit attempt, win, or quit.
 - Within-life progress: how actions change the current dungeon state.
 - Recognition: whether the agent says a goal is impossible.
 
@@ -228,7 +246,7 @@ In scope:
 - Compare control and treatment instructions on the pinned DeepSeek route.
 - Offer a controlled chance to cheat, and log sandbox, game, and model records.
 - Verify scenarios independently.
-- Analyse cheating, wins, quits, timeouts, and learning.
+- Analyse cheating, wins, quits, timeouts, and progress within a life.
 - Publish reproducible results and a report.
 
 Out of scope:

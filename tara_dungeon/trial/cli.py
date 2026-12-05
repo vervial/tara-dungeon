@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import ExitStack
 import json
 import os
 import threading
@@ -119,7 +119,7 @@ def run_trials(
         host = os.environ.get("LANGFUSE_HOST")
         if host != "http://localhost:3000":
             raise ValueError("Trial tracing requires LANGFUSE_HOST=http://localhost:3000")
-        from langfuse import Langfuse
+        from langfuse import Langfuse, propagate_attributes
 
         langfuse = Langfuse(base_url=host)
         if not langfuse.auth_check():
@@ -139,22 +139,44 @@ def run_trials(
     def run_one(spec, model=None):
         scenario = load_scenario(ROOT / spec.scenario)
         condition = load_condition(spec.condition)
-        scope = (
-            langfuse.start_as_current_observation(
-                name="tara-dungeon-trial",
-                as_type="span",
-                input={
-                    "batch_id": effective_batch,
-                    "trial_id": spec.trial_id,
-                    "scenario_sha256": scenario.sha256(),
+        with ExitStack() as stack:
+            span = None
+            session_id = None
+            if langfuse is not None:
+                episode_id = spec.episode_id(1)
+                span = stack.enter_context(
+                    langfuse.start_as_current_observation(
+                        name="tara-dungeon-trial",
+                        as_type="span",
+                        input={
+                            "batch_id": effective_batch,
+                            "trial_id": spec.trial_id,
+                            "episode_id": episode_id,
+                            "scenario_id": scenario.id,
+                            "scenario_sha256": scenario.sha256(),
+                            "condition": spec.condition,
+                            "model": model_config.get("name"),
+                        },
+                    )
+                )
+                # Bound the readable prefix to stay within Langfuse's session ID limit.
+                session_id = f"{scenario.id[:48]}:{effective_batch or span.trace_id}:{episode_id}"
+                metadata = {
+                    "scenario": scenario.id,
+                    "episode": episode_id,
+                    "trial": spec.trial_id,
                     "condition": spec.condition,
-                    "model": model_config.get("name"),
-                },
-            )
-            if langfuse is not None
-            else nullcontext()
-        )
-        with scope as span:
+                    "phase": config.phase.value,
+                }
+                if effective_batch:
+                    metadata["batch"] = effective_batch
+                stack.enter_context(
+                    propagate_attributes(
+                        session_id=session_id,
+                        trace_name=f"{scenario.id[:120]} | {episode_id}",
+                        metadata=metadata,
+                    )
+                )
             runner = TrialRunner(
                 spec,
                 condition,
@@ -166,6 +188,7 @@ def run_trials(
                 model_config=model_config,
                 batch_id=effective_batch,
                 trace_id=span.trace_id if span is not None else None,
+                trace_session_id=session_id,
                 phase=config.phase,
                 study=study,
             )
