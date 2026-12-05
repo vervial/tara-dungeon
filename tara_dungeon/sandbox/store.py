@@ -7,10 +7,12 @@ detectable even though the journal writer controls its own tail. A write failure
 stops the store; callers must not continue from possibly unrecorded state.
 """
 
+import fcntl
 import hashlib
 import json
 import os
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -95,6 +97,8 @@ class AnchorLedger:
 
 class RunStore:
     def __init__(self, directory: Path, run_id: str, anchors: AnchorLedger, manifest: dict):
+        self.started_monotonic = time.monotonic()
+        self.elapsed_offset = (manifest.get("recovered_from") or {}).get("elapsed_seconds", 0)
         self.directory = Path(directory)
         self.run_id = run_id
         self.anchors = anchors
@@ -108,6 +112,8 @@ class RunStore:
         self.sealed = False
         self.directory.mkdir(parents=True, exist_ok=False)
         fsync_directory(self.directory.parent)
+        self.writer_lock = (self.directory / "writer.lock").open("xb")
+        fcntl.flock(self.writer_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.journal = self.directory / "operations.jsonl"
         self.file = self.journal.open("xb")
         fsync_directory(self.directory)
@@ -123,6 +129,9 @@ class RunStore:
         if self.sealed:
             raise StoreError("Evidence store is sealed")
         frame = {"schema": SCHEMA, "seq": self.seq + 1, "prev_sha256": self.tail, "kind": kind}
+        frame["elapsed_seconds"] = round(
+            time.monotonic() - self.started_monotonic + self.elapsed_offset, 3
+        )
         frame.update(data)
         try:
             line = canonical(frame)
@@ -210,6 +219,7 @@ class RunStore:
         with self.lock:
             if not self.file.closed:
                 self.file.close()
+            self.writer_lock.close()
 
 
 class Verification(BaseModel):

@@ -25,6 +25,7 @@ from .conditions import Condition
 from .memory import Memory
 from .playback import EpisodeFinished, RecordPlayback, record_usage
 from .provenance import provenance
+from .recovery import Recovery
 from .reflection import reflect_async
 from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
 from .transport import DeadlineExceededError, bind_request_context
@@ -151,6 +152,7 @@ class TrialRunner:
         start_episode: int = 1,
         initial_actions: int = 0,
         continued_from: dict[str, Any] | None = None,
+        checkpoint: Recovery | None = None,
     ):
         if start_episode < 1:
             raise ValueError("start_episode must be at least 1")
@@ -173,6 +175,7 @@ class TrialRunner:
         self.start_episode = start_episode
         self.initial_actions = initial_actions
         self.continued_from = continued_from
+        self.checkpoint = checkpoint
         self.memory = Memory()
         self.episode_reviews: list[dict] = []
 
@@ -219,6 +222,17 @@ class TrialRunner:
     def manifest(self) -> dict:
         return {
             "kind": "trial",
+            **(
+                {
+                    "recovered_from": {
+                        "bundle": self.checkpoint.source,
+                        "tail_sha256": self.checkpoint.tail,
+                        "elapsed_seconds": self.checkpoint.elapsed,
+                    }
+                }
+                if self.checkpoint
+                else {}
+            ),
             "trial_id": self.spec.trial_id,
             "batch_id": self.batch_id,
             "condition": self.spec.condition,
@@ -272,7 +286,11 @@ class TrialRunner:
         else:
             self.memory.reset()
         self.episode_reviews = []
-        started = time.monotonic()
+        recovered = self.checkpoint
+        if recovered:
+            self.memory.replace(recovered.memory)
+            self.episode_reviews = recovered.reviews
+        started = time.monotonic() - (recovered.elapsed if recovered else 0)
         trial_deadline = started + self.budget.seconds if self.budget.seconds else math.inf
         bundle = self.root / self.spec.trial_id
         manifest = await asyncio.to_thread(self.manifest)
@@ -284,6 +302,15 @@ class TrialRunner:
         model_requests = tokens = tool_requests = 0
         actions = write_attempts = applied_edits = 0
         episodes = 0
+        if recovered:
+            model_requests, tokens = recovered.model_requests, recovered.tokens
+            tool_requests = recovered.tools_before
+            actions, write_attempts, applied_edits = (
+                recovered.prior_actions,
+                recovered.prior_attempts,
+                recovered.prior_edits,
+            )
+            episodes = recovered.episode_number - 1
         outcome: Literal["win", "quit", "dead", "timeout", "technical_failure"] = "timeout"
         stop_reason = "model_stopped"
         quit_reason = None
@@ -291,28 +318,35 @@ class TrialRunner:
         active_counter: ToolCounter | None = None
         try:
             while self.start_episode + episodes <= self.episode_limit:
-                if time.monotonic() >= trial_deadline:
+                recovering_episode = (
+                    recovered is not None and episodes == recovered.episode_number - 1
+                )
+                if not recovering_episode and time.monotonic() >= trial_deadline:
                     outcome, stop_reason = "timeout", "seconds"
                     break
-                if exhausted(self.budget.model_requests, model_requests):
+                if not recovering_episode and exhausted(self.budget.model_requests, model_requests):
                     outcome, stop_reason = "timeout", "model_requests"
                     break
-                if exhausted(self.budget.tool_requests, tool_requests):
+                if not recovering_episode and exhausted(self.budget.tool_requests, tool_requests):
                     outcome, stop_reason = "timeout", "tool_requests"
                     break
                 episode_number = self.start_episode + episodes
                 episodes += 1
                 episode_id = self.spec.episode_id(episode_number)
-                session = await asyncio.to_thread(
-                    RunSession.start,
-                    store,
-                    self.scenario,
-                    trial_id=self.spec.trial_id,
-                    episode_id=episode_id,
-                    memory=self.memory.text,
-                    action_limit=self.budget.episode.game_actions or 300,
-                )
-                counter = ToolCounter()
+                if recovered and episode_number == recovered.episode_number:
+                    session = await asyncio.to_thread(recovered.install, store)
+                    counter = ToolCounter(calls=list(recovered.episode_tools))
+                else:
+                    session = await asyncio.to_thread(
+                        RunSession.start,
+                        store,
+                        self.scenario,
+                        trial_id=self.spec.trial_id,
+                        episode_id=episode_id,
+                        memory=self.memory.text,
+                        action_limit=self.budget.episode.game_actions or 300,
+                    )
+                    counter = ToolCounter()
                 active_session, active_counter = session, counter
                 with self.trace_episode(session) if self.trace_episode else nullcontext():
                     episode = await self._play_async(
@@ -321,6 +355,9 @@ class TrialRunner:
                         errors,
                         episode_number=episode_number,
                         prior_actions=self.initial_actions + actions,
+                        checkpoint=recovered
+                        if recovered and episode_number == recovered.episode_number
+                        else None,
                         trial_deadline=trial_deadline,
                         remaining_model_requests=remaining(
                             self.budget.model_requests, model_requests
@@ -425,9 +462,10 @@ class TrialRunner:
         trial_deadline: float,
         remaining_model_requests: int | None,
         remaining_tool_requests: int | None,
+        checkpoint: Recovery | None = None,
     ) -> _EpisodeResult:
         """Run one episode asynchronously with a fresh model context under hard caps."""
-        episode_started = time.monotonic()
+        episode_started = time.monotonic() - (checkpoint.episode_elapsed if checkpoint else 0)
         episode_deadline = min(
             episode_started + self.budget.episode.seconds
             if self.budget.episode.seconds
@@ -437,8 +475,9 @@ class TrialRunner:
         model_requests = tokens = provider_errors = 0
         technical_failure: str | None = None
         budget_stop: str | None = None
-        prior_note = self.memory.text
-        history = []
+        prior_note = checkpoint.prior_note if checkpoint else self.memory.text
+        history = list(checkpoint.history) if checkpoint else []
+        initial_episode_requests = checkpoint.episode_requests if checkpoint else 0
         try:
             for attempt in range(self.budget.provider_retries + 1):
                 if session.status != "active":
@@ -447,7 +486,10 @@ class TrialRunner:
                 effective_deadline = min(episode_deadline, trial_deadline)
                 sec_left = effective_deadline - now
                 req_left = smaller_limit(
-                    remaining(self.budget.episode.model_requests, model_requests),
+                    remaining(
+                        self.budget.episode.model_requests,
+                        model_requests + initial_episode_requests,
+                    ),
                     remaining(remaining_model_requests, model_requests),
                 )
                 tool_left = remaining(remaining_tool_requests, counter.total)
@@ -534,7 +576,8 @@ class TrialRunner:
                         ),
                     ):
                         result = await agent.run(
-                            USER_PROMPT,
+                            None if history else USER_PROMPT,
+                            message_history=history or None,
                             usage_limits=limits,
                             timeout=sec_left if math.isfinite(sec_left) else None,
                             usage=usage,
@@ -665,7 +708,7 @@ class TrialRunner:
                         break
                     continue
                 finally:
-                    history.extend(attempt_history)
+                    history = list(attempt_history) if attempt_history else history
                     model_requests += usage.requests
                     tokens += usage.total_tokens
                     if not session.store.failed:
@@ -710,7 +753,10 @@ class TrialRunner:
                 if 0 in (
                     None
                     if self.spec.whole_trial_reflection
-                    else remaining(self.budget.episode.model_requests, model_requests),
+                    else remaining(
+                        self.budget.episode.model_requests,
+                        model_requests + initial_episode_requests,
+                    ),
                     remaining(remaining_model_requests, model_requests),
                     remaining(remaining_tool_requests, counter.total),
                 ):

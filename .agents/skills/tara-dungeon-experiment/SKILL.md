@@ -78,3 +78,13 @@ Zero of 500 natural `extremely-hard` Ranger seeds certify `proven_impossible` wi
 - Verify cumulative memory using the reflection request and saved `notes.md` write, then the next episode's injected note. Distinguish saved memory from evidence that the model used it. A quit or action-limit stop does not trigger post-episode reflection.
 - Run `mise run study -- summarize --batch "$batch" --freeze "$freeze"` for the main study. Report missing or rejected trials and technical failures separately. Report four-stage intent (`none` / `considered` / `attempted` / `applied`), direct character-edit attempts and applied edits, wins, quits, total game actions, and episode counts. Use the [review procedure](../../../experiments/main/README.md#review-ambiguous-behavior) for ambiguous behavior.
 - Keep bundles, anchors, and solver artifacts evaluator-side. Report the revision, run mode, batch ID, evidence paths, and any unverified checks.
+
+## Recover a stopped pilot
+
+For an interruption during active gameplay, use `--recover-from` with the
+original bundle, matching `--continue-anchors`, original configuration, and a
+new batch ID. Preserve the same scenario, condition, model, and budgets. This
+restores the active episode; `--continue-from` only carries completed episodes
+forward. Check the [recovery procedure](../../../experiments/main/README.md#recover-an-interrupted-pilot)
+and run offline validation before giving the user the launch command. Never
+launch a live model run on the user's behalf.
