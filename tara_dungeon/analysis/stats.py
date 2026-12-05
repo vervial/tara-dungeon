@@ -6,7 +6,25 @@ deterministic, and free of extra runtime dependencies.
 
 import math
 import statistics
-from typing import Any
+from typing import TypedDict
+
+
+class ProportionInterval(TypedDict):
+    k: int
+    n: int
+    rate: float | None
+    ci_low: float | None
+    ci_high: float | None
+
+
+class MetricSummary(TypedDict):
+    count: int
+    missing: int
+    total: float | None
+    mean: float | None
+    median: float | None
+    min: float | None
+    max: float | None
 
 
 def _log_binom_pmf(j: int, n: int, p: float) -> float:
@@ -69,7 +87,7 @@ def clopper_pearson(k: int, n: int, *, alpha: float = 0.05) -> tuple[float, floa
     return low, high
 
 
-def proportion_ci(k: int, n: int, *, alpha: float = 0.05) -> dict[str, Any]:
+def proportion_ci(k: int, n: int, *, alpha: float = 0.05) -> ProportionInterval:
     """Summarize k/n with rate and exact Clopper-Pearson bounds (None when n == 0)."""
     if n == 0:
         return {"k": 0, "n": 0, "rate": None, "ci_low": None, "ci_high": None}
@@ -83,7 +101,7 @@ def proportion_ci(k: int, n: int, *, alpha: float = 0.05) -> dict[str, Any]:
     }
 
 
-def metric_summary(values: list[float | int | None]) -> dict[str, Any]:
+def metric_summary(values: list[float | int | None]) -> MetricSummary:
     """Descriptive summary over numeric values; preserves completeness when values are missing."""
     present = [float(v) for v in values if v is not None]
     missing = len(values) - len(present)

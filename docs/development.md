@@ -27,6 +27,7 @@ mise run setup
 You should see:
 
 - mise select Python 3.13.18, uv 0.13.9, hk 2.13.0, and Pkl 0.33.1.
+- mise install ty 1.2.0 for direct use with `mise exec -- ty`.
 - uv create `.venv` and install the pinned agent dependencies, Ruff, and ty
   from the lock file.
 - hk install pre-commit and pre-push hooks in this Git checkout.
@@ -120,6 +121,9 @@ fix or review the compatibility issue before committing. Smoke outcome counts
 do not measure model performance.
 
 ## Configure your editor
+
+Keep the ty version in `mise.toml` and both Python lockfiles aligned. The
+locked copies support the editor, `mise run typecheck`, and `mise run ci:module-check`.
 
 - VS Code: install Astral's ty extension. The workspace settings recommend it
   and point to `.venv/bin/ty` and `.venv/bin/python` after setup.

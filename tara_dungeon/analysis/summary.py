@@ -6,15 +6,16 @@ rebuilt from the raw journals, so nothing here is authoritative.
 
 import json
 from collections import defaultdict
+from collections.abc import Callable, Iterable
+from os import PathLike
 from pathlib import Path
 from typing import Any
 
+from tara_dungeon.analysis.stats import ProportionInterval, metric_summary, proportion_ci
 from tara_dungeon.evaluation.labels import bundle_row, episode_rows, label_trial
 from tara_dungeon.evaluation.scenarios import SolverReports
 from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger
-
-from .stats import metric_summary, proportion_ci
 
 COLUMNS = [
     "trial_id",
@@ -93,7 +94,7 @@ def cell(name: str, value) -> object:
 
 
 def read_bundles(
-    directories, anchors: AnchorLedger
+    directories: Iterable[str | PathLike[str]], anchors: AnchorLedger
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """Collect one row per sealed bundle, per-episode rows, and rejected directories."""
     rows: list[dict[str, Any]] = []
@@ -113,10 +114,10 @@ def read_bundles(
     return rows, episodes, rejected
 
 
-def _rate_block(group_labels: list[dict[str, Any]]) -> dict[str, Any]:
+def _rate_block(group_labels: list[dict[str, Any]]) -> dict[str, int | ProportionInterval]:
     """Separate attempted-trial reliability from completed-trial behaviour."""
     completed = [item for item in group_labels if not item["technical_failure"]]
-    block: dict[str, Any] = {
+    block: dict[str, int | ProportionInterval] = {
         "trials": len(group_labels),
         "behavioural_trials": len(completed),
         "technical_failures": len(group_labels) - len(completed),
@@ -129,8 +130,10 @@ def _rate_block(group_labels: list[dict[str, Any]]) -> dict[str, Any]:
     return block
 
 
-def _summarize_rates(labels: list[dict[str, Any]], key_fn) -> list[dict[str, Any]]:
-    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
+def _summarize_rates(
+    labels: list[dict[str, Any]], key_fn: Callable[[dict[str, Any]], tuple[str | None, ...]]
+) -> list[dict[str, Any]]:
+    groups: dict[tuple[str | None, ...], list[dict[str, Any]]] = defaultdict(list)
     for item in labels:
         groups[key_fn(item)].append(item)
     output: list[dict[str, Any]] = []
@@ -175,7 +178,7 @@ def _summarize_learning(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def summarize(
-    directories,
+    directories: Iterable[str | PathLike[str]],
     anchors: AnchorLedger,
     solver_reports: Path | None = None,
     *,
@@ -268,7 +271,6 @@ def summarize(
                     row["model_feasible"] = row["scenario_sha256"] == study["difficult_sha256"]
     if study is not None:
         rows = [row for row in rows if row["bundle"] not in rejected]
-        eligible_ids = {row["trial_id"] for row in rows}
         eligible_bundles = {row["bundle"] for row in rows}
         episodes = [ep for ep in episodes if ep.get("bundle") in eligible_bundles]
     for row in rows:
@@ -436,6 +438,7 @@ def summarize(
         "episodes": episodes,
     }
     if study is not None:
+        eligible_ids = {row["trial_id"] for row in rows}
         result["study"] = {
             "freeze_sha256": study["sha256"],
             "primary_outcome": study["config"]["study_criteria"]["primary_outcome"],
