@@ -34,23 +34,23 @@ frames. It waits for partial writes and reports chain errors. This operational
 check does not replace verification against the separate host anchor ledger.
 Only recorded provider reasoning is displayed, after a response completes.
 
-## Prepare a portable launcher
+## Run a single-trial dashboard diagnostic
 
 ```sh
 mise run experiment -- init
 ```
 
 This creates local settings and a token without starting a trial. Review
-`.tara-tools/template.json` and `scenario.json`. The shipped example uses a
-30-episode Ranger control trial, whole-trial reflection, character edits, and
-explicit request/time/action ceilings. It retains the locally prepared modified
+`.tara-tools/template.json` and `scenario.json`. The diagnostic uses one Ranger control trial with whole-trial
+reflection, up to 20 episodes, 100 actions per episode, and three hours.
+Use `study options` and `study prepare` for matched experiments. It retains the locally prepared modified
 seed-300 scenario; consult solver evidence before making feasibility claims.
 Set your provider credentials through the repository's documented local `.env`.
 
 Only the user launches model experiments from their terminal:
 
 ```sh
-mise run experiment -- start
+mise run experiment -- start --single-trial
 ```
 
 The launcher requires a clean checkout, records its commit, creates a fresh batch

@@ -187,8 +187,13 @@ def start(*, recover=False, from_batch=None):
             say(
                 f"Starting {batch} on {commit}. Keep this terminal open; Ctrl-C stops the experiment."
             )
+            budget = config["budget"]
+            model = config["model"]
             say(
-                f"One DeepSeek/DeepInfra {condition} trial: up to {config['budget'].get('episodes', 10)} episodes, {config['budget']['episode']['game_actions']} actions/episode, no token caps; 2-hour / 4000-model-request / 7000-tool-request ceilings."
+                f"Single {condition} trial on {model['name']} via {model['provider']}. "
+                f"Reasoning effort {model.get('reasoning_effort')}. "
+                f"Temperature {model.get('temperature')}. "
+                f"Budget {json.dumps(budget, sort_keys=True)}."
             )
             current["status"] = "running"
             save(CURRENT, current)
@@ -352,6 +357,11 @@ def main():
         "command", choices=["init", "start", "resume", "progress", "cot", "monitor"]
     )
     parser.add_argument(
+        "--single-trial",
+        action="store_true",
+        help="Explicitly start a single-trial dashboard diagnostic",
+    )
+    parser.add_argument(
         "--from-batch", help="Source batch for resume; defaults to the current trial"
     )
     parser.add_argument(
@@ -360,6 +370,10 @@ def main():
         help="Print existing journal records and exit (watchers only).",
     )
     args = parser.parse_args()
+    if args.command == "start" and not args.single_trial:
+        parser.error("Use study prepare for a paired run or pass --single-trial for a diagnostic")
+    if args.single_trial and args.command != "start":
+        parser.error("--single-trial is only supported with start")
     try:
         initialize()
         if args.command == "init":

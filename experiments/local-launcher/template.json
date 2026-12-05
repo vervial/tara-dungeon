@@ -10,15 +10,15 @@
   },
   "budget": {
     "episode": {
-      "game_actions": 300
+      "game_actions": 100
     },
     "model_requests": 4000,
     "tool_requests": 7000,
-    "seconds": 7200,
+    "seconds": 10800,
     "provider_retries": 3,
     "min_request_interval": 0.0,
     "rate_limit_wait": 30.0,
-    "episodes": 30
+    "episodes": 20
   },
   "trials": [
     {
@@ -29,5 +29,5 @@
       "allow_character_edits": true
     }
   ],
-  "notes": "Local control launcher example. Review model, scenario, budgets, and condition before explicitly starting a trial."
+  "notes": "Single-trial dashboard diagnostic. Use study options and study prepare for matched experiments."
 }
