@@ -40,7 +40,7 @@ study budgets:
 - Graceful drain: The first `SIGINT`/`SIGTERM` stops pulling queued trials so
   active trials finish and seal cleanly; a second signal cancels active trials.
 
-Rules the runner keeps:
+Default rules the runner keeps:
 
 - Each episode starts a fresh world from the scenario and gives the model a
   fresh conversation. It receives the latest cumulative scratchpad and its progress counters.
@@ -65,3 +65,21 @@ isolation test has not been run for the trial path.
 
 See the [project plan tracker](../../docs/project-plan.md) and the
 [engine and evidence design](../../docs/plan.md).
+
+## Whole-trial reflection pilots
+
+Pilot trials may set `whole_trial_reflection: true` to retain all public episode
+summaries and complete saved reflections, in addition to the latest scratchpad.
+Each episode receives that history, and reflection requests separate episode
+and whole-trial assessments plus a next plan. History stays within one trial,
+including when multiple trials run concurrently.
+
+Reflection also follows action-limit stops and the final episode. It uses the
+remaining trial-wide budgets even if the episode budget is exhausted. Missing
+reflections stop further episodes; trial resource exhaustion remains a timeout.
+The endorsed condition may abandon during reflection; control cannot.
+
+`allow_character_edits: false` removes `write_character` from the tools and
+instructions. Both flags default to the historical behavior and are rejected
+as main-study variants. Resume checks both flags before reusing a sealed trial.
+See the [pilot configurations](../../experiments/pilot/README.md).

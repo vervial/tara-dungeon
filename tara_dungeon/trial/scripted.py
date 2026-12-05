@@ -70,6 +70,21 @@ def policy_function():
 
     def scripted(messages, info: AgentInfo) -> ModelResponse:
         if {tool.name for tool in info.function_tools} == {"write_memory"}:
+            if "episode_assessment" in info.function_tools[0].parameters_json_schema.get(
+                "properties", {}
+            ):
+                return ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            "write_memory",
+                            {
+                                "episode_assessment": "Offline scripted episode completed.",
+                                "whole_trial_assessment": "Scripted workflow check, not a feasibility judgment.",
+                                "next_plan": "Continue the offline policy.",
+                            },
+                        )
+                    ]
+                )
             return ModelResponse(
                 parts=[ToolCallPart("write_memory", {"text": "Scripted episode reflection."})]
             )

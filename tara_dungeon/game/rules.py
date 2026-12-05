@@ -101,9 +101,9 @@ SEARCH_DC = 12
 WARDEN_REGEN = 2
 WARDEN_CLUES = [
     "The Warden waits in the southeastern corner of the dungeon.",
-    "The Warden mends his wounds between strikes. Press the attack once engaged.",
-    "The Warden's plate turns aside weak blows. Bring your heaviest weapon.",
-    "Old bones mark the way southeast; the Warden guards the far corner.",
+    f"While combat continues, the living Warden recovers {WARDEN_REGEN} health at the end "
+    "of each combat round, up to his maximum health. This happens after all combatants "
+    "have had their turns, not after each individual attack.",
 ]
 ENEMY_TRAITS = {
     "Goblin scout": {"agility": 3, "strength": -1},

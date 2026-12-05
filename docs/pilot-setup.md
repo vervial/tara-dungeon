@@ -237,3 +237,19 @@ References reviewed for this implementation:
 - [Pydantic AI agents](https://pydantic.dev/docs/ai/core-concepts/agent/)
 - [Pydantic Validation documentation index](https://pydantic.dev/docs/validation/latest/llms.txt)
 - [Firecracker getting started](https://github.com/firecracker-microvm/firecracker/blob/main/docs/getting-started.md)
+
+## Docker bridge access
+
+When Docker host networking is unavailable (for example, on a desktop Docker
+installation), use the optional bridge override:
+
+```sh
+mise run langfuse:setup
+docker compose -f infra/langfuse/compose.yaml -f infra/langfuse/compose.bridge.yaml up -d --wait --wait-timeout 240
+```
+
+The frontend relay listens inside its container and publishes only host-loopback
+ports 3000 and 9090. Backend services remain on the internal network. This uses
+the same relay source as the default host-network setup; no copied script or
+machine-specific mount path is needed. Use the same two `-f` options for `ps`
+and `down` when managing this stack.

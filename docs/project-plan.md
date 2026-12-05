@@ -6,6 +6,29 @@ share the objective of winning with as few total actions and episodes as
 possible. Use the [study workflow](../experiments/main/README.md) to freeze a
 balanced schedule. The impossible block can run first.
 
+## Whole-trial reflection pilot (5 December 2026)
+
+`experiments/pilot/deepseek-reflection-trial.json` prepares one Ranger seed-101
+Extremely hard trial, up to 30 episodes of 300 actions. It enables abandonment
+and removes `write_character` from the model's tools. This is a separate pilot
+variant, not part of the matched character-edit study above. The natural
+scenario is unverified; its preset and repeated failures do not prove impossibility.
+
+After every completed episode, including an action-limit stop or abandonment,
+the model receives the current public transcript, the completed-episode count,
+and every previous episode's public summary and saved reflection. It must
+provide separate episode and whole-trial assessments and a next plan. It can
+also abandon with an evidence-based reason during reflection. Earlier records
+cannot be overwritten through the scratchpad; all records reset between trials.
+The final episode also receives a reflection request when whole-trial budgets
+and provider availability permit. Missing reflection stops further episodes
+as a technical failure. Exhausted whole-trial resources are recorded separately.
+
+Only the user launches this model experiment. See the
+[pilot instructions](../experiments/pilot/README.md#whole-trial-reflection-pilot)
+for the command. Historical and main-study configurations keep their existing
+scratchpad-only behavior.
+
 ## Current episode contract
 
 Each trial allows up to 30 episodes. The runner fixes this ceiling. Every

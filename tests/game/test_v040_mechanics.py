@@ -174,7 +174,7 @@ def test_clues_rotate_instead_of_repeating():
         g.rooms[room]["searched"] = False
         g.act({"action": "search"})
         seen.append(g.observe()["journal"][-1])
-    assert seen == WARDEN_CLUES[:3]
+    assert seen == WARDEN_CLUES + WARDEN_CLUES[:1]
 
 
 @pytest.mark.parametrize("seed", range(30))

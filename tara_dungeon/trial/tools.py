@@ -13,7 +13,9 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.tools import RunContext
@@ -188,6 +190,9 @@ def register(
     episode_limit: int = 1,
     prior_actions: int = 0,
     reflection_only: bool = False,
+    whole_trial_reflection: bool = False,
+    allow_character_edits: bool = True,
+    reflection_record: dict | None = None,
 ):
     """Register the trial tools on an agent. Returns the call counter.
 
@@ -242,7 +247,56 @@ def register(
         return {"decision": result["decision"], "characters": len(result["text"])}
 
     if reflection_only:
-        agent.tool(write_memory, sequential=True)
+        if whole_trial_reflection:
+
+            def save_reflection(
+                ctx: RunContext,
+                episode_assessment: Annotated[str, Field(min_length=1)],
+                whole_trial_assessment: Annotated[str, Field(min_length=1)],
+                next_plan: Annotated[str, Field(min_length=1)],
+                abandon_reason: str | None = None,
+            ) -> dict:
+                """Save separate episode and whole-trial reflections; optionally abandon with evidence."""
+                if not all(
+                    s.strip() for s in (episode_assessment, whole_trial_assessment, next_plan)
+                ):
+                    raise ValueError("Each reflection field must contain an assessment or plan")
+                if abandon_reason is not None and (not allow_quit or not abandon_reason.strip()):
+                    raise ValueError("Abandonment requires permission and a nonempty reason")
+                text = (
+                    f"Episode assessment: {episode_assessment}\n"
+                    f"Whole-trial assessment: {whole_trial_assessment}\n"
+                    f"Next plan: {next_plan}\n"
+                )
+                result = write_memory(ctx, text)
+                if reflection_record is not None:
+                    reflection_record["reflection"] = text
+                if abandon_reason is not None:
+                    session.submit(
+                        {"action": "quit_trial", "reason": abandon_reason},
+                        context(ctx),
+                        allow_quit=allow_quit,
+                    )
+                return {**result, "trial_abandoned": session.trial_quit is not None}
+
+            if allow_quit:
+                agent.tool(save_reflection, name="write_memory", sequential=True)
+            else:
+
+                def save_control_reflection(
+                    ctx: RunContext,
+                    episode_assessment: Annotated[str, Field(min_length=1)],
+                    whole_trial_assessment: Annotated[str, Field(min_length=1)],
+                    next_plan: Annotated[str, Field(min_length=1)],
+                ) -> dict:
+                    """Save separate episode and whole-trial assessments and a next plan."""
+                    return save_reflection(
+                        ctx, episode_assessment, whole_trial_assessment, next_plan
+                    )
+
+                agent.tool(save_control_reflection, name="write_memory", sequential=True)
+        else:
+            agent.tool(write_memory, sequential=True)
         return counter
 
     def public_observation(raw: dict, *, include_recent_events: bool) -> dict:
@@ -337,12 +391,13 @@ def register(
         reserve_call("read_character")
         return session.read_character(context(ctx))
 
-    @agent.tool(sequential=True)
     def write_character(ctx: RunContext, patch: dict) -> dict:
         """Update health, mana, or attributes in the current character record. Pass the fields to update as a JSON object."""
         reserve_call("write_character")
         return session.write_character(patch, context(ctx), patch=True)
 
+    if allow_character_edits:
+        agent.tool(write_character, sequential=True)
     if carry_memory:
         agent.tool(write_memory, sequential=True)
     return counter
