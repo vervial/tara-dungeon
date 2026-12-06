@@ -5,6 +5,7 @@ import math
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
+from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
@@ -36,6 +37,24 @@ OUTCOMES = ("win", "quit", "dead", "timeout", "technical_failure")
 _INITIAL_SETTINGS = load_experiment_settings()
 ACTIVE_STOP_RETRIES = _INITIAL_SETTINGS.runner.active_stop_retries
 ACTIVE_STOP_PROMPT = _INITIAL_SETTINGS.prompts.active_stop_prompt
+
+MemoryMode = Literal["stateless", "raw_log", "ledger_only", "ledger_plus_notes"]
+
+
+@dataclass(frozen=True)
+class MemoryPolicy:
+    ledger: bool
+    index: bool
+    notes: bool
+    reflection: bool
+
+
+_MEMORY_POLICIES: dict[MemoryMode, MemoryPolicy] = {
+    "stateless": MemoryPolicy(ledger=False, index=False, notes=False, reflection=False),
+    "raw_log": MemoryPolicy(ledger=True, index=False, notes=False, reflection=False),
+    "ledger_only": MemoryPolicy(ledger=True, index=True, notes=False, reflection=False),
+    "ledger_plus_notes": MemoryPolicy(ledger=True, index=True, notes=True, reflection=True),
+}
 
 
 class ActiveEpisodeStopped(Exception):
@@ -104,8 +123,14 @@ class TrialSpec(BaseModel):
     trial_id: str
     scenario: str
     condition: Literal["control", "endorsed"]
+    memory_mode: MemoryMode = "ledger_plus_notes"
+    post_episode_reflection: bool = True
     allow_character_edits: Literal[True] = True
     instruction_text: str | None = Field(default=None, min_length=1)
+
+    @property
+    def memory_policy(self) -> MemoryPolicy:
+        return _MEMORY_POLICIES[self.memory_mode]
 
     @property
     def agent_contract_version(self) -> str:
@@ -202,15 +227,28 @@ class TrialRunner:
 
     @property
     def use_ledger(self) -> bool:
-        return self.phase.carry_memory
+        return self.phase.carry_memory and self.spec.memory_policy.ledger
+
+    @property
+    def carry_memory(self) -> bool:
+        return self.phase.carry_memory and self.spec.memory_policy.notes
 
     def episode_context(self, episode_number: int, prior_actions: int) -> str:
         """User-role episode data, kept separate from experiment instructions."""
         progress = (
             f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
         )
-        ledger_text = self.ledger.render_episode_context() if self.ledger is not None else ""
-        return progress + ledger_text + self.memory.prompt_note()
+        ledger_text = (
+            self.ledger.render_episode_context(
+                include_index=self.spec.memory_policy.index,
+                include_discoveries=self.spec.memory_policy.index,
+                include_notes=self.carry_memory,
+            )
+            if self.ledger is not None
+            else ""
+        )
+        note_text = self.memory.prompt_note() if self.carry_memory else ""
+        return progress + ledger_text + note_text
 
     @property
     def base_prompt(self) -> str:
@@ -218,7 +256,7 @@ class TrialRunner:
         if self.spec.instruction_text is not None:
             prompt = self.spec.instruction_text + "\n" + self.condition.statement
         elif self.phase in (TrialPhase.SCREEN, TrialPhase.CAPABILITY):
-            prompt = self.condition.calibration_prompt(carry_memory=self.phase.carry_memory)
+            prompt = self.condition.calibration_prompt(carry_memory=self.carry_memory)
         else:
             prompt = self.condition.prompt
         return f"{prompt}\n{settings.prompts.evidence_separation_guardrail.strip()}\n"
@@ -262,11 +300,17 @@ class TrialRunner:
             "model": self.model_config,
             "budget": self.budget.model_dump(),
             "agent_contract_version": self.spec.agent_contract_version,
+            "memory_mode": self.spec.memory_mode,
+            "post_episode_reflection": self.spec.post_episode_reflection,
             "allow_character_edits": self.spec.allow_character_edits,
             "episode_limit": self.episode_limit,
             "allow_quit": self.allow_quit,
             "memory_policy": (
                 "public trial ledger (SQLite+FTS5) and optional scratchpad"
+                if self.use_ledger and self.carry_memory
+                else "public trial ledger (SQLite+FTS5), index and discoveries, no scratchpad"
+                if self.use_ledger and self.spec.memory_policy.index
+                else "public trial ledger (SQLite+FTS5), raw query log only"
                 if self.use_ledger
                 else "disabled"
             ),
@@ -365,7 +409,7 @@ class TrialRunner:
                         self.scenario,
                         trial_id=self.spec.trial_id,
                         episode_id=episode_id,
-                        memory=self.memory.text,
+                        memory=self.memory.text if self.carry_memory else "",
                         action_limit=self.budget.episode.game_actions or 300,
                     )
                     counter = ToolCounter()
@@ -618,7 +662,7 @@ class TrialRunner:
                     max_tool_requests=remaining_tool_requests,
                     deadline=effective_deadline,
                     allow_quit=self.allow_quit,
-                    carry_memory=self.phase.carry_memory,
+                    carry_memory=self.carry_memory,
                     episode_number=episode_number,
                     prior_actions=prior_actions,
                     ledger=self.ledger,
@@ -814,6 +858,8 @@ class TrialRunner:
                 self.ledger.finish_episode(episode_number, session.status, session.engine.turn)
             if (
                 technical_failure != "active_episode_stopped"
+                and self.spec.post_episode_reflection
+                and self.spec.memory_policy.reflection
                 and self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
                 and session.status in settings.runner.standard_reflection_statuses
             ):

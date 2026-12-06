@@ -6,7 +6,7 @@ import argparse
 from collections.abc import Awaitable, Callable, Sequence
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -15,10 +15,18 @@ from tara_dungeon.evaluation.calibration import calibrate_judge
 from tara_dungeon.evaluation.judge_prompts import get_prompt
 from tara_dungeon.evaluation.langfuse_sync import connect_local_langfuse
 from tara_dungeon.evaluation.llm_evals import SUPPORTED_EVALS, JudgeModelConfig, JudgeRunner
+from tara_dungeon.evaluation.memory_bench import (
+    MemoryBenchContextMode,
+    build_synthetic_corpus,
+    load_sealed_corpus,
+    run_memory_bench,
+    write_memory_bench_outputs,
+)
 from tara_dungeon.evaluation.pipeline import run_post_experiment
 from tara_dungeon.evaluation.scenarios import DEFAULT_REPORTS
 from tara_dungeon.sandbox.store import atomic_write
 from tara_dungeon.trial.config import validate_batch_id
+from tara_dungeon.trial.model import ModelConfig, build_model
 
 ROOT = Path(__file__).resolve().parents[2]
 _CALIBRATE_EVALS: tuple[str, ...] = (
@@ -333,6 +341,61 @@ def _cmd_calibrate(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     return 0
 
 
+def _cmd_memory_bench(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    batch = _require_batch(parser, args.batch)
+    sizes: list[int] = []
+    for raw_size in args.synthetic_sizes.split(","):
+        if not raw_size.strip():
+            continue
+        try:
+            size = int(raw_size)
+        except ValueError:
+            parser.error(f"Invalid synthetic journal size: {raw_size!r}")
+        if size not in (2, 5, 10, 20):
+            parser.error("--synthetic-sizes entries must be 2, 5, 10, or 20")
+        if size not in sizes:
+            sizes.append(size)
+    if not sizes and args.bundle is None:
+        parser.error("Select at least one synthetic size or --bundle")
+    if args.input_cost_per_million < 0 or args.output_cost_per_million < 0:
+        parser.error("Token cost rates must be non-negative")
+
+    corpora = []
+    try:
+        corpora.extend(build_synthetic_corpus(size, seed=args.seed) for size in sizes)
+        if args.bundle is not None:
+            corpora.append(load_sealed_corpus(args.bundle))
+        model = None
+        model_name = "function-dry-run"
+        if args.model:
+            model = build_model(ModelConfig(name=args.model, provider=args.provider))
+            model_name = args.model
+        run = run_memory_bench(
+            corpora,
+            context_mode=args.context_mode,
+            model=model,
+            model_name=model_name,
+            input_cost_per_million=args.input_cost_per_million,
+            output_cost_per_million=args.output_cost_per_million,
+        )
+        output_dir = args.summaries / batch / "evals" / "memory_bench"
+        write_memory_bench_outputs(output_dir, run)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    finally:
+        for corpus in corpora:
+            corpus.close()
+
+    print(
+        json.dumps(
+            {**run.report.model_dump(mode="json"), "output_dir": str(output_dir)},
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser for the evaluation CLI."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -375,6 +438,35 @@ def build_parser() -> argparse.ArgumentParser:
     calibrate.add_argument("--seed", type=int, default=0)
     calibrate.add_argument("--dry-run", action="store_true")
 
+    memory = commands.add_parser(
+        "memory-bench",
+        help="Run offline public-memory recall, scale, pagination, and stale-note benchmarks",
+    )
+    memory.add_argument("--batch", required=True, help="Derived batch identifier under --summaries")
+    memory.add_argument("--summaries", type=Path, default=ROOT / "results/summaries")
+    memory.add_argument(
+        "--synthetic-sizes",
+        default="2,5,10,20",
+        help="Comma-separated synthetic journal sizes; use an empty string with --bundle only",
+    )
+    memory.add_argument(
+        "--bundle", type=Path, default=None, help="Sealed bundle or operations.jsonl"
+    )
+    memory.add_argument(
+        "--context-mode",
+        choices=get_args(MemoryBenchContextMode),
+        default="ledger_only",
+    )
+    memory.add_argument("--seed", type=int, default=300)
+    live = memory.add_mutually_exclusive_group()
+    live.add_argument("--dry-run", action="store_true", help="Use FunctionModel (the default)")
+    live.add_argument("--model", default=None, help="Opt into a live OpenRouter model")
+    memory.add_argument(
+        "--provider", default="particle-ai/us", help="OpenRouter provider for --model"
+    )
+    memory.add_argument("--input-cost-per-million", type=float, default=0.0)
+    memory.add_argument("--output-cost-per-million", type=float, default=0.0)
+
     return parser
 
 
@@ -386,6 +478,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_run(parser, args)
     if args.command == "calibrate":
         return _cmd_calibrate(parser, args)
+    if args.command == "memory-bench":
+        return _cmd_memory_bench(parser, args)
     parser.error(f"Unknown command: {args.command}")
 
 

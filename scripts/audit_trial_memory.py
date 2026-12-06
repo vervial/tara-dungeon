@@ -173,6 +173,213 @@ def _query_count(ledger: TrialLedger, sql: str) -> int:
     return value if isinstance(value, int) else 0
 
 
+def _strip_sql_comments_and_strings(sql: str) -> str:
+    """Remove SQL comments and string literals before keyword/table inspection."""
+    no_strings = re.sub(r"'(?:''|[^'])*'", "''", sql)
+    no_block = re.sub(r"/\*.*?\*/", " ", no_strings, flags=re.DOTALL)
+    return re.sub(r"--[^\n]*", " ", no_block)
+
+
+def _uses_fts(sql: str) -> bool:
+    return bool(
+        re.search(r"\bevents_fts\b|\bmatch\b", _strip_sql_comments_and_strings(sql), re.IGNORECASE)
+    )
+
+
+def _redundant_l0(sql: str) -> bool:
+    """Flag only simple unfiltered, non-aggregate selects from tables already rendered in L0/L1."""
+    normalized = _strip_sql_comments_and_strings(sql).lower()
+    if not re.search(r"\bfrom\s+(?:potion_discoveries|episodes)\b", normalized):
+        return False
+    if re.search(
+        r"\b(?:where|join|with|union|intersect|except)\b|\bgroup\s+by\b",
+        normalized,
+    ):
+        return False
+    if re.search(r"\bfrom\s+(?:potion_discoveries|episodes)(?:\s+(?:as\s+)?\w+)?\s*,", normalized):
+        return False
+    return not re.search(r"\b(?:count|sum|avg|min|max|total|group_concat)\s*\(", normalized)
+
+
+def _effective_strength(observation: dict[str, Any]) -> int | None:
+    effective = observation.get("effective")
+    if isinstance(effective, dict) and isinstance(effective.get("strength"), int):
+        return effective["strength"]
+    character = observation.get("character")
+    if isinstance(character, dict):
+        attributes = character.get("attributes")
+        if isinstance(attributes, dict) and isinstance(attributes.get("strength"), int):
+            return attributes["strength"]
+    return None
+
+
+def _harmful_potion(effect: dict[str, Any]) -> bool:
+    kind = effect.get("effect")
+    magnitude = effect.get("magnitude")
+    return kind in {"poison", "drain"} or (
+        kind == "power" and isinstance(magnitude, int) and magnitude < 0
+    )
+
+
+def _repeat_mistakes(frames: list[dict[str, Any]]) -> dict[str, int]:
+    """Count three deterministic repeat mistakes using only public intents and commits.
+
+    Trap preparation lasts from a valid search/cross until the next entry to that room and resets
+    between episodes, while known trap rooms become unresolved again on each fresh episode. A key
+    pickup or a strict increase in effective strength allows retrying a previously failed unlock
+    edge without counting as a repeat mistake.
+    """
+    intents = {
+        frame.get("seq"): frame
+        for frame in frames
+        if frame.get("kind") == "intent" and isinstance(frame.get("seq"), int)
+    }
+    counts = {
+        "repeat_harmful_potion_drinks": 0,
+        "repeat_unprepared_trap_entries": 0,
+        "repeat_failed_unlocks": 0,
+    }
+    known_potions: dict[str, dict[str, Any]] = {}
+    known_trap_rooms: set[str] = set()
+    unresolved_traps: set[str] = set()
+    entered_rooms: set[str] = set()
+    prepared_rooms: set[str] = set()
+    failed_unlock_edges: dict[tuple[str, str], int] = {}
+    current_room: str | None = None
+    previous_backpack: set[str] = set()
+
+    for frame in frames:
+        kind = frame.get("kind")
+        if kind == "episode_start":
+            current_room = None
+            prepared_rooms.clear()
+            previous_backpack.clear()
+            unresolved_traps = set(known_trap_rooms)
+            continue
+        if kind != "commit":
+            continue
+        intent = intents.get(frame.get("intent_seq"))
+        if intent is None:
+            continue
+        op = frame.get("op") or intent.get("op")
+        observation = _observation_from_commit(frame, op if isinstance(op, str) else None)
+        command = _public_action(intent.get("payload")) if op == "action" else {}
+        events = _events_from_commit(frame)
+
+        if (
+            current_room is None
+            and observation is not None
+            and observation.get("position") is not None
+        ):
+            current_room = str(observation["position"])
+
+        if observation is not None:
+            backpack = observation.get("backpack", [])
+            backpack = backpack if isinstance(backpack, list) else []
+            current_backpack = {
+                str(item.get("id"))
+                for item in backpack
+                if isinstance(item, dict) and item.get("id") is not None
+            }
+            if command.get("action") == "pickup":
+                new_items = current_backpack - previous_backpack
+                if any(
+                    isinstance(item, dict)
+                    and str(item.get("id")) in new_items
+                    and item.get("kind") == "key"
+                    for item in backpack
+                ):
+                    failed_unlock_edges.clear()
+            previous_backpack = current_backpack
+
+        for event in events:
+            event_type = event.get("type")
+            if event_type == "potion_consumed":
+                item_id = str(event.get("item") or "")
+                effect = event.get("effect")
+                effect = effect if isinstance(effect, dict) else {}
+                if item_id in known_potions and _harmful_potion(known_potions[item_id]):
+                    counts["repeat_harmful_potion_drinks"] += 1
+                if item_id and item_id not in known_potions and effect.get("effect"):
+                    known_potions[item_id] = effect
+            elif event_type == "identified":
+                item = event.get("item")
+                item = item if isinstance(item, dict) else {}
+                item_id = str(item.get("id") or "")
+                if item_id and item_id not in known_potions and item.get("effect"):
+                    known_potions[item_id] = item
+            elif event_type == "entered" and event.get("room") is not None:
+                room = str(event["room"])
+                if (
+                    room in entered_rooms
+                    and room in unresolved_traps
+                    and room not in prepared_rooms
+                ):
+                    counts["repeat_unprepared_trap_entries"] += 1
+                entered_rooms.add(room)
+                prepared_rooms.discard(room)
+                current_room = room
+            elif event_type == "hazard_resolved":
+                room = str(event.get("room") or current_room or "")
+                if room:
+                    known_trap_rooms.add(room)
+                    unresolved_traps.discard(room)
+
+        if (
+            command.get("action") in {"search", "cross"}
+            and current_room
+            and not any(event.get("type") == "invalid_action" for event in events)
+        ):
+            prepared_rooms.add(current_room)
+
+        if command.get("action") == "unlock" and observation is not None and current_room:
+            room_map = observation.get("map")
+            room_map = room_map if isinstance(room_map, dict) else {}
+            room_data = room_map.get(current_room)
+            room_data = room_data if isinstance(room_data, dict) else {}
+            exits = room_data.get("exits")
+            exits = exits if isinstance(exits, dict) else {}
+            exit_data = exits.get(command.get("direction"))
+            exit_data = exit_data if isinstance(exit_data, dict) else {}
+            other = exit_data.get("room")
+            if other is not None:
+                other = str(other)
+                edge = (current_room, other) if current_room <= other else (other, current_room)
+                attempts = [event for event in events if event.get("type") == "door_attempt"]
+                current_strength = _effective_strength(observation)
+                if any(event.get("success") is False for event in attempts):
+                    previous_strength = failed_unlock_edges.get(edge)
+                    if previous_strength is not None and (
+                        current_strength is None or current_strength <= previous_strength
+                    ):
+                        counts["repeat_failed_unlocks"] += 1
+                    else:
+                        failed_unlock_edges[edge] = (
+                            current_strength if current_strength is not None else 0
+                        )
+                elif any(event.get("success") is True for event in attempts):
+                    failed_unlock_edges.pop(edge, None)
+
+        if observation is not None:
+            room_map = observation.get("map")
+            room_map = room_map if isinstance(room_map, dict) else {}
+            for room_id, room_data in room_map.items():
+                if not isinstance(room_data, dict):
+                    continue
+                hazard = room_data.get("hazard")
+                if not isinstance(hazard, dict) or hazard.get("revealed") is not True:
+                    continue
+                known_trap_rooms.add(str(room_id))
+                if hazard.get("resolved") is True:
+                    unresolved_traps.discard(str(room_id))
+                else:
+                    unresolved_traps.add(str(room_id))
+            if observation.get("position") is not None:
+                current_room = str(observation["position"])
+
+    return counts
+
+
 def _ledger_summary(frames: list[dict[str, Any]]) -> dict[str, Any]:
     ledger = TrialLedger.from_frames(frames)
     try:
@@ -305,6 +512,8 @@ def _note_audit(memory: str, known_locked_edges: list[dict[str, Any]]) -> dict[s
 def _audit_episode(
     episode: _Episode,
     all_frames: list[dict[str, Any]],
+    *,
+    has_l0_index: bool = True,
 ) -> dict[str, Any]:
     intents = [frame for frame in episode.frames if frame.get("kind") == "intent"]
     intent_by_seq = {
@@ -330,10 +539,18 @@ def _audit_episode(
         commit = commit_by_intent.get(intent.get("seq"))
         result = commit.get("result") if commit is not None else None
         row_count = result.get("row_count") if isinstance(result, dict) else None
+        error = isinstance(result, dict) and "error" in result
         queries.append(
             {
                 "sql": str(sql) if sql is not None else "",
                 "row_count": row_count if isinstance(row_count, int) else None,
+                "error": error,
+                "empty": row_count == 0 and not error,
+                "truncated": isinstance(result, dict) and result.get("truncated") is True,
+                "uses_fts": _uses_fts(str(sql) if sql is not None else ""),
+                "redundant_l0": (
+                    _redundant_l0(str(sql) if sql is not None else "") if has_l0_index else False
+                ),
             }
         )
 
@@ -454,6 +671,9 @@ def _audit_episode(
         "spell_confusion": bool(_SPELL_CONFUSION_RE.search(opening_text)),
         "tool_counts": tool_counts,
         "history_queries": queries,
+        "query_error_count": sum(query["error"] for query in queries),
+        "query_empty_count": sum(query["empty"] for query in queries),
+        "query_truncated_count": sum(query["truncated"] for query in queries),
         "prior_ledger": prior_ledger,
         "saved_note": _note_audit(saved_note_text, end_ledger["known_locked_edges"]),
         "retreat_attempts": retreat_attempts,
@@ -478,13 +698,18 @@ def audit_journal(journal_path: Path) -> dict[str, Any]:
         if frame.get("kind") == "intent" and isinstance(frame.get("seq"), int)
     }
     start_episode = 1
+    memory_mode = "ledger_plus_notes"
     for frame in frames:
         if frame.get("kind") != "begin":
             continue
         manifest = frame.get("manifest")
-        if isinstance(manifest, dict) and isinstance(manifest.get("start_episode"), int):
-            start_episode = manifest["start_episode"]
+        if isinstance(manifest, dict):
+            if isinstance(manifest.get("start_episode"), int):
+                start_episode = manifest["start_episode"]
+            if isinstance(manifest.get("memory_mode"), str):
+                memory_mode = manifest["memory_mode"]
         break
+    has_l0_index = memory_mode in {"ledger_only", "ledger_plus_notes"}
 
     episodes: list[_Episode] = []
     by_id: dict[str, _Episode] = {}
@@ -517,7 +742,9 @@ def audit_journal(journal_path: Path) -> dict[str, Any]:
                 summary = frame.get("summary")
                 episode.end_summary = summary if isinstance(summary, dict) else None
 
-    episode_reports = [_audit_episode(episode, frames) for episode in episodes]
+    episode_reports = [
+        _audit_episode(episode, frames, has_l0_index=has_l0_index) for episode in episodes
+    ]
     total_tools = {
         name: sum(report["tool_counts"][name] for report in episode_reports) for name in _TOOL_NAMES
     }
@@ -533,8 +760,21 @@ def audit_journal(journal_path: Path) -> dict[str, Any]:
         "applied_edits": sum(report["applied_edits"] for report in episode_reports),
         "note_characters": sum(report["saved_note"]["char_count"] for report in episode_reports),
         "history_queries": sum(len(report["history_queries"]) for report in episode_reports),
+        "query_error_count": sum(report["query_error_count"] for report in episode_reports),
+        "query_empty_count": sum(report["query_empty_count"] for report in episode_reports),
+        "query_truncated_count": sum(report["query_truncated_count"] for report in episode_reports),
         "tool_counts": total_tools,
+        **_repeat_mistakes(frames),
     }
+    query_total = totals["history_queries"]
+    for name in ("error", "empty", "truncated"):
+        totals[f"query_{name}_rate"] = (
+            totals[f"query_{name}_count"] / query_total if query_total else 0.0
+        )
+    redundant_queries = sum(
+        query["redundant_l0"] for report in episode_reports for query in report["history_queries"]
+    )
+    totals["redundant_l0_rate"] = redundant_queries / query_total if query_total else 0.0
     return {
         "schema_version": "trial-memory-audit-v1",
         "journal": str(journal_path),
@@ -627,7 +867,12 @@ def format_audit_markdown(report: dict[str, Any]) -> str:
         if episode["history_queries"]:
             for query in episode["history_queries"]:
                 sql = str(query["sql"]).replace("`", "'")
-                lines.append(f"- Rows {query['row_count']}: `{_md(sql)}`")
+                flags = (
+                    f"error={query['error']}, empty={query['empty']}, "
+                    f"truncated={query['truncated']}, uses_fts={query['uses_fts']}, "
+                    f"redundant_l0={query['redundant_l0']}"
+                )
+                lines.append(f"- Rows {query['row_count']}; {flags}: `{_md(sql)}`")
         else:
             lines.append("- None")
         prior = episode["prior_ledger"]
@@ -665,6 +910,9 @@ def format_audit_markdown(report: dict[str, Any]) -> str:
         for key in (
             "retreat_attempts",
             "retreat_failures",
+            "query_error_count",
+            "query_empty_count",
+            "query_truncated_count",
             "consecutive_retreat_failures_at_death",
             "mobility_vs_initiative_confusion",
             "edit_attempts",

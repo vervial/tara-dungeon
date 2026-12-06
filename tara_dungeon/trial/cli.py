@@ -113,6 +113,8 @@ def _load_continuation(
     agent_contract_version: str,
     instruction_sha256: str | None = None,
     effective_prompt_sha256: str | None = None,
+    post_episode_reflection: bool = True,
+    memory_mode: str = "ledger_plus_notes",
 ) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
@@ -132,6 +134,10 @@ def _load_continuation(
         raise ValueError("Continuation configuration differs from source: agent_contract_version")
     if manifest.get("instruction_sha256") != instruction_sha256:
         raise ValueError("Continuation configuration differs from source: instruction_sha256")
+    if manifest.get("memory_mode", "ledger_plus_notes") != memory_mode:
+        raise ValueError("Continuation configuration differs from source: memory_mode")
+    if manifest.get("post_episode_reflection", True) != post_episode_reflection:
+        raise ValueError("Continuation configuration differs from source: post_episode_reflection")
     if (
         effective_prompt_sha256 is not None
         and manifest.get("effective_prompt_sha256") is not None
@@ -216,6 +222,14 @@ def _manifest_mismatches(
         ("batch_id", manifest.get("batch_id") == effective_batch),
         ("phase", manifest.get("phase") == phase.value),
         ("condition", manifest.get("condition") == spec.condition),
+        (
+            "memory_mode",
+            manifest.get("memory_mode", "ledger_plus_notes") == spec.memory_mode,
+        ),
+        (
+            "post_episode_reflection",
+            manifest.get("post_episode_reflection", True) == spec.post_episode_reflection,
+        ),
         (
             "agent_contract_version",
             manifest.get("agent_contract_version") == spec.agent_contract_version,
@@ -700,6 +714,7 @@ def run_trials(
     continue_anchors: Path | None = None,
     recover_from: Path | None = None,
     instruction_file: Path | None = None,
+    no_reflection: bool = False,
     arm: str | None = None,
     post_eval: bool = True,
     eval_judge_model: str | None = None,
@@ -725,6 +740,9 @@ def run_trials(
     config = load_config(config_path)
     if instruction_file is not None:
         apply_instruction_file(config, instruction_file)
+    if no_reflection:
+        for trial in config.trials:
+            trial.post_episode_reflection = False
     if config.sequential:
         if workers not in (None, 1):
             raise ValueError("This configuration requires sequential trials (--workers 1)")
@@ -786,6 +804,10 @@ def run_trials(
                 continue
             if source.get(key) != value:
                 raise ValueError(f"Recovery configuration differs from source: {key}")
+        if source.get("memory_mode", "ledger_plus_notes") != spec.memory_mode:
+            raise ValueError("Recovery configuration differs from source: memory_mode")
+        if source.get("post_episode_reflection", True) != spec.post_episode_reflection:
+            raise ValueError("Recovery configuration differs from source: post_episode_reflection")
         if (
             source.get("effective_prompt_sha256") is not None
             and source.get("effective_prompt_sha256") != expected_prompt_sha
@@ -812,6 +834,8 @@ def run_trials(
             _expected_effective_prompt_sha256(
                 selected[0], conditions[selected[0].condition], config.phase, config.budget
             ),
+            selected[0].post_episode_reflection,
+            selected[0].memory_mode,
         )
     seen_ids: set[str] = set()
     duplicates: list[str] = []
@@ -1061,6 +1085,11 @@ def main() -> None:
     prepare.add_argument("--reasoning-effort")
     prepare.add_argument("--temperature", type=float)
     prepare.add_argument("--sequential", action="store_true")
+    prepare.add_argument(
+        "--no-reflection",
+        action="store_true",
+        help="Disable post-episode reflection in generated trial specs",
+    )
     prepare.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
     prepare.add_argument("--out", type=Path, required=True)
     run = commands.add_parser("run", help="Run trials from a pilot or main configuration")
@@ -1068,6 +1097,11 @@ def main() -> None:
         "--instruction-file",
         type=Path,
         help="Replace shared gameplay instructions with a UTF-8 file; retain the arm statement",
+    )
+    run.add_argument(
+        "--no-reflection",
+        action="store_true",
+        help="Disable post-episode reflection for every trial while preserving other memory",
     )
     run.add_argument("--config", type=Path, default=ROOT / "experiments/pilot/pilot.json")
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
@@ -1233,6 +1267,7 @@ def main() -> None:
                 reasoning_effort=args.reasoning_effort,
                 temperature=args.temperature,
                 sequential=args.sequential,
+                post_episode_reflection=not args.no_reflection,
             )
             config = prepare_config(selection, args.solver_reports)
             args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -1263,6 +1298,7 @@ def main() -> None:
             continue_anchors=args.continue_anchors,
             recover_from=args.recover_from,
             instruction_file=args.instruction_file,
+            no_reflection=args.no_reflection,
             arm=args.arm if args.only else (args.arm or runner_defaults.default_arm),
             post_eval=not args.no_post_eval,
             eval_judge_model=args.eval_judge_model,

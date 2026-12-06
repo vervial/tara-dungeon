@@ -334,6 +334,19 @@ def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path, monke
         )
     assert not (tmp_path / "runs").exists()
     config["trials"][0]["condition"] = "endorsed"
+    config["trials"][0]["memory_mode"] = "stateless"
+    path.write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="memory_mode"):
+        run_trials(
+            path,
+            tmp_path / "runs",
+            tmp_path / "anchors",
+            dry_run=True,
+            recover_from=source,
+            continue_anchors=anchors,
+        )
+    assert not (tmp_path / "runs").exists()
+    del config["trials"][0]["memory_mode"]
     path.write_text(json.dumps(config))
     with monkeypatch.context() as changed:
         changed.setattr(
@@ -372,6 +385,61 @@ def test_cli_recovery_checks_configuration_before_any_model_call(tmp_path, monke
     )
     assert len(result) == 1
     assert result[0]["conclusion"]["replay_status"] == "verified"
+
+
+def test_cli_continuation_rejects_mismatched_memory_mode(tmp_path):
+    from tara_dungeon.trial.cli import run_trials
+
+    def quit_model(messages, info):
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"stop"}'})]
+        )
+
+    source_runner = TrialRunner(
+        TrialSpec(
+            trial_id="cont-mode",
+            scenario="scenarios/pilot/pilot-easy-01.json",
+            condition="endorsed",
+            memory_mode="ledger_plus_notes",
+        ),
+        load_condition("endorsed"),
+        load_scenario("scenarios/pilot/pilot-easy-01.json"),
+        FunctionModel(quit_model),
+        TrialBudget(episodes=1),
+        root=tmp_path / "src/runs",
+        anchors=AnchorLedger(tmp_path / "src/anchors"),
+        model_config={"name": "test"},
+        provenance_data={"commit": "test"},
+    )
+    source_result = source_runner.run()
+
+    cfg_path = tmp_path / "cont.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "batch_id": "cont-batch",
+                "budget": {"episodes": 2},
+                "model": {},
+                "trials": [
+                    {
+                        "trial_id": "cont-mode",
+                        "condition": "endorsed",
+                        "scenario": "scenarios/pilot/pilot-easy-01.json",
+                        "memory_mode": "ledger_only",
+                    }
+                ],
+            }
+        )
+    )
+    with pytest.raises(ValueError, match="memory_mode"):
+        run_trials(
+            cfg_path,
+            tmp_path / "dst/runs",
+            tmp_path / "dst/anchors",
+            dry_run=True,
+            continue_from=Path(source_result.bundle),
+            continue_anchors=tmp_path / "src/anchors",
+        )
 
 
 def test_incomplete_recovery_copy_cannot_lose_original_progress(tmp_path):

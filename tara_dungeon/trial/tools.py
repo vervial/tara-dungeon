@@ -599,6 +599,11 @@ def register(
                     events, events_fts (join events_fts.rowid = events.seq for FTS5 MATCH),
                     room_sightings, or potion_discoveries. Example:
                     "SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id".
+                    For hyphenated IDs, double-quote the FTS5 phrase: "SELECT e.episode_number,
+                    e.action_id, e.summary FROM events_fts JOIN events e ON e.seq = events_fts.rowid
+                    WHERE events_fts MATCH '\"B1-e1\"'". Filter by room and episode range with
+                    "SELECT episode_number, action_id, summary FROM events WHERE room='B1' AND
+                    episode_number BETWEEN 1 AND 3 ORDER BY episode_number, action_id".
 
             Returns:
                 JSON object with columns, rows, row_count, and truncated (or error on invalid SQL).

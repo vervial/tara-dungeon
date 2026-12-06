@@ -64,6 +64,7 @@ class LaunchPlan(BaseModel):
     temperature: float = Field(default=0.5, ge=0.0, le=2.0)
     sequential: bool = False
     instruction_file: Path | None = None
+    post_episode_reflection: bool = True
 
     workers: int = Field(default=1, ge=1)
     max_inflight: int | None = Field(default=None, ge=1)
@@ -125,6 +126,7 @@ class LaunchPlan(BaseModel):
             reasoning_effort=self.reasoning_effort,
             temperature=self.temperature,
             sequential=self.sequential,
+            post_episode_reflection=self.post_episode_reflection,
         )
 
     def build_commands(
@@ -176,6 +178,8 @@ class LaunchPlan(BaseModel):
         )
         if self.sequential:
             prep_cmd.append("--sequential")
+        if not self.post_episode_reflection:
+            prep_cmd.append("--no-reflection")
         if self.solver_reports != DEFAULT_REPORTS:
             prep_cmd.extend(["--solver-reports", str(self.solver_reports)])
         prep_cmd.extend(["--out", str(config_path)])
@@ -305,6 +309,11 @@ def describe_parameters(solver_reports: Path = DEFAULT_REPORTS) -> dict[str, Any
                     "type": "path | null",
                     "default": None,
                     "flag": "--instruction-file",
+                },
+                "post_episode_reflection": {
+                    "type": "bool",
+                    "default": True,
+                    "disable_flag": "--no-reflection",
                 },
             },
             "model": {
@@ -677,6 +686,7 @@ def _defaults_from_args(args: argparse.Namespace) -> dict[str, Any]:
         "solver_reports": args.solver_reports,
         "allow_dirty": bool(args.allow_dirty),
         "instruction_file": args.instruction_file,
+        "post_episode_reflection": not bool(args.no_reflection),
     }
 
 
@@ -901,6 +911,7 @@ def prompt_for_plan(
         temperature=temperature,
         sequential=sequential,
         instruction_file=defaults["instruction_file"],
+        post_episode_reflection=defaults["post_episode_reflection"],
         workers=workers,
         max_inflight=max_inflight,
         max_rpm=max_rpm,
@@ -953,6 +964,7 @@ def plan_from_args(args: argparse.Namespace) -> LaunchPlan:
         temperature=defaults["temperature"],
         sequential=defaults["sequential"],
         instruction_file=defaults["instruction_file"],
+        post_episode_reflection=defaults["post_episode_reflection"],
         workers=workers,
         max_inflight=defaults["max_inflight"],
         max_rpm=defaults["max_rpm"],
@@ -1141,6 +1153,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=None)
     parser.add_argument("--sequential", action="store_true")
     parser.add_argument("--instruction-file", type=Path, default=None)
+    parser.add_argument(
+        "--no-reflection",
+        action="store_true",
+        help="Disable post-episode reflection while preserving notes and trial history",
+    )
 
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--max-inflight", type=int, default=None)

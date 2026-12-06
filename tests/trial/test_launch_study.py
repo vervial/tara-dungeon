@@ -255,3 +255,90 @@ def test_non_interactive_live_requires_confirm_live(
         ]
     )
     assert exit_code == 2
+
+
+def test_no_reflection_propagates_to_config_commands_and_describe_params(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    _patch_solver(monkeypatch)
+    catalog = launch_study.describe_parameters()
+    assert (
+        catalog["parameters"]["experiment"]["post_episode_reflection"]["disable_flag"]
+        == "--no-reflection"
+    )
+
+    exit_code = launch_study.main(
+        [
+            "--non-interactive",
+            "--mode",
+            "prepare-only",
+            "--batch",
+            "no-reflection-launch",
+            "--seed",
+            "300",
+            "--archetype",
+            "Ranger",
+            "--no-reflection",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--anchors-dir",
+            str(tmp_path / "anchors"),
+            "--summaries-dir",
+            str(tmp_path / "summaries"),
+        ]
+    )
+
+    assert exit_code == 0
+    config = json.loads(
+        (tmp_path / "summaries/study/no-reflection-launch.json").read_text(encoding="utf-8")
+    )
+    assert config["trials"]
+    assert all(trial["post_episode_reflection"] is False for trial in config["trials"])
+    report = json.loads(capsys.readouterr().out)
+    assert "--no-reflection" in report["commands"]["prepare"]
+    assert "--no-reflection" not in report["commands"]["run"]
+
+
+def test_main_profile_no_reflection_freezes_and_runs_cleanly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _patch_solver(monkeypatch)
+    runs_dir = tmp_path / "runs"
+    anchors_dir = tmp_path / "anchors"
+    summaries_dir = tmp_path / "summaries"
+
+    plan = launch_study.LaunchPlan(
+        profile=Profile.MAIN,
+        batch_id="main-no-reflection-dry",
+        scenario_paths=(IMPOSSIBLE,),
+        arm="control",
+        trials_per_arm=1,
+        episodes=2,
+        game_actions=100,
+        seconds=600,
+        model_name="deepseek/deepseek-v4.1-flash-1017",
+        provider="particle-ai/us",
+        reasoning_effort="low",
+        temperature=0.5,
+        workers=1,
+        post_episode_reflection=False,
+        post_eval=False,
+        mode="dry-run",
+    )
+    report = launch_study.execute_plan(
+        plan,
+        runs_dir=runs_dir,
+        anchors_dir=anchors_dir,
+        summaries_dir=summaries_dir,
+    )
+    assert report["trials_completed"] == 1
+    assert "--no-reflection" in report["commands"]["prepare"]
+    assert "--no-reflection" not in report["commands"]["run"]
+    manifest = json.loads(
+        (runs_dir / plan.batch_id / report["outcomes"][0]["trial_id"] / "manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert manifest["post_episode_reflection"] is False

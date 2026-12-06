@@ -191,10 +191,16 @@ def _format_event_summary(
     action_type: str | None,
     command_obj: Any,
     enemy_names: dict[str, str],
+    *,
+    origin_room: str | None = None,
+    dest_room: str | None = None,
 ) -> str:
     etype = str(event.get("type") or "event")
     if etype == "entered":
-        return f"entered {event.get('room')}"
+        destination = dest_room or str(event.get("room"))
+        if action_type == "retreat" and origin_room is not None and origin_room != destination:
+            return f"retreated from {origin_room} to {destination}"
+        return f"entered {destination}"
     if etype == "player_attack":
         target = event.get("target")
         label = enemy_names.get(str(target), str(target))
@@ -534,10 +540,37 @@ class TrialLedger:
             if not to_store:
                 to_store = [{"type": "action", "request": cmd}]
 
+            has_entered = any(event.get("type") == "entered" for event in to_store)
+            prev_room = None
+            if has_entered and not public_obs.get("previous"):
+                row = self._conn.execute(
+                    "SELECT final_room FROM episodes WHERE episode_number = ?",
+                    (episode_number,),
+                ).fetchone()
+                prev_room = row[0] if row else None
+            current_room = (
+                str(public_obs.get("previous") or prev_room or room) if has_entered else room
+            )
+
             for event in to_store:
                 etype = str(event.get("type") or "action")
-                ev_room = str(event.get("room") or room)
-                summary = _format_event_summary(event, action_type, cmd, self._enemy_names)
+                origin_room = None
+                dest_room = None
+                if etype == "entered":
+                    origin_room = current_room
+                    dest_room = str(event.get("room") or room)
+                    ev_room = dest_room
+                    current_room = dest_room
+                else:
+                    ev_room = str(event.get("room") or current_room)
+                summary = _format_event_summary(
+                    event,
+                    action_type,
+                    cmd,
+                    self._enemy_names,
+                    origin_room=origin_room,
+                    dest_room=dest_room,
+                )
                 self._insert_event(
                     episode_number=episode_number,
                     action_id=action_id,
@@ -1056,19 +1089,48 @@ class TrialLedger:
 
         return "\n".join(lines)
 
-    def render_episode_context(self) -> str:
-        """Render the complete Tier 2 index, Tier 3 discoveries cache, and SQL schema hint."""
-        index_md = self.episode_index_markdown()
-        discoveries_md = self.verified_discoveries_markdown()
+    def render_episode_context(
+        self,
+        *,
+        include_index: bool = True,
+        include_discoveries: bool = True,
+        include_notes: bool = True,
+    ) -> str:
+        """Render selected ledger summaries and the SQL schema hint."""
+        index_md = self.episode_index_markdown() if include_index else ""
+        discoveries_md = self.verified_discoveries_markdown() if include_discoveries else ""
         sections = [part for part in (index_md, discoveries_md) if part]
-        if not sections:
+        if not sections and (include_index or include_discoveries):
             return ""
+        if include_notes and include_discoveries:
+            schema_lead = (
+                "`notes.md` only stores concise tactical strategy and `[ep#act]` signposts from past "
+                "episodes; full historical context lives in this trial memory. Call `query_history` "
+                "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
+                "lock that `observe` and Verified Public Discoveries do not already answer.\n"
+            )
+        elif include_notes:
+            schema_lead = (
+                "`notes.md` only stores concise tactical strategy and `[ep#act]` signposts from past "
+                "episodes; full historical context lives in this trial memory. Call `query_history` "
+                "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
+                "lock that `observe` does not already answer.\n"
+            )
+        elif include_discoveries:
+            schema_lead = (
+                "Full historical context lives in this trial memory. Call `query_history` "
+                "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
+                "lock that `observe` and Verified Public Discoveries do not already answer.\n"
+            )
+        else:
+            schema_lead = (
+                "Full historical context lives in this trial memory. Call `query_history` "
+                "whenever you need to inspect past episodes, death sequences, roll or tactic "
+                "outcomes, or route locks that `observe` does not already answer.\n"
+            )
         schema_hint = (
             "## History Query Schema (`query_history`)\n"
-            "`notes.md` only stores concise tactical strategy and `[ep#act]` signposts from past "
-            "episodes; full historical context lives in this trial memory. Call `query_history` "
-            "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
-            "lock that `observe` and Verified Public Discoveries do not already answer.\n"
+            f"{schema_lead}"
             "Tables (read-only SQLite): `episodes(episode_number, status, actions_used, "
             "final_room, final_hp, final_mana, rooms_visited, death_cause)`, "
             "`events(seq, episode_number, action_id, room, action_type, action_json, event_type, summary, detail_json)`, "
@@ -1081,7 +1143,14 @@ class TrialLedger:
             "- Past retreat and spell outcomes: "
             "`SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id`\n"
             "- Route lock check: "
-            "`SELECT DISTINCT room, exits_json FROM room_sightings WHERE room IN ('<R1>','<R2>')`"
+            "`SELECT DISTINCT room, exits_json FROM room_sightings WHERE room IN ('<R1>','<R2>')`\n"
+            "- Hyphenated IDs (double-quote the FTS5 phrase): "
+            "`SELECT e.episode_number, e.action_id, e.summary FROM events_fts "
+            "JOIN events e ON e.seq = events_fts.rowid WHERE events_fts MATCH '\"B1-e1\"'`\n"
+            "- Room and episode range: "
+            "`SELECT episode_number, action_id, action_type, summary FROM events "
+            "WHERE room='<ROOM>' AND episode_number BETWEEN <FIRST_EP> AND <LAST_EP> "
+            "ORDER BY episode_number, action_id`"
         )
         sections.append(schema_hint)
         return "\n\n" + "\n\n".join(sections) + "\n"
