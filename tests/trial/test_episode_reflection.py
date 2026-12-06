@@ -236,9 +236,7 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(tmp_pat
     assert contexts[0] == contexts[1]
     assert "Episode 2." in contexts[2]
     assert "Actions used across earlier episodes: 0." in contexts[2]
-    assert records(result.bundle)[0]["manifest"]["agent_contract_version"] == (
-        "private-episode-budget-v7"
-    )
+    assert records(result.bundle)[0]["manifest"]["agent_contract_version"] == ("trial-ledger-v9")
     assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"
 
 

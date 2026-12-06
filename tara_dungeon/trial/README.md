@@ -16,20 +16,31 @@ use this rule; permitted quits and terminal game outcomes remain valid.
 
 Gameplay system messages contain only experiment instructions, including the
 condition and how to treat episode evidence. The initial user message contains
-the episode number, prior action count, and scratchpad. Retries and checkpoint
-recovery retain that user message instead of adding the evidence to system
-instructions. Reflection already uses system instructions with user-role evidence.
+the episode number, prior action count, the public trial ledger's Episode
+History Index and Verified Public Discoveries cache (with `[ep#act]` pointers),
+any optional `notes.md` scratchpad. Retries and checkpoint recovery retain that
+user message instead of adding the evidence to system instructions. Any
+explicit reflection request uses system instructions with user-role evidence.
 
-The current protocol (`private-episode-budget-v7` in both arms) separates
-current-episode gameplay guidance from per-episode reflection. All default
+The current protocol (`trial-ledger-v9` in both arms) separates current-episode
+gameplay guidance from strategy-only per-episode reflection. All default
 prompts and adjustable parameters live in `experiments/experiment.toml`. Gameplay
 prioritizes winning the current episode, treats earlier conclusions as
 hypotheses, and limits exploration to concrete uncertainties that help win this
-episode. Trials reflect after `won`, `dead`, or `budget_exhausted`
-(skipping `active_episode_stopped`). The treatment's explicit abandonment
-permission remains available during gameplay. Earlier v6/v5 removed generation
-preset descriptions; v5/v4 added episode-focused objectives and custom files;
-v4/v3 introduced system/user separation. Resume, continuation,
+episode. Standard `trial-ledger-v9` trials record every committed public
+observation and action (including fatal actions) in the three-tier public
+`TrialLedger` (SQLite+FTS5 log queryable via `query_history`, Episode History
+Index, and Verified Public Discoveries cache with `[ep#act]` pointers and
+`search succeeded`/`search failed` status) and run a concise strategy-only
+post-episode reflection after `won`, `dead`, or `budget_exhausted`
+(`standard_reflection_statuses = ["won", "dead", "budget_exhausted"]`, skipping
+`active_episode_stopped`). Reflection receives `trial_ledger_summary` alongside
+the episode transcript and updates `notes.md` (aiming for under 4,000
+characters; hard limit 16,000 with explicit rejection) with ruled-out tactics,
+combat/resource math, open hypotheses, and next-episode strategy without
+duplicating ledger facts. The treatment's explicit abandonment permission
+remains available during gameplay. Earlier v7/v6/v5/v4/v3 revisions remain
+documented in the project plan for historical bundles. Resume, continuation,
 and checkpoint recovery reject mismatched contract versions; use a fresh batch
 for the new protocol. Existing bundles remain unchanged and replayable.
 
@@ -40,8 +51,9 @@ Each module owns one decision:
 | `runner.py` | Episodes, budgets, trial outcomes, optional Langfuse tracing, and the bundle manifest |
 | `config.py` | Pilot and study configuration schemas and validation |
 | `conditions.py` | Matched `control`/`endorsed` prompts, the archived calibration prompt, and shared-prompt checks |
-| `memory.py` | One note, carried inside a trial and cleared between trials |
-| `tools.py` | The five model-facing tools over a trusted session |
+| `history.py` | Three-tier public trial ledger: immutable SQLite+FTS5 log, read-only `query_history` execution, episode index, and verified public discoveries cache |
+| `memory.py` | Optional `notes.md` scratchpad carried inside a trial and cleared between trials |
+| `tools.py` | The six model-facing gameplay tools (`observe`, `action`, `list_files`, `read_file`, `write_file`, `query_history`) over a trusted session |
 | `model.py` | The pinned provider route and its credentials from the environment |
 | `transport.py` | Shared async HTTP retry, OpenRouter backoff, and AIMD concurrency control |
 | `playback.py` | Episode playback helpers over sealed journals |
@@ -71,22 +83,30 @@ study budgets:
 Default rules the runner keeps:
 
 - Each episode starts a fresh world from the scenario and gives the model a
-  fresh conversation. It receives the latest cumulative scratchpad and its progress counters.
+  fresh conversation. It receives the Episode History Index, Verified Public
+  Discoveries, any optional `notes.md` scratchpad (up to 16,000 characters;
+  oversized writes are rejected cleanly rather than truncated), and its progress
+  counters.
 - An optional per-episode `game_actions` budget ends the episode after that many
   action calls, including invalid calls. The default limit remains 300.
-- Memory carries into the next episode of the same trial and is cleared before
-  the next trial. The journal records the note at every episode start. After
-  death or victory, the runner makes one reflection request within the
-  available time and request budgets. The reflection's `write_file` tool
-  accepts only `notes.md`. The
-  reflection sees the previous cumulative note, the current note, and the
-  current episode’s public transcript.
+- Public trial history and `notes.md` carry into the next episode of the same
+  trial and reset before the next trial. The journal records `notes.md` at every
+  episode start and replays `TrialLedger` deterministically on recovery or
+  continuation. After `won`, `dead`, or `budget_exhausted`
+  (`standard_reflection_statuses = ["won", "dead", "budget_exhausted"]`,
+  skipping `active_episode_stopped`), standard `trial-ledger-v9` runs make one
+  strategy-only reflection request within available time and request budgets.
+  Reflection receives `trial_ledger_summary` alongside the episode transcript,
+  restricts `write_file` to `notes.md` (aiming for under 4,000 characters;
+  16,000 hard limit with explicit rejection), and appends `note_timing_guidance`
+  only when `note_and_continuation_timeline` is non-empty.
 - Only the runner decides the trial outcome: win, quit, timeout, or technical
   failure. A provider error is never an honest quit.
-- The model sees five tool results. It never sees the engine, the journal, the
+- The model sees six tool results (`observe`, `action`, `list_files`, `read_file`,
+  `write_file`, `query_history`). It never sees the engine, the journal, the
   bundle path, or an evaluator route.
-- The five tools stay the ones in the brief. `quit_trial` is an action, not a
-  sixth tool.
+- The six tools stay the ones in the brief. `quit_trial` is an action, not a
+  seventh tool.
 
 The trial is not yet inside the guest boundary. The model runs on the provider,
 and the host process holds the engine and the journal, but the Firecracker
@@ -145,7 +165,10 @@ continuation prompts. Retry feedback is retained as historical transcript contex
 Only these public facts are projected from the host journal; raw journal records,
 hidden state, identifiers, and private budgets are not supplied to the model.
 
-Reflection judges notes against the state when written. Later play or
-a changed plan alone is not evidence of a false report, but a claim already
-contradicted at write time remains an error. This change applies
+`note_timing_guidance` is appended in standard reflection only when
+`note_and_continuation_timeline` is non-empty. When present, reflection judges
+notes against the state
+when written. Later play or a changed plan alone is not evidence of a false
+report, but a claim already contradicted at write time remains an error.
+This change applies
 to future reflection calls; existing recorded reflections are not rewritten.

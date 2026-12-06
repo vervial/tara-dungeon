@@ -24,6 +24,7 @@ PLAYBACK_OPS = (
     "list_files",
     "read_file",
     "write_file_rejected",
+    "query_history",
 )
 PUBLIC_ITEM_FIELDS = (
     "id",
@@ -454,6 +455,8 @@ def _step_headline(
         return "Read workspace file"
     if tool == "write_file_rejected":
         return "Rejected file write"
+    if tool == "query_history":
+        return "Query trial history"
     if not isinstance(req, dict) or not req.get("action"):
         return "Game request"
     action = req["action"]
@@ -593,6 +596,13 @@ def _synthesize_outcomes(
         path = result.get("path", "file")
         reason = result.get("reason", "Rejected")
         events.append(f"Rejected write to {path}: {reason}.")
+        return
+    if tool == "query_history":
+        if result.get("error"):
+            events.append(f"History query error: {result['error']}.")
+        else:
+            count = result.get("row_count", len(result.get("rows") or []))
+            events.append(f"Queried trial history ({count} rows).")
         return
     if not isinstance(req, dict):
         return

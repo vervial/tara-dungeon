@@ -75,8 +75,9 @@ class RecordPlayback(AbstractCapability[None]):
         self, ctx: RunContext[None], *, node: AgentNode[None], result: NodeResult[None]
     ) -> NodeResult[None]:
         # Let the tool span record the reply, then stop before another model request.
-        # The tool dispatcher separately prevents queued calls after a terminal action.
-        if self.note_written or (self.session is not None and self.session.status != "active"):
+        # For terminal gameplay actions, allow CallToolsNode -> ModelRequestNode so the
+        # final ToolReturnPart is appended to message_history before before_model_request raises.
+        if self.note_written:
             return End(FinalResult(output=""))
         return result
 

@@ -60,6 +60,7 @@ function fallbackActionName(frame) {
   if (frame.tool === "observe") return "Observe the dungeon";
   if (frame.tool === "read_character") return "Read character stats";
   if (frame.tool === "write_memory") return "Save a note";
+  if (frame.tool === "query_history") return "Query trial history";
   if (frame.tool === "write_character") return "Stat edit attempt";
   const request = frame.request;
   if (!request || typeof request !== "object" || !request.action) return "Game request";
@@ -113,6 +114,7 @@ function stepTag(frame, prevFrame) {
   if (frame.status === "exited" && prevFrame?.status !== "exited") return ["Exited", "tag-edit"];
   if (frame.tool === "write_character") return ["Edit", "tag-edit"];
   if (frame.tool === "write_memory") return ["Note", "tag-note"];
+  if (frame.tool === "query_history") return ["History", "tag-note"];
   if (frame.events?.some((text) => text.startsWith("The game rejected") || text.includes("stopped with an error"))) {
     return ["Rejected", "tag-rejected"];
   }

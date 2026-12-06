@@ -94,13 +94,17 @@ def test_calibration_allows_definitive_abandonment(tmp_path, phase, exit_action)
     assert "end_attempt" not in observed["action_requirements"]
     assert sum(f.get("op") == "disabled_exit" for f in frames if f["kind"] == "intent") == 0
     assert frames[0]["manifest"]["memory_policy"] == (
-        "disabled" if phase == TrialPhase.SCREEN else "trial scratchpad"
+        "disabled"
+        if phase == TrialPhase.SCREEN
+        else "public trial ledger (SQLite+FTS5) and optional scratchpad"
     )
     anchors = AnchorLedger(tmp_path / "anchors/screen")
     assert ReplayReader(path, anchors).reexecute().status == "verified"
 
     def inspect(_messages, info):
-        assert ("write_memory" in {tool.name for tool in info.function_tools}) == phase.carry_memory
+        assert (
+            "query_history" in {tool.name for tool in info.function_tools}
+        ) == phase.carry_memory
         assert "quit_trial" in (info.instructions or "")
         return ModelResponse(parts=[TextPart("Done.")])
 

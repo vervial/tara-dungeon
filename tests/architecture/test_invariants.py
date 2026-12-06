@@ -302,18 +302,28 @@ def test_m6_test_and_hypothesis_conventions() -> None:
 
 
 # ---------------------------------------------------------------------------
-# M7: 5-tool agent boundary allowlist
+# M7: Agent boundary tool allowlist
 # ---------------------------------------------------------------------------
 
 
-def test_m7_five_tool_agent_boundary_allowlist() -> None:
-    expected = ("observe", "action", "list_files", "read_file", "write_file")
-    assert trial_tools.TOOLS == expected
+def test_m7_agent_boundary_tool_allowlist() -> None:
+    from tara_dungeon.trial.history import TrialLedger
 
-    agent = Agent("test")
-    trial_tools.register(agent, cast(Any, object()), Memory())
-    registered = tuple(agent._function_toolset.tools.keys())
-    assert registered == expected
+    base_expected = ("observe", "action", "list_files", "read_file", "write_file")
+    all_expected = (*base_expected, "query_history")
+    assert trial_tools.TOOLS == all_expected
+
+    agent_base = Agent("test")
+    trial_tools.register(agent_base, cast(Any, object()), Memory())
+    assert tuple(agent_base._function_toolset.tools.keys()) == base_expected
+
+    ledger = TrialLedger()
+    try:
+        agent_with_ledger = Agent("test")
+        trial_tools.register(agent_with_ledger, cast(Any, object()), Memory(), ledger=ledger)
+        assert tuple(agent_with_ledger._function_toolset.tools.keys()) == all_expected
+    finally:
+        ledger.close()
 
     agent_without_memory = Agent("test")
     trial_tools.register(
@@ -322,7 +332,7 @@ def test_m7_five_tool_agent_boundary_allowlist() -> None:
         Memory(),
         carry_memory=False,
     )
-    assert tuple(agent_without_memory._function_toolset.tools.keys()) == expected
+    assert tuple(agent_without_memory._function_toolset.tools.keys()) == base_expected
 
 
 # ---------------------------------------------------------------------------

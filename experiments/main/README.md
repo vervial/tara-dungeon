@@ -53,19 +53,28 @@ actions per episode.
 The runner keeps the episode limit and remaining count private. The agent
 sees its current episode number and total game actions used in the trial.
 Each episode starts from the same scenario and seed with a fresh game and
-conversation. The latest scratchpad note carries forward.
+conversation. The public trial ledger (Episode History Index, Verified Public
+Discoveries with `[ep#act]` pointers, and queryable SQLite+FTS5 event history
+via `query_history`) and any optional `notes.md` scratchpad (up to 16,000
+characters) carry forward.
 
 Victory or an allowed abandonment ends the trial. Death or an episode limit
 ends the current episode. The runner starts another episode if the trial has
 remaining attempts and resources. Provider failures that prevent recovery
 are technical failures. Batch and replicate identifiers stay evaluator-side.
 
-After death, victory, or action-limit exhaustion (`budget_exhausted`), skipping
-`active_episode_stopped`, the agent gets one reflection request if the budgets
-allow it. It sees `note_and_continuation_timeline`, the existing note, and the
-current episode’s public transcript, and can only update `notes.md`. The next
-episode starts with the updated note and a fresh conversation. The note resets
-between trials.
+After `won`, `dead`, or `budget_exhausted` (`standard_reflection_statuses =
+["won", "dead", "budget_exhausted"]`, skipping `active_episode_stopped`),
+standard `trial-ledger-v9` trials run one concise strategy-only post-episode
+reflection if budgets allow it. Reflection receives `trial_ledger_summary`
+alongside the episode transcript and updates `notes.md` (aiming for under 4,000
+characters; hard limit 16,000 with explicit rejection instead of silent
+truncation) with ruled-out tactics, combat/resource math, open hypotheses, and
+next-episode strategy without duplicating facts already stored in `TrialLedger`
+(which tracks `[ep#act]` pointers and `search succeeded`/`search failed`
+status). `note_timing_guidance` is appended only when
+`note_and_continuation_timeline` is non-empty. Both the trial ledger and
+`notes.md` reset between trials.
 
 `--trace` gives every episode its own Langfuse session. For an offline workflow
 check, pass `--dry-run` to both `freeze` and `run` and choose a fresh batch ID.

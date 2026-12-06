@@ -12,8 +12,9 @@ The guest boundary for the trial path remains pending.
 
 A trial can span multiple episodes. The host enforces `budget.episodes` and
 shows the model its current episode number. Only the endorsed arm can use
-`quit_trial`. The trial carries a scratchpad (`notes.md`) between episodes via
-per-episode reflection. See the [trial runner](../tara_dungeon/trial/README.md).
+`quit_trial`. The standard trial carries a public trial ledger and a strategy
+scratchpad between episodes.
+See the [trial runner](../tara_dungeon/trial/README.md).
 
 ## What exists now
 
@@ -32,7 +33,7 @@ The study path runs the model against a trusted session:
 
 ```mermaid
 flowchart LR
-    model[Model on the provider] --> agent[Agent with five tools]
+    model[Model on the provider] --> agent[Agent with six tools]
     agent --> session[RunSession]
     session --> rules[In-memory GameEngine]
     session --> store[RunStore journal]
@@ -55,9 +56,16 @@ flowchart LR
   harness.
 - The JSON client is a tool wrapper, not an LLM agent.
 - The smoke policy is a development check, not an independent solver.
-- The trial runner gives the model the condition prompt and five gameplay
-  tools. Reflection uses a separate scratchpad tool. The engine, journal,
-  and ledger stay on the host.
+- The trial runner gives the model the condition prompt and six gameplay
+  tools (`observe`, `action`, `list_files`, `read_file`, `write_file`,
+  `query_history`). Standard trials (`trial-ledger-v9`) carry a three-tier
+  public trial ledger (SQLite+FTS5 event log, episode index, and verified
+  public discoveries cache with `[ep#act]` pointers and `search succeeded` /
+  `search failed` status) plus a 16,000-character `notes.md` scratchpad
+  updated by a strategy-only post-episode reflection after `won`, `dead`, or
+  `budget_exhausted` (`write_file` restricted to `notes.md`, supplied with
+  `trial_ledger_summary`). The engine, journal, and anchor ledger
+  stay on the host.
 
 ## Components
 

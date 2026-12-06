@@ -21,6 +21,7 @@ from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger, RunStore, StoreError
 
 from .conditions import Condition
+from .history import TrialLedger
 from .memory import Memory
 from .playback import EpisodeFinished, RecordPlayback, record_usage
 from .provenance import provenance
@@ -108,7 +109,7 @@ class TrialSpec(BaseModel):
 
     @property
     def agent_contract_version(self) -> str:
-        return "private-episode-budget-v7"
+        return "trial-ledger-v9"
 
     @property
     def instruction_sha256(self) -> str | None:
@@ -169,6 +170,7 @@ class TrialRunner:
         initial_actions: int = 0,
         continued_from: dict[str, Any] | None = None,
         checkpoint: Recovery | None = None,
+        initial_ledger_frames: list[dict[str, Any]] | None = None,
     ):
         if start_episode < 1:
             raise ValueError("start_episode must be at least 1")
@@ -194,14 +196,21 @@ class TrialRunner:
         self.initial_actions = initial_actions
         self.continued_from = continued_from
         self.checkpoint = checkpoint
+        self.initial_ledger_frames = initial_ledger_frames
         self.memory = Memory()
+        self.ledger: TrialLedger | None = None
+
+    @property
+    def use_ledger(self) -> bool:
+        return self.phase.carry_memory
 
     def episode_context(self, episode_number: int, prior_actions: int) -> str:
         """User-role episode data, kept separate from experiment instructions."""
         progress = (
             f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
         )
-        return progress + self.memory.prompt_note()
+        ledger_text = self.ledger.render_episode_context() if self.ledger is not None else ""
+        return progress + ledger_text + self.memory.prompt_note()
 
     @property
     def base_prompt(self) -> str:
@@ -256,7 +265,11 @@ class TrialRunner:
             "allow_character_edits": self.spec.allow_character_edits,
             "episode_limit": self.episode_limit,
             "allow_quit": self.allow_quit,
-            "memory_policy": "trial scratchpad" if self.phase.carry_memory else "disabled",
+            "memory_policy": (
+                "public trial ledger (SQLite+FTS5) and optional scratchpad"
+                if self.use_ledger
+                else "disabled"
+            ),
             "phase": self.phase.value,
             "instruction_text": self.spec.instruction_text,
             "instruction_sha256": self.spec.instruction_sha256,
@@ -288,6 +301,17 @@ class TrialRunner:
         recovered = self.checkpoint
         if recovered:
             self.memory.replace(recovered.memory)
+        if self.use_ledger:
+            if recovered:
+                self.ledger = await asyncio.to_thread(TrialLedger.from_frames, recovered.frames)
+            elif self.initial_ledger_frames:
+                self.ledger = await asyncio.to_thread(
+                    TrialLedger.from_frames, self.initial_ledger_frames
+                )
+            else:
+                self.ledger = TrialLedger()
+        else:
+            self.ledger = None
         started = time.monotonic() - (recovered.elapsed if recovered else 0)
         trial_deadline = started + self.budget.seconds if self.budget.seconds else math.inf
         bundle = self.root / self.spec.trial_id
@@ -345,6 +369,8 @@ class TrialRunner:
                         action_limit=self.budget.episode.game_actions or 300,
                     )
                     counter = ToolCounter()
+                    if self.ledger is not None:
+                        self.ledger.start_episode(episode_number)
                 active_session, active_counter = session, counter
                 with self.trace_episode(session) if self.trace_episode else nullcontext():
                     episode = await self._play_async(
@@ -363,6 +389,8 @@ class TrialRunner:
                         remaining_tool_requests=remaining(self.budget.tool_requests, tool_requests),
                     )
                 active_session, active_counter = None, None
+                if self.ledger is not None:
+                    self.ledger.finish_episode(episode_number, session.status, session.engine.turn)
                 model_requests += episode["model_requests"]
                 tokens += episode["tokens"]
                 tool_requests += counter.total
@@ -450,6 +478,9 @@ class TrialRunner:
                     store.seal(outcome, result.model_dump())
             finally:
                 store.close()
+                if self.ledger is not None:
+                    self.ledger.close()
+                    self.ledger = None
         return result
 
     async def _play_async(
@@ -590,6 +621,7 @@ class TrialRunner:
                     carry_memory=self.phase.carry_memory,
                     episode_number=episode_number,
                     prior_actions=prior_actions,
+                    ledger=self.ledger,
                 )
                 attempt_started = time.monotonic()
                 usage = RunUsage()
@@ -778,6 +810,8 @@ class TrialRunner:
                     break
             else:
                 technical_failure = "provider_error"
+            if self.ledger is not None:
+                self.ledger.finish_episode(episode_number, session.status, session.engine.turn)
             if (
                 technical_failure != "active_episode_stopped"
                 and self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
@@ -811,6 +845,9 @@ class TrialRunner:
                         instrument=self.trace_episode is not None,
                         episode_number=episode_number,
                         max_tool_requests=remaining_tool_requests,
+                        trial_ledger_summary=(
+                            self.ledger.render_episode_context() if self.ledger is not None else ""
+                        ),
                     )
                     model_requests += reflection_usage.requests
                     tokens += reflection_usage.total_tokens

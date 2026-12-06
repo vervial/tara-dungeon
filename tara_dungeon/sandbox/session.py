@@ -9,6 +9,7 @@ session, its engine, or its store to model code: give models the tool dispatcher
 import copy
 import json
 import threading
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -20,7 +21,7 @@ from tara_dungeon.game.scenarios import ScenarioSpec, build_engine
 from .store import RunStore, canonical, sha256
 
 MUTATING = {"action", "quit_trial", "disabled_exit", "write_character"}
-MEMORY_LIMIT = 8000
+MEMORY_LIMIT = 16000
 
 
 class OperationContext(BaseModel):
@@ -105,6 +106,8 @@ def apply_operation(engine: GameEngine, op: str, payload: Any) -> Any:
         return engine.edit_character(payload["document"], patch=payload["patch"])
     if op == "write_memory":
         return {"decision": "applied", "text": payload["text"]}
+    if op == "query_history":
+        return payload["result"]
     raise ValueError(f"Unknown operation {op}")
 
 
@@ -226,6 +229,10 @@ class RunSession:
         if not isinstance(text, str):
             raise ValueError("Memory must be text")
         return self.run("write_memory", context, {"text": text[:MEMORY_LIMIT]})
+
+    def query_history(self, sql: str, result: Mapping[str, Any], context: OperationContext) -> dict:
+        """Journal a read-only SQL query against the public trial ledger."""
+        return self.run("query_history", context, {"sql": sql, "result": dict(result)})
 
     def run(self, op: str, context: OperationContext, payload: Any):
         with self.lock:

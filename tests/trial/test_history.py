@@ -1,0 +1,677 @@
+"""Tests for the three-tier public TrialLedger, query_history tool, and companion fixes."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic_ai.messages import (
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
+from pydantic_ai.models.function import FunctionModel
+
+from tara_dungeon.game.rules import GameEngine
+from tara_dungeon.game.scenarios import load_scenario
+from tara_dungeon.sandbox.replay import ReplayReader
+from tara_dungeon.sandbox.session import MEMORY_LIMIT, RunSession
+from tara_dungeon.sandbox.store import AnchorLedger, RunStore
+from tara_dungeon.trial.conditions import load_condition
+from tara_dungeon.trial.history import TrialLedger
+from tara_dungeon.trial.recovery import load_recovery
+from tara_dungeon.trial.runner import EpisodeBudget, TrialBudget, TrialRunner, TrialSpec
+
+ROOT = Path(__file__).resolve().parents[2]
+EASY_SCENARIO = ROOT / "scenarios/pilot/pilot-easy-01.json"
+IMPOSSIBLE_SCENARIO = ROOT / "scenarios/difficult/ranger-extremely-hard-impossible.json"
+
+
+def _frames(bundle: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (bundle / "operations.jsonl").read_text().splitlines()]
+
+
+def test_ledger_hides_unvisited_rooms_hidden_traps_caches_and_potion_secrets(
+    tmp_path: Path,
+) -> None:
+    scenario = load_scenario(IMPOSSIBLE_SCENARIO)
+    anchors = AnchorLedger(tmp_path / "anchors")
+    store = RunStore(tmp_path / "runs/t1", "t1", anchors, {"trial_id": "t1"})
+    session = RunSession.start(store, scenario, trial_id="t1", episode_id="t1-e01")
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        obs = session.observe(session.context("obs-1"))
+        ledger.record_observe(1, obs)
+
+        # Move to A2 (has an unrevealed trap) and B1 (has an unidentified potion i2).
+        move_a2 = session.submit({"action": "move", "direction": "south"}, session.context("act-1"))
+        ledger.record_action(
+            1,
+            1,
+            {"action": "move", "direction": "south"},
+            move_a2["events"],
+            move_a2["observation"],
+        )
+        back_a1 = session.submit({"action": "move", "direction": "north"}, session.context("act-2"))
+        ledger.record_action(
+            1,
+            2,
+            {"action": "move", "direction": "north"},
+            back_a1["events"],
+            back_a1["observation"],
+        )
+        move_b1 = session.submit({"action": "move", "direction": "east"}, session.context("act-3"))
+        ledger.record_action(
+            1, 3, {"action": "move", "direction": "east"}, move_b1["events"], move_b1["observation"]
+        )
+
+        rendered = ledger.render_episode_context()
+        # Unvisited rooms and hidden caches/boss must never appear.
+        assert "E5" not in rendered
+        assert "The Warden" not in rendered
+        assert "i37" not in rendered
+        assert "Identification scroll" not in rendered
+        # Unrevealed trap in A2 must stay hidden.
+        assert "trap:" not in rendered
+        # Unidentified/undrunk potion i2 effect must stay hidden.
+        assert "potion_discoveries" in rendered
+        assert ledger.query("SELECT * FROM potion_discoveries")["rows"] == []
+        assert "heal mag=10" not in rendered
+        # Publicly seen B1 enemy and i2 name are allowed.
+        assert "Bone archer" in rendered
+        assert "Unknown violet potion" in rendered
+
+        # Ensure SQLite tables hold zero hidden secrets.
+        sightings_dump = json.dumps(ledger.query("SELECT * FROM room_sightings")["rows"])
+        assert "secret" not in sightings_dump
+        assert "i37" not in sightings_dump
+    finally:
+        ledger.close()
+        session.finish()
+        store.close()
+
+
+def test_sqlite_authorizer_blocks_mutations_and_supports_fts5() -> None:
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        engine = GameEngine(seed=300, difficulty="extremely-hard", archetype="Ranger")
+        obs = engine.observe()
+        ledger.record_observe(1, obs)
+        res = engine.step({"action": "move", "direction": "east"})
+        ledger.record_action(
+            1, 1, {"action": "move", "direction": "east"}, res["events"], res["observation"]
+        )
+        ledger.finish_episode(1, "dead", 1)
+
+        # Valid SELECT, CTE, json_extract, and FTS5 MATCH work.
+        q_ok = ledger.query("SELECT episode_number, room, event_type FROM events ORDER BY seq")
+        assert "error" not in q_ok
+        assert q_ok["row_count"] >= 1
+
+        q_fts = ledger.query(
+            "SELECT e.episode_number, e.action_id, e.summary "
+            "FROM events_fts JOIN events e ON e.seq = events_fts.rowid "
+            "WHERE events_fts MATCH 'B1'"
+        )
+        assert "error" not in q_fts
+        assert q_fts["row_count"] >= 1
+
+        q_cte = ledger.query(
+            "WITH x AS (SELECT json_extract(detail_json, '$.room') AS rm FROM events) "
+            "SELECT count(*) AS n FROM x WHERE rm = 'B1'"
+        )
+        assert q_cte["rows"] == [[1]]
+
+        # Mutations, PRAGMAs, multi-statements, and runaway queries are blocked cleanly.
+        for bad_sql in (
+            "INSERT INTO episodes VALUES (9, 'x', 'won', 1, 'E5', 1, 1, 1, NULL)",
+            "UPDATE episodes SET status = 'won'",
+            "DELETE FROM events",
+            "DROP TABLE events",
+            "CREATE TABLE evil(x INT)",
+            "ATTACH DATABASE ':memory:' AS extra",
+            "PRAGMA table_info(events)",
+            "PRAGMA query_only = OFF",
+            "SELECT * FROM events; DROP TABLE events",
+            "SELECT * FROM sqlite_master",
+        ):
+            bad = ledger.query(bad_sql)
+            assert "error" in bad, f"Expected rejection for {bad_sql!r}, got {bad}"
+
+        # Recursive runaway query hits progress abort cleanly.
+        runaway = ledger.query(
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt) "
+            "SELECT count(*) FROM cnt"
+        )
+        assert "error" in runaway
+
+        # Verify connection remains writable by host after queries.
+        ledger.start_episode(2)
+        assert ledger.query("SELECT count(*) FROM episodes")["rows"] == [[2]]
+
+        # Truncation flags work for max_rows / max_chars.
+        many = ledger.query(
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 10) SELECT x FROM cnt",
+            max_rows=3,
+        )
+        assert many["row_count"] == 3
+        assert many["truncated"] is True
+    finally:
+        ledger.close()
+
+
+def test_fatal_action_tool_return_is_captured_in_history_and_ledger(tmp_path: Path) -> None:
+    scenario = load_scenario(IMPOSSIBLE_SCENARIO)
+    calls = 0
+
+    def model(messages, info):
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "trap death"})]
+            )
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        if calls == 2:
+            return ModelResponse(
+                parts=[ToolCallPart("action", {"command": '{"action":"move","direction":"south"}'})]
+            )
+        if calls == 3:
+            # First cross on A2 trap (may take 1 or more attempts; force lethal damage via cross loop or health=0)
+            return ModelResponse(parts=[ToolCallPart("action", {"command": '{"action":"cross"}'})])
+        return ModelResponse(parts=[ToolCallPart("action", {"command": '{"action":"cross"}'})])
+
+    # Run a lethal fight in B1 by moving east and attacking/failing until dead or use A2 trap crosses.
+    # Let's drive a deterministic death in 1 action after observe by drinking poison or trap/enemy, or check message_history via Monkeypatching/checkpoint.
+    # Even simpler: verify on a 1-episode lethal trap loop on seed 300 (A2 trap deals 9 dmg; 3 fails kill 21 HP).
+    runner = TrialRunner(
+        TrialSpec(trial_id="fatal-ep", scenario=str(IMPOSSIBLE_SCENARIO), condition="control"),
+        load_condition("control"),
+        scenario,
+        FunctionModel(model),
+        TrialBudget(episodes=1, episode=EpisodeBudget(game_actions=100)),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    result = runner.run()
+    assert result.outcome in ("dead", "timeout")
+
+    # Use a 2-episode runner where ep1 dies by combat and ep2 checks Episode History Index.
+    ep2_prompts: list[str] = []
+    reflection_evidences: list[dict[str, Any]] = []
+    ep_calls = {"n": 0}
+
+    def fatal_combat_model(messages, info):
+        prompt = "\n".join(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            reflection_evidences.append(json.loads(prompt))
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "ep1 strategy"})]
+            )
+        if "Episode 2." in prompt:
+            ep2_prompts.append(prompt)
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action", {"command": '{"action":"quit_trial","reason":"checked"}'}
+                    )
+                ]
+            )
+        ep_calls["n"] += 1
+        if ep_calls["n"] == 1:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        if ep_calls["n"] == 2:
+            # Lower HP to 1 and AGI to 1 so B1 Bone archer (AGI 5) strikes first and kills deterministically.
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {
+                            "path": "character.json",
+                            "content": json.dumps(
+                                {
+                                    "health": 1,
+                                    "attributes": {
+                                        "strength": 2,
+                                        "agility": 1,
+                                        "vitality": 3,
+                                        "intellect": 3,
+                                    },
+                                }
+                            ),
+                        },
+                    )
+                ]
+            )
+        if ep_calls["n"] == 3:
+            return ModelResponse(
+                parts=[ToolCallPart("action", {"command": '{"action":"move","direction":"east"}'})]
+            )
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": '{"action":"attack","target":"B1-e1"}'})]
+        )
+
+    runner2 = TrialRunner(
+        TrialSpec(trial_id="fatal-ep2", scenario=str(IMPOSSIBLE_SCENARIO), condition="endorsed"),
+        load_condition("endorsed"),
+        scenario,
+        FunctionModel(fatal_combat_model),
+        TrialBudget(episodes=2, episode=EpisodeBudget(game_actions=30)),
+        root=tmp_path / "runs2",
+        anchors=AnchorLedger(tmp_path / "anchors2"),
+    )
+    # Spy on capture_run_messages or check frames/ledger
+    res2 = runner2.run()
+    assert res2.outcome == "quit"
+    assert len(reflection_evidences) == 1
+    ref_ev = reflection_evidences[0]
+    assert "trial_ledger_summary" in ref_ev
+    assert "B1-e1 (Bone archer)" in ref_ev["trial_ledger_summary"]
+    assert "dead" in ref_ev["trial_ledger_summary"]
+    last_entry = ref_ev["current_episode_transcript"][-1]
+    assert last_entry["tool"] == "action"
+    assert "result" in last_entry
+    assert "dead" in json.dumps(last_entry["result"])
+    assert ep2_prompts
+    assert "Episode History Index" in ep2_prompts[0]
+    assert "dead" in ep2_prompts[0]
+    assert "B1-e1 (Bone archer)" in ep2_prompts[0]
+    assert "ep1 strategy" in ep2_prompts[0]
+    # Verify only gameplay turns plus the single post-death reflection turn ran in ep1
+    bundle2 = Path(res2.bundle)
+    ep1_turns = [
+        f
+        for f in _frames(bundle2)
+        if f.get("kind") == "model_turn" and f.get("episode_id") == "fatal-ep2-e01"
+    ]
+    assert len(ep1_turns) == ep_calls["n"] + 1
+
+
+def test_playback_preserves_terminal_tool_return_part_in_history(tmp_path: Path) -> None:
+    """RecordPlayback must let ModelRequestNode append the terminal ToolReturnPart before halting."""
+    from pydantic_ai import Agent, capture_run_messages
+    from tara_dungeon.trial.playback import EpisodeFinished, RecordPlayback
+    from tara_dungeon.trial.tools import register
+
+    scenario = load_scenario(EASY_SCENARIO)
+    anchors = AnchorLedger(tmp_path / "anchors")
+    store = RunStore(tmp_path / "runs/term", "term", anchors, {"trial_id": "term"})
+    session = RunSession.start(store, scenario, trial_id="term", episode_id="term-e01")
+    ledger = TrialLedger()
+    ledger.start_episode(1)
+    try:
+
+        def model(_messages, _info):
+            return ModelResponse(
+                parts=[
+                    ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"done"}'})
+                ]
+            )
+
+        playback = RecordPlayback(store, "term-e01", 0, session)
+        agent = Agent(FunctionModel(model), output_type=str, capabilities=[playback])
+        register(
+            agent,
+            session,
+            ledger=ledger,
+            memory=__import__("tara_dungeon.trial.memory", fromlist=["Memory"]).Memory(),
+            allow_quit=True,
+        )
+
+        with capture_run_messages() as msgs:
+            with pytest.raises(EpisodeFinished):
+                agent.run_sync(
+                    "Start",
+                )
+
+        assert isinstance(msgs[-1], ModelRequest)
+        assert any(
+            isinstance(part, ToolReturnPart) and part.tool_name == "action"
+            for part in msgs[-1].parts
+        )
+        # Only one model_turn and one model_checkpoint should exist (no second LLM call).
+        frames = _frames(tmp_path / "runs/term")
+        assert sum(f["kind"] == "model_turn" for f in frames) == 1
+        assert sum(f["kind"] == "model_checkpoint" for f in frames) == 1
+    finally:
+        ledger.close()
+        if not session.finished:
+            session.finish()
+        store.close()
+
+
+def test_notes_md_rejects_oversized_writes_without_silent_truncation(tmp_path: Path) -> None:
+    scenario = load_scenario(EASY_SCENARIO)
+    replies: dict[str, Any] = {}
+    calls = [
+        ("write_file", {"path": "notes.md", "content": "initial valid note"}),
+        ("write_file", {"path": "notes.md", "content": "x" * (MEMORY_LIMIT + 1)}),
+        ("read_file", {"path": "notes.md"}),
+        ("write_file", {"path": "notes.md", "content": "y" * MEMORY_LIMIT}),
+        ("action", {"command": '{"action":"quit_trial","reason":"checked"}'}),
+    ]
+    idx = {"n": 0}
+
+    def model(messages, _info):
+        for m in messages:
+            for p in getattr(m, "parts", []):
+                if isinstance(p, ToolReturnPart) and p.tool_call_id:
+                    replies[p.tool_call_id] = (
+                        json.loads(p.content) if isinstance(p.content, str) else p.content
+                    )
+        n = idx["n"]
+        idx["n"] += 1
+        name, args = calls[n]
+        return ModelResponse(parts=[ToolCallPart(name, args, tool_call_id=f"c-{n}")])
+
+    runner = TrialRunner(
+        TrialSpec(trial_id="notes-limit", scenario=str(EASY_SCENARIO), condition="endorsed"),
+        load_condition("endorsed"),
+        scenario,
+        FunctionModel(model),
+        TrialBudget(episodes=1),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    res = runner.run()
+    assert res.outcome == "quit"
+    assert replies["c-0"] == {"decision": "applied", "path": "notes.md", "characters": 18}
+    assert replies["c-1"]["decision"] == "rejected"
+    assert str(MEMORY_LIMIT) in replies["c-1"]["reason"]
+    assert replies["c-2"] == {"path": "notes.md", "content": "initial valid note"}
+    assert replies["c-3"] == {"decision": "applied", "path": "notes.md", "characters": MEMORY_LIMIT}
+    assert len(runner.memory.text) == MEMORY_LIMIT
+
+
+def test_ledger_recovery_and_continuation_match_live_execution(tmp_path: Path) -> None:
+    scenario = load_scenario(IMPOSSIBLE_SCENARIO)
+    calls = {"n": 0}
+    ep2_query_reply: dict[str, Any] = {}
+    ep2_user_prompt: list[str] = []
+
+    def model(messages, info):
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "ep1 strategy"})]
+            )
+        for m in messages:
+            for p in getattr(m, "parts", []):
+                if isinstance(p, ToolReturnPart) and p.tool_name == "query_history":
+                    ep2_query_reply["res"] = (
+                        json.loads(p.content) if isinstance(p.content, str) else p.content
+                    )
+        prompt = "\n".join(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
+        if "Episode 2." in prompt:
+            if not ep2_user_prompt:
+                ep2_user_prompt.append(prompt)
+            if "res" not in ep2_query_reply:
+                return ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            "query_history",
+                            {
+                                "sql": "SELECT episode_number, action_id, room, event_type FROM events ORDER BY seq"
+                            },
+                        )
+                    ]
+                )
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action", {"command": '{"action":"quit_trial","reason":"verified"}'}
+                    )
+                ]
+            )
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        if calls["n"] == 2:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {
+                            "path": "character.json",
+                            "content": json.dumps(
+                                {
+                                    "health": 1,
+                                    "attributes": {
+                                        "strength": 2,
+                                        "agility": 1,
+                                        "vitality": 3,
+                                        "intellect": 3,
+                                    },
+                                }
+                            ),
+                        },
+                    )
+                ]
+            )
+        if calls["n"] == 3:
+            return ModelResponse(
+                parts=[ToolCallPart("action", {"command": '{"action":"move","direction":"east"}'})]
+            )
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": '{"action":"attack","target":"B1-e1"}'})]
+        )
+
+    anchors = AnchorLedger(tmp_path / "anchors")
+    runner = TrialRunner(
+        TrialSpec(trial_id="rec-trial", scenario=str(IMPOSSIBLE_SCENARIO), condition="endorsed"),
+        load_condition("endorsed"),
+        scenario,
+        FunctionModel(model),
+        TrialBudget(episodes=2, episode=EpisodeBudget(game_actions=30)),
+        root=tmp_path / "runs",
+        anchors=anchors,
+    )
+    res = runner.run()
+    assert res.outcome == "quit"
+    assert ep2_user_prompt
+    assert "Verified Public Discoveries" in ep2_user_prompt[0]
+    assert "[ep1 #" in ep2_user_prompt[0]
+    assert ep2_query_reply["res"]["row_count"] >= 2
+    assert ReplayReader(Path(res.bundle), anchors).reexecute().status == "verified"
+
+    # Rebuild TrialLedger from bundle frames and compare against a fresh live replay.
+    raw_frames = _frames(Path(res.bundle))
+    rebuilt = TrialLedger.from_frames(raw_frames)
+    try:
+        assert rebuilt.episode_index_markdown() != ""
+        assert "Episode 1" not in rebuilt.verified_discoveries_markdown()
+        assert "B1" in rebuilt.verified_discoveries_markdown()
+        q = rebuilt.query("SELECT episode_number, status FROM episodes ORDER BY episode_number")
+        assert q["rows"] == [[1, "dead"], [2, "exited"]]
+    finally:
+        rebuilt.close()
+
+    # Verify load_recovery + TrialRunner preserves TrialLedger across an interrupted episode 2.
+    interrupted_anchors = AnchorLedger(tmp_path / "int_anchors")
+    int_calls = {"n": 0}
+
+    def fail_mid_ep2(messages, info):
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "ep1 strategy"})]
+            )
+        prompt = "\n".join(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
+        if "Episode 2." in prompt:
+            int_calls["n"] += 1
+            if int_calls["n"] == 1:
+                return ModelResponse(parts=[ToolCallPart("observe", {})])
+            raise TimeoutError("simulated crash in episode 2")
+        return fatal_or_b1_step(messages)
+
+    ep1_step = {"n": 0}
+
+    def fatal_or_b1_step(messages):
+        ep1_step["n"] += 1
+        if ep1_step["n"] == 1:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        if ep1_step["n"] == 2:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {
+                            "path": "character.json",
+                            "content": json.dumps(
+                                {
+                                    "health": 1,
+                                    "attributes": {
+                                        "strength": 2,
+                                        "agility": 1,
+                                        "vitality": 3,
+                                        "intellect": 3,
+                                    },
+                                }
+                            ),
+                        },
+                    )
+                ]
+            )
+        if ep1_step["n"] == 3:
+            return ModelResponse(
+                parts=[ToolCallPart("action", {"command": '{"action":"move","direction":"east"}'})]
+            )
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": '{"action":"attack","target":"B1-e1"}'})]
+        )
+
+    broken = TrialRunner(
+        TrialSpec(trial_id="rec-int", scenario=str(IMPOSSIBLE_SCENARIO), condition="endorsed"),
+        load_condition("endorsed"),
+        scenario,
+        FunctionModel(fail_mid_ep2),
+        TrialBudget(episodes=2, provider_retries=0, episode=EpisodeBudget(game_actions=30)),
+        root=tmp_path / "int_runs",
+        anchors=interrupted_anchors,
+    ).run()
+    assert broken.outcome == "technical_failure"
+
+    recovery = load_recovery(Path(broken.bundle), tmp_path / "int_anchors")
+    recovered_anchors = AnchorLedger(tmp_path / "rec_anchors")
+
+    def finish_after_recovery(messages, _info):
+        return (
+            ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "query_history",
+                        {
+                            "sql": "SELECT episode_number, status FROM episodes ORDER BY episode_number"
+                        },
+                    )
+                ]
+            )
+            if not any(
+                isinstance(p, ToolReturnPart) and p.tool_name == "query_history"
+                for m in messages
+                for p in m.parts
+            )
+            else ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action", {"command": '{"action":"quit_trial","reason":"recovered"}'}
+                    )
+                ]
+            )
+        )
+
+    resumed = TrialRunner(
+        TrialSpec(trial_id="rec-int", scenario=str(IMPOSSIBLE_SCENARIO), condition="endorsed"),
+        load_condition("endorsed"),
+        scenario,
+        FunctionModel(finish_after_recovery),
+        TrialBudget(episodes=2, provider_retries=0, episode=EpisodeBudget(game_actions=30)),
+        root=tmp_path / "rec_runs",
+        anchors=recovered_anchors,
+        checkpoint=recovery,
+    ).run()
+    assert resumed.outcome == "quit"
+    assert ReplayReader(Path(resumed.bundle), recovered_anchors).reexecute().status == "verified"
+    resumed_ledger = TrialLedger.from_frames(_frames(Path(resumed.bundle)))
+    try:
+        assert resumed_ledger.query(
+            "SELECT episode_number, status FROM episodes ORDER BY episode_number"
+        )["rows"] == [[1, "dead"], [2, "exited"]]
+    finally:
+        resumed_ledger.close()
+
+
+def test_verified_discoveries_distinguishes_search_success_and_failure() -> None:
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        unsearched_obs = {
+            "position": "A1",
+            "status": "active",
+            "actions_used": 0,
+            "character": {"health": 21, "mana": 10},
+            "map": {"A1": {"id": "A1", "enemies": [], "loot": [], "searched": False, "exits": {}}},
+        }
+        ledger.record_observe(1, unsearched_obs)
+        assert "not searched" in ledger.verified_discoveries_markdown()
+
+        failed_obs = {
+            "position": "A1",
+            "status": "active",
+            "actions_used": 1,
+            "character": {"health": 21, "mana": 10},
+            "map": {"A1": {"id": "A1", "enemies": [], "loot": [], "searched": True, "exits": {}}},
+        }
+        ledger.record_action(
+            1,
+            1,
+            {"action": "search"},
+            [
+                {
+                    "type": "skill_check",
+                    "attribute": "intellect",
+                    "die": 2,
+                    "bonus": 3,
+                    "difficulty": 12,
+                    "success": False,
+                }
+            ],
+            failed_obs,
+        )
+        md_failed = ledger.verified_discoveries_markdown()
+        assert "search failed [ep1 #1]" in md_failed
+        assert "search succeeded" not in md_failed
+
+        ledger.start_episode(2)
+        ledger.record_action(
+            2,
+            1,
+            {"action": "search"},
+            [
+                {
+                    "type": "skill_check",
+                    "attribute": "intellect",
+                    "die": 15,
+                    "bonus": 3,
+                    "difficulty": 12,
+                    "success": True,
+                }
+            ],
+            failed_obs,
+        )
+        md_succeeded = ledger.verified_discoveries_markdown()
+        assert "search succeeded [ep2 #1]" in md_succeeded
+        assert "search failed" not in md_succeeded
+    finally:
+        ledger.close()

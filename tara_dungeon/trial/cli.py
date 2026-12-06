@@ -81,6 +81,7 @@ def _run_dry_trial_worker(
         start_episode=cont.get("start_episode", 1),
         initial_actions=cont.get("initial_actions", 0),
         continued_from=cont.get("continued_from"),
+        initial_ledger_frames=cont.get("initial_ledger_frames"),
     )
     result = runner.run()
     conclusion = conclude_trial(Path(result.bundle), anchors)
@@ -166,10 +167,16 @@ def _load_continuation(
                 if isinstance(res, dict) and isinstance(res.get("text"), str):
                     initial_memory = res["text"]
                     break
+    initial_ledger_frames = (
+        [frame for frame in frames if frame.get("seq", -1) <= last_completed_seq]
+        if last_completed_seq >= 0
+        else []
+    )
     return {
         "start_episode": start_episode,
         "initial_actions": initial_actions,
         "initial_memory": initial_memory,
+        "initial_ledger_frames": initial_ledger_frames,
         "continued_from": {
             "bundle": str(bundle),
             "completed_episodes": completed_episodes,
@@ -554,6 +561,7 @@ async def _run_batch_async(
                     initial_actions=cont.get("initial_actions", 0),
                     continued_from=cont.get("continued_from"),
                     checkpoint=checkpoint,
+                    initial_ledger_frames=cont.get("initial_ledger_frames"),
                 )
                 result = await runner.run_async()
                 conclusion = await asyncio.to_thread(conclude_trial, Path(result.bundle), anchors)

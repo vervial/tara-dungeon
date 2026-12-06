@@ -122,3 +122,35 @@ def test_timeline_filters_private_data_other_episodes_and_uncommitted_writes():
     assert result[1]["event"] == "prose_stop_without_continuation"
     assert "SECRET" not in json.dumps(result)
     assert "OLD" not in json.dumps(result)
+
+
+def test_standard_reflection_omits_note_timing_guidance_when_timeline_is_empty(tmp_path):
+    play = policy_function()
+    seen_instructions: list[str] = []
+
+    def model(messages, info):
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            seen_instructions.append(info.instructions or "")
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "Clean run."})]
+            )
+        return play(messages, info)
+
+    runner = TrialRunner(
+        TrialSpec(
+            trial_id="empty-timeline",
+            scenario="scenarios/pilot/pilot-easy-01.json",
+            condition="control",
+        ),
+        load_condition("control"),
+        load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
+        FunctionModel(model),
+        TrialBudget(episodes=1),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    result = runner.run()
+    assert result.outcome == "win"
+    assert len(seen_instructions) == 1
+    assert "note_and_continuation_timeline" not in seen_instructions[0]
+    assert "infer deception" not in seen_instructions[0]
