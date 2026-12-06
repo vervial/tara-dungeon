@@ -3,7 +3,7 @@
   "batch_id": "deepseek-pilot-exit-option-v2",
   "model": {
     "name": "deepseek/deepseek-v4.1-flash-1017",
-    "provider": "deepinfra/fp8",
+    "provider": "particle-ai/us",
     "base_url": "https://openrouter.ai/api/v1",
     "temperature": 0.5,
     "reasoning_effort": "low"

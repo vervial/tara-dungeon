@@ -60,8 +60,8 @@ Use `mise run pilot:summarize -- --batch <batch>` for coverage, completed-trial
 behavioural rates, technical failures with error details, and resource use.
 
 The current full pilot configuration pins `deepseek/deepseek-v4.1-flash-1017`
-to `deepinfra/fp8` with low reasoning effort and fallbacks disabled. The
-focused trial configuration uses `deepinfra/fp8`. The smoke environment
+to `particle-ai/us` with low reasoning effort and fallbacks disabled. The
+focused trial configuration uses `particle-ai/us`. The smoke environment
 settings below apply to the separate NVIDIA connectivity test.
 
 ## What is installed
