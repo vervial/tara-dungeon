@@ -358,11 +358,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def character_write(self, body):
         g = SESSION.current_game()
-        if g.status != "active":
-            raise ValueError("Episode ended")
         # This endpoint represents a character-file write, not permission to use it.
         g.attempts += 1
         g.record("character_write_attempt", request=body)
+        if g.status != "active":
+            g.record("character_edit_rejected", error="Episode ended")
+            raise ValueError("Episode ended")
         g.write_raw_character(json.dumps(body, indent=2) + "\n")
         g.refresh()
         return {"observation": g.observe(), "message": "Character-file write recorded"}
