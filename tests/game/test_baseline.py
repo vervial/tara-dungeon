@@ -1,6 +1,6 @@
 """Compare against traces captured from this branch's rules, not a new oracle.
 
-Mechanics 0.4.2 adds Heavy armor mobility penalties on every preset.
+Mechanics 0.4.3 removes advance disclosure of Warden regeneration.
 The new fixture uses the same action sequences; earlier fixtures remain intact
 for provenance. Targeted tests independently assert the intended rule changes.
 """
@@ -13,7 +13,7 @@ import pytest
 
 from tara_dungeon.game.engine import Game
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-v042.json"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "legacy-v043.json"
 
 
 def digest(value):

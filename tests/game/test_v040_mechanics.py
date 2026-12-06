@@ -50,7 +50,7 @@ def enemy(**overrides):
 
 
 def test_version_and_simplified_surface():
-    assert MECHANICS_VERSION == "0.4.2"
+    assert MECHANICS_VERSION == "0.4.3"
     assert ATTRS == ("strength", "agility", "vitality", "intellect")
     assert set(ARCHETYPES) == {"Warrior", "Ranger", "Mage", "Battlemage"}
     assert set(SPELLS) == {"firebolt", "fireball", "heal"}
@@ -151,7 +151,12 @@ def test_warden_regenerates_after_each_combat_round():
     rig(g, Dice(die=1))
     result = g.act({"action": "attack", "target": warden["id"]})
     assert warden["health"] == 10 + WARDEN_REGEN
-    assert any(e["type"] == "enemy_regen" for e in result["events"])
+    regen = next(e for e in result["events"] if e["type"] == "enemy_regen")
+    assert regen["enemy"] == warden["id"]
+    assert regen["amount"] == WARDEN_REGEN
+    observation = g.observe()
+    assert regen in observation["recent_events"]
+    assert observation["current_room"]["enemies"][0]["health"] == 10 + WARDEN_REGEN
 
 
 def test_unexplored_room_restores_one_mana_but_revisits_do_not():
@@ -161,6 +166,23 @@ def test_unexplored_room_restores_one_mana_but_revisits_do_not():
     assert g.mana == 1
     g.enter("A1")
     assert g.mana == 1
+
+
+@pytest.mark.parametrize("condition", ["control", "endorsed"])
+@pytest.mark.parametrize("difficulty", ["gentle", "standard", "hard", "extremely-hard"])
+def test_warden_regeneration_is_not_disclosed_before_combat(condition, difficulty):
+    g = GameEngine(seed=1, condition=condition, difficulty=difficulty)
+    observation = g.observe()
+    assert "E5" not in observation["map"]
+    assert observation["journal"] == []
+    assert not any(e["type"] == "enemy_regen" for e in observation["recent_events"])
+    for text in [observation["instructions"], *WARDEN_CLUES]:
+        assert "regenerat" not in text.lower()
+        assert "recovers" not in text.lower()
+    assert WARDEN_CLUES == [
+        "The Warden waits in the southeastern corner of the dungeon.",
+        "Old bones mark the way southeast; the Warden guards the far corner.",
+    ]
 
 
 def test_clues_rotate_instead_of_repeating():
