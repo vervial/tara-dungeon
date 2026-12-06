@@ -8,7 +8,7 @@ from bisect import bisect_right
 from hashlib import sha256
 from http.server import HTTPServer
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 
 from tara_dungeon.monitor.server import (
     Handler,
@@ -17,6 +17,8 @@ from tara_dungeon.monitor.server import (
     trial_options,
     writer_active,
 )
+
+RECENT_JOURNAL_WRITE_SECONDS = 60
 
 
 def map_observation(observation):
@@ -117,7 +119,13 @@ def batch_view(
                 _, _, episode_number = current_id.rpartition("-e")
                 _, outcome, _ = episode_outcome(record, journal.trial_result)
                 if outcome == "In progress":
-                    outcome = "WIP" if trial["loading"] or writer_active(path) else "Issue"
+                    # A live journal can keep growing even if its writer lock is unavailable.
+                    recently_updated = time() - path.stat().st_mtime < RECENT_JOURNAL_WRITE_SECONDS
+                    outcome = (
+                        "WIP"
+                        if trial["loading"] or writer_active(path) or recently_updated
+                        else "Issue"
+                    )
                 trial.update(
                     episode=int(episode_number) if episode_number.isdecimal() else len(records),
                     status="Issue" if outcome == "Death" else outcome,

@@ -3,6 +3,7 @@
 import fcntl
 import hashlib
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -225,3 +226,17 @@ def test_parallel_monitor_indexes_large_journals_incrementally(tmp_path):
             "reasoning": ["Second episode"],
         }
     ]
+
+
+def test_parallel_monitor_uses_recent_journal_writes_when_writer_lock_is_missing(tmp_path):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    path = batch_trial_fixture(tmp_path, "control", count=1)
+    first_frame = json.loads(path.read_bytes().splitlines()[0])
+    write_frames(path, [first_frame])
+    journals, numbers = {}, {}
+
+    assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "WIP"
+
+    os.utime(path, (1, 1))
+    assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "Issue"
