@@ -111,3 +111,36 @@ def test_cli_file_reaches_process_workers_and_changed_file_blocks_resume_and_con
             continue_from=tmp_path / "runs/custom/control",
             continue_anchors=tmp_path / "anchors/custom",
         )
+
+
+def test_effective_prompt_drift_blocks_resume_continue_and_recovery(tmp_path, monkeypatch):
+    from tara_dungeon.trial.runner import TrialRunner
+
+    path = config_file(
+        tmp_path,
+        trials=[
+            {
+                "trial_id": "wtr",
+                "scenario": "scenarios/pilot/pilot-easy-01.json",
+                "condition": "control",
+                "whole_trial_reflection": True,
+            }
+        ],
+    )
+    args = (path, tmp_path / "runs", tmp_path / "anchors")
+    cli.run_trials(*args, dry_run=True)
+
+    original = TrialRunner.base_prompt.fget
+    monkeypatch.setattr(
+        TrialRunner, "base_prompt", property(lambda self: original(self) + "\nDRIFT")
+    )
+    with pytest.raises(RuntimeError, match="effective_prompt_sha256"):
+        cli.run_trials(*args, dry_run=True, resume=True)
+    with pytest.raises(ValueError, match="effective_prompt_sha256"):
+        cli.run_trials(
+            *args,
+            dry_run=True,
+            batch_id="continued",
+            continue_from=tmp_path / "runs/custom/wtr",
+            continue_anchors=tmp_path / "anchors/custom",
+        )

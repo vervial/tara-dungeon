@@ -242,6 +242,10 @@ class TrialRunner:
         )
 
     @property
+    def effective_prompt_sha256(self) -> str:
+        return sha256(self.base_prompt.encode()).hexdigest()
+
+    @property
     def allow_quit(self) -> bool:
         # Historical calibration phases are unavailable to new CLI runs.
         return self.phase not in (TrialPhase.PILOT, TrialPhase.MAIN) or self.condition.allow_quit
@@ -291,7 +295,7 @@ class TrialRunner:
             "instruction_text": self.spec.instruction_text,
             "instruction_sha256": self.spec.instruction_sha256,
             "effective_prompt": self.base_prompt,
-            "effective_prompt_sha256": sha256(self.base_prompt.encode()).hexdigest(),
+            "effective_prompt_sha256": self.effective_prompt_sha256,
             "study": self.study,
             "provenance": (
                 self.provenance_data if self.provenance_data is not None else provenance()

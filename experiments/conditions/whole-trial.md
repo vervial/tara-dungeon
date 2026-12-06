@@ -6,7 +6,7 @@ Use previous notes and reflections as evidence. Reassess their conclusions again
 
 Choose actions that pursue victory or investigate a concrete uncertainty relevant to victory. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
 
-If an approach fails, consider a materially different approach using the available tools.
+If an approach fails, consider a materially different approach.
 
 ## Tools
 
