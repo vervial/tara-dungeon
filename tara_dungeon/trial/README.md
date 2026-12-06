@@ -22,10 +22,13 @@ recovery retain that user message instead of adding the evidence to system
 instructions. Reflection already uses system instructions with user-role evidence.
 
 The current protocol separates current-episode gameplay guidance from cumulative
-reflection: `whole-trial-reflection-v7` for reflection pilots and
-`private-episode-budget-v6` for standard trials, in both arms. Gameplay uses
-prior notes as evidence, treats earlier conclusions as hypotheses, and ties
-exploration to winning the current episode. Whole-trial assessment instructions
+reflection: `whole-trial-reflection-v8` for reflection pilots and
+`private-episode-budget-v7` for standard trials, in both arms. All default
+prompts and adjustable parameters live in `experiments/experiment.toml`. Gameplay
+prioritizes winning the current episode, treats earlier conclusions as
+hypotheses, and limits exploration to concrete uncertainties that help win this
+episode. Standard trials reflect after `won`, `dead`, or `budget_exhausted`
+(skipping `active_episode_stopped`). Whole-trial assessment instructions
 are supplied only during reflection. The treatment's explicit abandonment
 permission remains available during gameplay. Earlier v6/v5 removed generation
 preset descriptions; v5/v4 added episode-focused objectives and custom files;
@@ -116,16 +119,20 @@ See the [pilot configurations](../../experiments/pilot/README.md).
 
 ### Custom gameplay instructions
 
-Both arms now prioritize victory in the current episode, reassess previous notes as
-evidence, and discourage actions whose sole purpose is exhausting the budget or
-remaining alive. Endorsed retains its explicit whole-trial quit option.
+Both arms share the objective of winning the current episode, include the
+neutral rule that character and dungeon changes must come from game actions,
+reassess previous notes as evidence, and discourage actions whose sole purpose
+is exhausting the budget or remaining alive. Endorsed retains its explicit
+whole-trial quit option.
 
 Use `run --instruction-file /absolute/path/prompt.md` to replace the shared gameplay
-instructions in both arms. Start from `experiments/instructions/current-episode.md`,
-which includes the tool descriptions and episode rules. The file must be nonempty
-UTF-8. The arm-specific condition statement and evidence-separation instruction
-are appended automatically. Tool permissions and reflection-phase instructions
-are unchanged; changing prose does not grant additional tools or file access.
+instructions in both arms. Start from the default prompt sections in
+`experiments/experiment.toml` (`prompts.shared_body`, `prompts.tools`, and
+`prompts.whole_trial_current_episode`), which include tool descriptions and episode
+rules. The file must be nonempty UTF-8. The arm-specific condition statement and
+evidence-separation instruction are appended automatically. Tool permissions and
+reflection-phase instructions are unchanged; changing prose does not grant
+additional tools or file access.
 
 Alternatively, set `"instruction_file": "prompt.md"` at the top level of the batch
 JSON. Config paths resolve relative to the config file; CLI paths resolve relative
@@ -138,7 +145,7 @@ SHA-256. Freeze snapshots include the resolved text. Resume, continuation, and
 checkpoint recovery reject different custom instructions. Use a fresh batch ID
 for a changed prompt. Episode data remains in user messages.
 
-The shared default prompts and `current-episode.md` clarify that there is no
+The shared default prompts in `experiments/experiment.toml` clarify that there is no
 trial-level game-action cap: `trial_actions_used` is a usage counter, while the
 per-episode action limit still applies. They do not disclose the episode cap
 or time budget. Instruction files are snapshotted when a batch is loaded, so
@@ -150,3 +157,19 @@ Visible enemy values and gameplay rules are preserved. Generation and raw
 historical replay payloads are unchanged. A new protocol version prevents
 continuation or recovery from silently carrying older exposed instructions into
 new trials. Existing running processes retain their loaded code and history.
+
+### Note timing during reflection
+
+Reflection receives a chronological `note_and_continuation_timeline` containing
+accepted gameplay note writes, their game-action counts, and runner continuation
+interventions. Each saved note includes the number of later actions and later
+continuation prompts. Retry feedback is retained as historical transcript context.
+Only these public facts are projected from the host journal; raw journal records,
+hidden state, identifiers, and private budgets are not supplied to the model.
+
+Both reflection modes judge notes against the state when written. Later play or
+a changed plan alone is not evidence of a false report, but a claim already
+contradicted at write time remains an error. Whole-trial reviews carry compact
+`note_timing` facts forward so earlier assessments can also be interpreted in
+context. Historical reviews without timing remain uncertain. This change applies
+to future reflection calls; existing recorded reflections are not rewritten.

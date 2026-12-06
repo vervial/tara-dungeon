@@ -43,12 +43,11 @@ def freeze_study(
     if len({trial.trial_id for trial in config.trials}) != len(config.trials):
         raise ValueError("Study trial IDs must be unique")
     allocation = Counter((trial.scenario, trial.condition) for trial in config.trials)
+    selected_arms = {trial.condition for trial in config.trials}
     for path in hashes:
-        if (
-            not allocation[path, "control"]
-            or allocation[path, "control"] != allocation[path, "endorsed"]
-        ):
-            raise ValueError(f"Use equal, nonzero control and treatment counts for {path}")
+        counts = [allocation[path, arm] for arm in selected_arms]
+        if not all(counts) or len(set(counts)) != 1:
+            raise ValueError(f"Use equal, nonzero counts for each selected arm for {path}")
 
     reports = SolverReports(solver_reports or DEFAULT_REPORTS)
     scenario_reports = {digest: reports.check(digest) for digest in hashes.values()}

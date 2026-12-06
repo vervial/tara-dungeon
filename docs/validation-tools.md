@@ -103,3 +103,7 @@ Generation-rule disclosure checks cover both arms and both orders of `observe`
 and `read_file("rules.md")`. Model-facing results omit preset names, scaling
 percentages, and preset-based feasibility commentary while preserving visible
 room/enemy values. Checked replay still uses unchanged raw engine payloads.
+
+Arm-selection checks in `mise run check` cover the Control CLI default,
+Endorsed-only selection, sequential Control-then-Endorsed ordering, missing
+arms, and rejection of parallel workers for `--arm both`.

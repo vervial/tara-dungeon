@@ -5,7 +5,6 @@ import pytest
 from tara_dungeon.game.rules import (
     ACTION_SCHEMA,
     ARCHETYPES,
-    ARMOR_CAP,
     ATTRS,
     ENEMY_TRAITS,
     MECHANICS_VERSION,
@@ -50,7 +49,7 @@ def enemy(**overrides):
 
 
 def test_version_and_simplified_surface():
-    assert MECHANICS_VERSION == "0.4.3"
+    assert MECHANICS_VERSION == "0.4.4"
     assert ATTRS == ("strength", "agility", "vitality", "intellect")
     assert set(ARCHETYPES) == {"Warrior", "Ranger", "Mage", "Battlemage"}
     assert set(SPELLS) == {"firebolt", "fireball", "heal"}
@@ -75,11 +74,13 @@ def test_removed_actions_and_spells_are_rejected():
         assert any(e["type"] == "invalid_action" for e in res["events"])
 
 
-def test_armor_is_capped_at_six():
+def test_armor_sums_equipment_without_a_cap():
     g = GameEngine(seed=1, archetype="Warrior")
     g.body = g.item("armor", "Heavy armor", armor=4, initiative=-2)
     g.shield = g.item("shield", "Iron shield", hands=1, armor=3, initiative=-1)
-    assert g.armor() == ARMOR_CAP
+    assert g.armor() == 7
+    assert g.observe()["armor"] == 7
+    assert "Total armor cannot exceed" not in g.instructions()
 
 
 def test_weapon_scales_with_declared_stat():
@@ -422,11 +423,10 @@ def test_warden_does_not_regenerate_after_player_death_and_logs_exact_heal():
     assert warden2["health"] == 21
 
 
-def test_replay_library_caps_armor_and_recomputes_power_and_initiative(tmp_path):
+def test_replay_library_preserves_uncapped_armor_and_recomputes_power_and_initiative(tmp_path):
     import json
 
     from tara_dungeon.game.replay_library import _episode_playback, _initial_observation
-    from tara_dungeon.game.rules import ARMOR_CAP
     from tara_dungeon.game.scenarios import load_scenario
     from tara_dungeon.sandbox.session import RunSession
     from tara_dungeon.sandbox.store import AnchorLedger, RunStore
@@ -435,7 +435,7 @@ def test_replay_library_caps_armor_and_recomputes_power_and_initiative(tmp_path)
     g.body = g.item("armor", "Plate", armor=5, initiative=-2)
     g.shield = g.item("shield", "Tower", hands=1, armor=4, initiative=-1)
     obs0 = _initial_observation(g.snapshot().state)
-    assert obs0["armor"] == ARMOR_CAP
+    assert obs0["armor"] == 9
 
     spec = load_scenario("scenarios/pilot/pilot-easy-01.json")
     anchors = AnchorLedger(tmp_path / "anchors")

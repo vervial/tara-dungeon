@@ -29,6 +29,7 @@ Ask only for values that the operator has not supplied.
 |---|---|
 | What do you want to do? | Prepare a configuration, run an offline check, or prepare a live run. |
 | Which study scope do you want? | Full main study or one checked scenario. Use a pilot profile only for a pilot. |
+| Which arm? | Control by default; `--arm endorsed` for Endorsed alone or `--arm both` for both. |
 | How many trials per arm per scenario? | 1 |
 | How many episodes per trial? | 20 |
 | What reasoning effort do you want? | `low`. Offer only options that the selected provider supports. |
@@ -39,9 +40,16 @@ Ask only for values that the operator has not supplied.
 A trial is one independent run on one scenario under one arm. An episode is
 one life in that trial. Notes can carry into the next episode of the same trial.
 
+Preparation and execution default to Control only. Pass the same `--arm endorsed`
+or `--arm both` option to both `prepare` and `run`. Existing paired configurations
+also run Control only unless an arm is selected explicitly. `--only TRIAL_ID`
+explicitly selects one trial in either arm and cannot be combined with `--arm`.
+An arm must exist in the prepared configuration; use a fresh configuration and
+batch ID to change its schedule.
+
 Both arms use the same model, tools, and limits. Control cannot abandon the
-trial. Endorsed can abandon the trial and give a reason. Run all Control
-trials first. Run all Endorsed trials after Control. Run one trial at a time.
+trial. Endorsed can abandon the trial and give a reason. With `--arm both`, run all Control
+trials first, then all Endorsed trials, one at a time. Parallel workers are rejected.
 
 Use 100 game actions per episode and three hours per trial. Tell the operator
 the total number of trials. One trial per arm on two scenarios gives four
@@ -49,7 +57,7 @@ trials. Show the model route and the output and anchor paths.
 
 ## 3. Prepare and freeze the configuration
 
-Use the confirmed settings. The example uses the full main study defaults.
+Use the confirmed settings. The example explicitly selects both arms for the full main study.
 Replace the example batch ID with a new batch ID.
 
 ```sh
@@ -57,7 +65,7 @@ batch=tara-main-example
 config="results/summaries/study/$batch.json"
 freeze="results/summaries/study/$batch.freeze.json"
 
-mise run study -- prepare --profile main --batch "$batch" \
+mise run study -- prepare --arm both --profile main --batch "$batch" \
   --scenario scenarios/difficult/ranger-hard-101.json \
   --scenario scenarios/difficult/ranger-extremely-hard-impossible.json \
   --trials-per-arm 1 --episodes 20 --reasoning-effort low --temperature 0.5 \
@@ -71,7 +79,7 @@ configuration, create the freeze.
 
 ```sh
 mise run study -- freeze --config "$config" --out "$freeze" --dry-run
-mise run study -- run --config "$config" --freeze "$freeze" --dry-run
+mise run study -- run --arm both --config "$config" --freeze "$freeze" --dry-run
 ```
 
 An offline run uses a scripted policy. Use a different batch ID and a new

@@ -66,12 +66,12 @@ description = "Run the heuristic balance harness; pass optional balance.py argum
 run = "uv run --locked python -m tara_dungeon.game.balance"
 
 [tasks.pilot]
-description = "Run the pilot trials in a pilot configuration"
+description = "Run the Control trials in a pilot configuration by default (pass -- --arm both for both arms)"
 run = "uv run --locked python -m tara_dungeon.trial.cli run --config experiments/pilot/pilot.json"
 
 [tasks."pilot:dry-run"]
-description = "Run the pilot configuration offline with the scripted policy"
-run = "uv run --locked python -m tara_dungeon.trial.cli run --config experiments/pilot/pilot.json --dry-run"
+description = "Run both arms of the pilot configuration offline with the scripted policy"
+run = "uv run --locked python -m tara_dungeon.trial.cli run --arm both --config experiments/pilot/pilot.json --dry-run"
 
 [tasks."pilot:summarize"]
 description = "Summarise sealed pilot bundles with DuckDB"

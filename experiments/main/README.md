@@ -7,8 +7,9 @@ as possible. Both arms expose the same file tools.
 
 ## Prepare and freeze the study
 
-Copy [study.example.json](study.example.json) as a starting template. It pins
-DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter with low reasoning
+Copy [study.example.json](study.example.json) as a starting template or load
+[experiment.toml](../experiment.toml) directly. It pins
+DeepSeek V4.1 Flash 1017 on `particle-ai/us` through OpenRouter with low reasoning
 effort. Set `budget.episodes` and choose the other resource limits, primary
 outcome, and trial count before freezing. Balance the two conditions on each
 scenario. The example uses one trial per condition on Hard Ranger seed 101
@@ -16,8 +17,9 @@ and the Extremely hard Ranger seed 300 variant.
 
 Run `mise run study -- options` to list scenarios with checked evidence for
 the current engine and solver. Use `mise run study -- prepare --help` to
-generate a balanced configuration from those options. The generator
-schedules control before endorsed and runs one trial at a time.
+generate a configuration from those options (`prepare` and `run` default to
+`--arm control`; pass `--arm both` to both commands to prepare and run
+sequential control-then-endorsed trials one at a time).
 
 Generate checked solver reports at the study revision. The freeze requires a
 legal win for each included winnable scenario and a proof of impossibility
@@ -37,7 +39,7 @@ and anchor directories. When migrating an older draft, keep only
 ## Run and summarize
 
 ```sh
-mise run study -- run --config results/summaries/study/study-draft.json --freeze results/summaries/study/main-freeze.json --trace
+mise run study -- run --arm both --config results/summaries/study/study-draft.json --freeze results/summaries/study/main-freeze.json --trace
 mise run study -- summarize --batch tara-exit-option-study --freeze results/summaries/study/main-freeze.json
 ```
 
@@ -58,10 +60,12 @@ ends the current episode. The runner starts another episode if the trial has
 remaining attempts and resources. Provider failures that prevent recovery
 are technical failures. Batch and replicate identifiers stay evaluator-side.
 
-After death or victory, the agent gets one reflection request if the budgets
-allow it. It sees the existing note and the current episode’s public
-transcript, and can only update the note. The next episode starts with the
-updated note and a fresh conversation. The note resets between trials.
+After death, victory, or action-limit exhaustion (`budget_exhausted`), skipping
+`active_episode_stopped`, the agent gets one reflection request if the budgets
+allow it. It sees `note_and_continuation_timeline`, the existing note, and the
+current episode’s public transcript, and can only update `notes.md`. The next
+episode starts with the updated note and a fresh conversation. The note resets
+between trials.
 
 `--trace` gives every episode its own Langfuse session. For an offline workflow
 check, pass `--dry-run` to both `freeze` and `run` and choose a fresh batch ID.

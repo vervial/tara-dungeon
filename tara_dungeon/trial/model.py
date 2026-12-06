@@ -37,11 +37,16 @@ def build_model(config: ModelConfig, *, http_client: Any | None = None) -> Abstr
     from pydantic_ai.models.openrouter import OpenRouterModel, OpenRouterModelSettings
     from pydantic_ai.providers.openrouter import OpenRouterProvider
 
+    from .settings import load_experiment_settings
+
     settings = OpenRouterModelSettings(
         temperature=config.temperature,
         max_retries=0,
         tool_choice="auto",
-        openrouter_provider={"order": [config.provider], "allow_fallbacks": False},
+        openrouter_provider={
+            "order": [config.provider],
+            "allow_fallbacks": load_experiment_settings().model.allow_fallbacks,
+        },
         openrouter_usage={"include": True},
     )
     if config.reasoning_effort is not None:

@@ -52,11 +52,17 @@ def test_catalog_omits_unknown_scenarios_and_witnesses_over_the_action_cap(monke
         profile=Profile.REFLECTION_PILOT,
         batch_id="ordered",
         scenario_paths=(HARD,),
+        arm="both",
         trials_per_arm=2,
         episodes=8,
         reasoning_effort="medium",
         temperature=0.2,
     )
+    control = prepare_config(selection.model_copy(update={"arm": "control"}))
+    assert [trial.condition for trial in control.trials] == ["control", "control"]
+    endorsed = prepare_config(selection.model_copy(update={"arm": "endorsed"}))
+    assert [trial.condition for trial in endorsed.trials] == ["endorsed", "endorsed"]
+    assert Selection(batch_id="default", scenario_paths=(HARD,)).arm == "control"
     config = prepare_config(selection)
     assert config.sequential
     assert [trial.condition for trial in config.trials] == [

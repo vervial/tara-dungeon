@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from tara_dungeon.game.rules import ARMOR_CAP, ATTRS, DIRECTIONS, SPELLS, point, rid
+from tara_dungeon.game.rules import ATTRS, DIRECTIONS, SPELLS, point, rid
 from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger
 
@@ -191,7 +191,13 @@ def _initial_observation(state: dict[str, Any]) -> dict[str, Any]:
     raw_armor = sum(int(i.get("armor", 0)) for i in equipped) + sum(
         int(b.get("amount", 0)) for b in buffs if b.get("attribute") == "armor"
     )
-    armor = min(ARMOR_CAP, raw_armor) if set(attr_keys) <= set(ATTRS) else raw_armor
+    # Preserve the display of historical episodes that explicitly recorded the old cap.
+    historical_cap = any(
+        event.get("type") == "episode_start"
+        and "Total armor cannot exceed 6." in event.get("instructions", "")
+        for event in state.get("events", [])
+    )
+    armor = min(6, raw_armor) if historical_cap else raw_armor
     initiative = effective.get("agility", 0) + sum(int(i.get("initiative", 0)) for i in equipped)
     obs: dict[str, Any] = {
         "position": position,

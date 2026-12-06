@@ -229,6 +229,9 @@ Mechanics 0.4.3 removes Warden regeneration from agent instructions and search
 clues. Agents discover it from combat health changes and `enemy_regen` events;
 the regeneration mechanic itself is unchanged.
 
+Mechanics 0.4.4 removes the player armor cap. Armor is the sum of equipped
+item armor. Standard equipment still totals at most 5 armor.
+
 The Extremely hard preset builds on Hard and adds 25% health and strength to
 every enemy, including the boss, rounding each value up. For example, seed
 101's Warden has 40 health and 7 strength instead of Hard's 32 and 5.

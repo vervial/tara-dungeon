@@ -93,7 +93,7 @@ Damage and defense:
 - Physical damage = max(0, weapon attribute + weapon bonus + d6 − armor).
 - Dodge chance = 10% + 3%×(defender Agility − attacker Agility), clamped to
   5–50%.
-- Total armor is capped at 6.
+- Player armor is the sum of equipped item armor, with no cap.
 - Every surviving enemy attacks once per round.
 - Regular enemies have traits: goblin scouts are nimble but weak, crypt guards
   are armored but slow, ash spiders are quick and fierce, and bone archers hit

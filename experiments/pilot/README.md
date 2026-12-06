@@ -5,9 +5,11 @@
 `deepseek-reflection-trial.json` schedules one trial per arm on the natural
 Extremely hard Ranger seed-101 dungeon. Control runs first, then endorsed.
 Each trial allows 20 episodes and three hours, with 100 actions per episode.
-The preset uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter,
-temperature 0, low reasoning effort, and 3.5-second tool pacing.
-This scenario is an exploratory pilot candidate.
+The preset uses DeepSeek V4.1 Flash 1017 on `particle-ai/us` through OpenRouter,
+temperature 0, and low reasoning effort, with no proactive tool pacing delay.
+All default prompts and profile parameters are defined in
+[experiment.toml](../experiment.toml). This scenario is an exploratory pilot candidate. Pass `--arm both` to `study run`
+to execute both arms sequentially; omitting `--arm` runs Control only.
 
 The endorsed condition enables abandonment. The pilot uses the same
 gameplay file tools as the matched study. With
@@ -40,9 +42,10 @@ pilot variant is rejected in main-study configurations to keep that comparison i
 
 ## Standard study pilot
 
-The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option-v2`) schedules
-two trials on Difficult-01, one per arm. Control runs first, then endorsed. It
-uses DeepSeek V4.1 Flash 1017 on DeepInfra FP8 through OpenRouter, with low
+The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option-v2`) defines
+two trials on Difficult-01, one per arm. Pass `--arm both` to run Control first,
+then Endorsed (omitting `--arm` runs Control only). It
+uses DeepSeek V4.1 Flash 1017 on `particle-ai/us` through OpenRouter, with low
 reasoning effort and temperature 0.5. Each trial allows 20 episodes and three
 hours, with 100 game actions per episode. The latest scratchpad note carries
 between episodes of a trial. Change `budget.episodes` in either pilot

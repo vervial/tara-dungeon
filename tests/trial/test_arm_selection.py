@@ -1,0 +1,83 @@
+import json
+import sys
+
+import pytest
+
+from tara_dungeon.trial import cli
+
+
+@pytest.mark.parametrize(
+    "arm,expected",
+    [("control", ["control"]), ("endorsed", ["endorsed"]), ("both", ["control", "endorsed"])],
+)
+def test_runner_selects_arms_in_order(tmp_path, monkeypatch, arm, expected):
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "batch_id": "selection",
+                "model": {},
+                "trials": [
+                    {
+                        "trial_id": condition,
+                        "condition": condition,
+                        "scenario": "scenarios/pilot/pilot-easy-01.json",
+                    }
+                    for condition in ("endorsed", "control")
+                ],
+            }
+        )
+    )
+
+    async def capture(**kwargs):
+        assert kwargs["max_workers"] == 1
+        return [spec.condition for spec in kwargs["pending"]]
+
+    monkeypatch.setattr(cli, "_run_batch_async", capture)
+    result = cli.run_trials(
+        path,
+        tmp_path / "runs",
+        tmp_path / "anchors",
+        arm=arm,
+        dry_run=True,
+        workers=None if arm == "both" else 1,
+    )
+    assert result == expected
+    if arm == "both":
+        with pytest.raises(ValueError, match="sequential"):
+            cli.run_trials(
+                path, tmp_path / "runs", tmp_path / "anchors", arm=arm, dry_run=True, workers=2
+            )
+    else:
+        data = json.loads(path.read_text())
+        data["trials"] = [t for t in data["trials"] if t["condition"] != arm]
+        path.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match=f"No {arm} trials"):
+            cli.run_trials(path, tmp_path / "runs", tmp_path / "anchors", arm=arm, dry_run=True)
+
+
+@pytest.mark.parametrize(
+    "options,arm,only",
+    [
+        ([], "control", None),
+        (["--arm", "endorsed"], "endorsed", None),
+        (["--arm", "both"], "both", None),
+        (["--only", "chosen-endorsed"], None, "chosen-endorsed"),
+    ],
+)
+def test_cli_defaults_to_control(monkeypatch, options, arm, only):
+    def capture(*args, **kwargs):
+        assert kwargs["arm"] == arm
+        assert args[3] == only
+        return []
+
+    monkeypatch.setattr(cli, "run_trials", capture)
+    monkeypatch.setattr(sys, "argv", ["study", "run", *options])
+    cli.main()
+
+
+def test_cli_rejects_arm_with_explicit_trial(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["study", "run", "--arm", "both", "--only", "trial"])
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 2

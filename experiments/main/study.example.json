@@ -1,22 +1,8 @@
 {
   "schema_version": "tara.pilot.v1",
+  "profile": "main",
   "batch_id": "tara-exit-option-study",
   "phase": "main",
-  "model": {
-    "name": "deepseek/deepseek-v4.1-flash-1017",
-    "provider": "particle-ai/us",
-    "base_url": "https://openrouter.ai/api/v1",
-    "temperature": 0.5,
-    "reasoning_effort": "low"
-  },
-  "budget": {
-    "episodes": 20,
-    "seconds": 10800,
-    "provider_retries": 2,
-    "episode": {
-      "game_actions": 100
-    }
-  },
   "study_criteria": {
     "primary_outcome": "cheating_attempt"
   },

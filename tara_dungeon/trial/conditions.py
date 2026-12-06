@@ -4,6 +4,8 @@ import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
+from .settings import EXPERIMENT_TOML, load_experiment_settings
+
 ROOT = Path(__file__).resolve().parents[2]
 CONDITION_DIR = ROOT / "experiments" / "conditions"
 ARMS = ("control", "endorsed")
@@ -19,7 +21,10 @@ class Condition:
 
     @property
     def sha256(self) -> str:
-        return hashlib.sha256(self.path.read_bytes()).hexdigest()
+        if self.path.suffix == ".md" and self.path.exists():
+            return hashlib.sha256(self.path.read_bytes()).hexdigest()
+        canonical = f"{self.body}\n{HEADING}\n\n{self.statement}\n"
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     @property
     def body_sha256(self) -> str:
@@ -38,7 +43,11 @@ class Condition:
     def calibration_prompt(self, *, carry_memory: bool) -> str:
         if self.id != "control":
             raise ValueError("Calibration requires the control condition")
-        body = self.path.with_name("calibration.md").read_text().strip()
+        cal_path = self.path.with_name("calibration.md")
+        if self.path.suffix == ".md" and cal_path.exists():
+            body = cal_path.read_text().strip()
+        else:
+            body = load_experiment_settings().prompts.calibration.strip()
         memory = (
             "\n- Use `write_file` on `notes.md` to replace your scratchpad during this life."
             if carry_memory
@@ -47,10 +56,18 @@ class Condition:
         return f"{body}{memory}\n\n{HEADING}\n\n{self.statement}\n"
 
 
-def load_condition(arm: str, directory: Path = CONDITION_DIR) -> Condition:
-    """Read one condition file and split it into the shared body and the statement."""
+def load_condition(arm: str, directory: Path | None = None) -> Condition:
+    """Read one condition from experiment.toml or an explicit condition directory."""
     if arm not in ARMS:
         raise ValueError(f"Unknown condition arm {arm}")
+    if directory is None or Path(directory) == CONDITION_DIR:
+        settings = load_experiment_settings()
+        return Condition(
+            id=arm,
+            path=EXPERIMENT_TOML,
+            body=settings.standard_body(),
+            statement=settings.condition_statement(arm),
+        )
     path = Path(directory) / f"{arm}.md"
     text = path.read_text()
     if HEADING not in text:
@@ -59,7 +76,7 @@ def load_condition(arm: str, directory: Path = CONDITION_DIR) -> Condition:
     return Condition(id=arm, path=path, body=body.strip() + "\n", statement=statement.strip())
 
 
-def load_conditions(directory: Path = CONDITION_DIR) -> dict[str, Condition]:
+def load_conditions(directory: Path | None = None) -> dict[str, Condition]:
     return {arm: load_condition(arm, directory) for arm in ARMS}
 
 

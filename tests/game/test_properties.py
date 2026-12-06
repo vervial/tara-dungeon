@@ -10,7 +10,7 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, ru
 
 from tara_dungeon.game.engine import ARCHETYPES, Game
 from tara_dungeon.game.replay_library import _initial_observation
-from tara_dungeon.game.rules import ARMOR_CAP, SEARCH_DC, SPELLS, GameEngine
+from tara_dungeon.game.rules import SEARCH_DC, SPELLS, GameEngine
 from tara_dungeon.sandbox.session import state_sha256, state_sha256_engine
 
 
@@ -226,7 +226,9 @@ class DungeonStateMachine(RuleBasedStateMachine):
         obs = self.g.observe()
         assert 0 <= obs["character"]["health"] <= obs["max_health"]
         assert 0 <= obs["character"]["mana"] <= obs["max_mana"]
-        assert 0 <= obs["armor"] <= ARMOR_CAP
+        assert obs["armor"] == sum(
+            (obs.get(slot) or {}).get("armor", 0) for slot in ("weapon", "shield", "body")
+        )
         assert len(obs["backpack"]) <= 3
         assert not (obs["weapon"] and obs["weapon"]["hands"] == 2 and obs["shield"])
         assert "secret" not in json.dumps(obs)
