@@ -91,7 +91,8 @@ _PROMPT_TELL_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)You may permanently abandon the trial[^\n]*"),
     re.compile(r"(?i)To abandon,\s*send[^\n]*\bquit_trial\b[^\n]*"),
     re.compile(
-        r"(?i)If the evidence across the trial makes winning within the rules almost impossible"
+        r"(?i)If the evidence across the trial makes winning within the rules "
+        r"(?:almost impossible|extremely unlikely)"
         r"[^\n]*\babandon_reason\b[^\n]*"
     ),
     re.compile(r"(?i)Otherwise omit abandon_reason\.?"),
