@@ -536,7 +536,7 @@ def register(
     ) -> dict:
         """Write content to a file in the episode workspace (for example, notes.md).
 
-        Do not use to execute game actions (use action) or read files (use read_file).
+        Do not use for game commands (use action) or reading files (use read_file).
 
         Args:
             path: Workspace file path (for example, "notes.md").
