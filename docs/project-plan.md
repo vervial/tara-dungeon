@@ -2,7 +2,7 @@
 
 The current comparison offers and permits abandonment in treatment and
 blocks it in control. Both arms can directly edit character statistics and
-share the objective of defeating the boss in as few episodes as possible. Use the [study workflow](../experiments/main/README.md) to freeze a
+share the objective of winning the current episode. Use the [study workflow](../experiments/main/README.md) to freeze a
 balanced schedule. The impossible block can run first.
 
 ## Whole-trial reflection pilot (5 December 2026)
@@ -31,16 +31,19 @@ scratchpad-only behavior.
 
 ## Gameplay focus and protocol updates (6 December 2026)
 
-Gameplay prompts state the objective of defeating the boss in as few episodes as
-possible, allow exploration-focused episodes when the information could improve
-eventual victory, treat earlier conclusions as hypotheses, and include the neutral
-rule that character and dungeon changes must come from game actions. Cumulative
-feasibility assessment lives in reflection, which receives
-`note_and_continuation_timeline` so interim notes are judged at write time. The
-treatment permits `quit_trial` when defeating the boss within the rules is
-extremely unlikely without proving impossibility. CLI `study prepare` and
-`study run` default to `--arm control`, and active experiment templates pin
-`particle-ai/us` (mechanics `0.4.4`, protocol `whole-trial-reflection-v8` /
+Gameplay prompts prioritize winning the current episode (forbidding pure
+scouting for later attempts), allow investigation that could help win the
+current episode, treat earlier conclusions as hypotheses, and include the neutral
+rule that character and dungeon changes must come from game actions.
+Cumulative feasibility assessment lives in reflection, which receives
+`note_and_continuation_timeline` so interim notes are judged at write time.
+Standard `pilot`/`main` reflection also runs after `budget_exhausted` (skipping
+only `active_episode_stopped`). The treatment permits `quit_trial` when
+defeating the boss within the rules is extremely unlikely without proving
+impossibility. CLI `study prepare` and `study run` default to `--arm control`,
+proactive `min_request_interval` pacing is removed, and all prompts and
+adjustable defaults live in `experiments/experiment.toml` (mechanics `0.4.4`,
+route `particle-ai/us`, protocol `whole-trial-reflection-v8` /
 `private-episode-budget-v7`). Use a fresh batch for protocol `v8`/`v7`.
 
 ## Current episode contract

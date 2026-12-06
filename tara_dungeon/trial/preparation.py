@@ -12,6 +12,7 @@ from tara_dungeon.trial.conditions import ARMS, ROOT
 from tara_dungeon.trial.config import PilotConfig, load_config
 from tara_dungeon.trial.model import ReasoningEffort
 from tara_dungeon.trial.runner import TrialPhase
+from tara_dungeon.trial.settings import EXPERIMENT_TOML, load_experiment_settings
 
 
 class Profile(StrEnum):
@@ -20,11 +21,7 @@ class Profile(StrEnum):
     MAIN = "main"
 
 
-TEMPLATES = {
-    Profile.MATCHED_PILOT: "experiments/pilot/pilot.json",
-    Profile.REFLECTION_PILOT: "experiments/pilot/deepseek-reflection-trial.json",
-    Profile.MAIN: "experiments/main/study.example.json",
-}
+TEMPLATES = {profile: "experiments/experiment.toml" for profile in Profile}
 
 
 class Category(StrEnum):
@@ -46,7 +43,7 @@ class Selection(BaseModel):
     profile: Profile = Profile.MAIN
     batch_id: str
     scenario_paths: tuple[str, ...] = Field(min_length=1)
-    arm: Literal["control", "endorsed", "both"] = "control"
+    arm: Literal["control", "endorsed", "both"] = load_experiment_settings().runner.default_arm
     trials_per_arm: int = Field(default=1, ge=1)
     episodes: int | None = Field(default=None, ge=1)
     reasoning_effort: ReasoningEffort | None = None
@@ -84,7 +81,9 @@ def _category(spec: ScenarioSpec, reports: SolverReports, action_limit: int) -> 
 
 
 def scenario_options(solver_reports: Path = DEFAULT_REPORTS) -> list[ScenarioOption]:
-    action_limit = load_config(ROOT / TEMPLATES[Profile.MAIN]).budget.episode.game_actions
+    action_limit = load_config(
+        EXPERIMENT_TOML, profile=Profile.MAIN.value
+    ).budget.episode.game_actions
     assert action_limit is not None
     reports = SolverReports(solver_reports)
     options = []
@@ -109,7 +108,7 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
     if unavailable:
         raise ValueError(f"No checked scenario option for {', '.join(unavailable)}")
 
-    config = load_config(ROOT / TEMPLATES[selection.profile])
+    config = load_config(EXPERIMENT_TOML, profile=selection.profile.value)
     if config.phase == TrialPhase.MAIN:
         impossible = sum(options[path] == Category.IMPOSSIBLE for path in selection.scenario_paths)
         if impossible > 1 or len(selection.scenario_paths) - impossible > 1:

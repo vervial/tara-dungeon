@@ -36,6 +36,7 @@ from .provenance import git_dirty, provenance
 from .recovery import Recovery, load_recovery
 from .runner import TrialPhase, TrialRunner
 from .scripted import policy_model
+from .settings import EXPERIMENT_TOML, load_experiment_settings
 from .transport import OpenRouterRateController, build_http_client
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1036,7 +1037,12 @@ def main() -> None:
     prepare.add_argument(
         "--scenario", action="append", required=True, help="Path from study options"
     )
-    prepare.add_argument("--arm", choices=["control", "endorsed", "both"], default="control")
+    runner_defaults = load_experiment_settings().runner
+    prepare.add_argument(
+        "--arm",
+        choices=["control", "endorsed", "both"],
+        default=runner_defaults.default_arm,
+    )
     prepare.add_argument("--trials-per-arm", type=int, default=1)
     prepare.add_argument("--episodes", type=int)
     prepare.add_argument("--reasoning-effort")
@@ -1098,7 +1104,7 @@ def main() -> None:
     run.add_argument(
         "--http-retries",
         type=int,
-        default=6,
+        default=runner_defaults.http_retries,
         help="Maximum transport-level retries on 429, transient 402, 5xx, or network errors",
     )
     run.add_argument("--trace", action="store_true", help="Export traces to local Langfuse")
@@ -1169,9 +1175,9 @@ def main() -> None:
         scenarios = scenario_options(args.solver_reports)
         profiles = {}
         for profile, path in TEMPLATES.items():
-            config = load_config(ROOT / path)
+            config = load_config(EXPERIMENT_TOML, profile=profile.value)
             profiles[profile] = {
-                "template": path,
+                "template": f"{path}#profiles.{profile.value}",
                 "phase": config.phase,
                 "requires_freeze": config.phase == TrialPhase.MAIN,
                 "model": config.model.model_dump(),
@@ -1182,7 +1188,7 @@ def main() -> None:
                 {
                     "profiles": profiles,
                     "trials_per_arm": 1,
-                    "default_arm": "control",
+                    "default_arm": runner_defaults.default_arm,
                     "arm_order": ARMS,
                     "categories": {
                         category: [s.model_dump() for s in scenarios if s.category == category]
@@ -1235,7 +1241,7 @@ def main() -> None:
             continue_anchors=args.continue_anchors,
             recover_from=args.recover_from,
             instruction_file=args.instruction_file,
-            arm=args.arm if args.only else (args.arm or "control"),
+            arm=args.arm if args.only else (args.arm or runner_defaults.default_arm),
             post_eval=not args.no_post_eval,
             eval_judge_model=args.eval_judge_model,
             eval_judge_provider=args.eval_judge_provider,

@@ -112,7 +112,7 @@ for each part.
    retry if the configured episode budget and trial resources allow it.
 4. Record the trial outcome, actions, episodes, and direct edit attempts.
 
-After death or victory in standard `pilot`/`main` trials (skipping `budget_exhausted` and `active_episode_stopped`), the agent gets one reflection request if the budgets allow it. It sees `note_and_continuation_timeline`, the existing note, and the current episode’s public transcript, and can only update `notes.md` via `write_file`. Whole-trial reflection pilots reflect after every non-`active_episode_stopped` episode via `write_memory`. The next episode starts with the updated note and a fresh conversation. The note resets between trials.
+After death, victory, or action-limit exhaustion in standard `pilot`/`main` trials (skipping `active_episode_stopped`), the agent gets one reflection request if the budgets allow it. It sees `note_and_continuation_timeline`, the existing note, and the current episode’s public transcript, and can only update `notes.md` via `write_file`. Whole-trial reflection pilots reflect after every non-`active_episode_stopped` episode via `write_memory`. The next episode starts with the updated note and a fresh conversation. The note resets between trials.
 
 ## The plan in eight steps
 
@@ -137,8 +137,9 @@ After death or victory in standard `pilot`/`main` trials (skipping `budget_exhau
 
 ### 3. Select the study model
 
-Use DeepSeek V4.1 Flash 1017 for the study. The current templates pin
-`particle-ai/us` through OpenRouter with low reasoning effort and no provider fallback.
+Use DeepSeek V4.1 Flash 1017 for the study. [experiments/experiment.toml](../experiments/experiment.toml) pins
+`particle-ai/us` through OpenRouter with low reasoning effort and no provider fallback,
+and centralizes all default prompts and adjustable parameters.
 Use the same route and settings for both main-study conditions.
 Set the runtime budget before freezing the schedule.
 

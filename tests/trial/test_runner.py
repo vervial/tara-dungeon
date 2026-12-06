@@ -13,7 +13,7 @@ from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger, verify
 from tara_dungeon.trial.conditions import load_condition
-from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
+from tara_dungeon.trial.runner import EpisodeBudget, TrialBudget, TrialRunner, TrialSpec
 from tara_dungeon.trial.scripted import policy_function, policy_model
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -946,6 +946,10 @@ def test_quit_trial_after_episode_budget_exhausted_ends_trial_and_replays(tmp_pa
     state = {"step": 0}
 
     def model(messages, info):
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "Budget hit."})]
+            )
         state["step"] += 1
         if state["step"] == 1:
             return ModelResponse(parts=[ToolCallPart("observe", {})])
@@ -973,7 +977,8 @@ def test_quit_trial_after_episode_budget_exhausted_ends_trial_and_replays(tmp_pa
     assert result.outcome == "timeout"
     assert result.stop_reason == "game_actions"
     assert result.quit_reason is None
-    assert result.model_requests == 2
+    assert state["step"] == 2
+    assert result.model_requests == 3
     assert result.episodes == 1
     assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
 
@@ -2317,3 +2322,50 @@ def test_active_episode_stop_preserves_usage_telemetry_and_skips_reflection(tmp_
     assert ep_rows[0]["usage_complete"] is True
     assert ep_rows[0]["model_requests"] == 4
     assert ep_rows[0]["tokens"] == 440
+
+
+def test_standard_budget_exhausted_triggers_reflection_and_carries_note(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    notes_seen: list[str] = []
+    reflections = 0
+
+    def model(messages, info):
+        nonlocal reflections
+        tools = {t.name for t in info.function_tools}
+        if tools == {"write_file"}:
+            reflections += 1
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "notes.md", "content": f"REFLECTION_EP_{reflections}"},
+                    )
+                ]
+            )
+        notes_seen.extend(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": json.dumps({"action": "search"})})]
+        )
+
+    runner = TrialRunner(
+        TrialSpec(
+            trial_id="budget-reflection",
+            scenario="scenarios/pilot/pilot-easy-01.json",
+            condition="control",
+            whole_trial_reflection=False,
+        ),
+        load_condition("control"),
+        load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
+        FunctionModel(model),
+        TrialBudget(episodes=2, episode=EpisodeBudget(game_actions=1)),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    result = runner.run()
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "episode_limit"
+    assert reflections == 2
+    assert len(notes_seen) == 2
+    assert "REFLECTION_EP_1" in notes_seen[1]

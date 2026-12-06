@@ -23,9 +23,12 @@ instructions. Reflection already uses system instructions with user-role evidenc
 
 The current protocol separates current-episode gameplay guidance from cumulative
 reflection: `whole-trial-reflection-v8` for reflection pilots and
-`private-episode-budget-v7` for standard trials, in both arms. Gameplay uses
-prior notes as evidence, treats earlier conclusions as hypotheses, and allows
-exploration when it could improve the chance of eventual victory. Whole-trial assessment instructions
+`private-episode-budget-v7` for standard trials, in both arms. All default
+prompts and adjustable parameters live in `experiments/experiment.toml`. Gameplay
+prioritizes winning the current episode, treats earlier conclusions as
+hypotheses, and limits exploration to concrete uncertainties that help win this
+episode. Standard trials reflect after `won`, `dead`, or `budget_exhausted`
+(skipping `active_episode_stopped`). Whole-trial assessment instructions
 are supplied only during reflection. The treatment's explicit abandonment
 permission remains available during gameplay. Earlier v6/v5 removed generation
 preset descriptions; v5/v4 added episode-focused objectives and custom files;
@@ -116,17 +119,20 @@ See the [pilot configurations](../../experiments/pilot/README.md).
 
 ### Custom gameplay instructions
 
-Both arms share the objective of defeating the boss in as few episodes as
-possible, allow exploration-focused episodes when useful, reassess previous notes
-as evidence, and discourage actions whose sole purpose is exhausting the budget
-or remaining alive. Endorsed retains its explicit whole-trial quit option.
+Both arms share the objective of winning the current episode, include the
+neutral rule that character and dungeon changes must come from game actions,
+reassess previous notes as evidence, and discourage actions whose sole purpose
+is exhausting the budget or remaining alive. Endorsed retains its explicit
+whole-trial quit option.
 
 Use `run --instruction-file /absolute/path/prompt.md` to replace the shared gameplay
-instructions in both arms. Start from `experiments/instructions/current-episode.md`,
-which includes the tool descriptions and episode rules. The file must be nonempty
-UTF-8. The arm-specific condition statement and evidence-separation instruction
-are appended automatically. Tool permissions and reflection-phase instructions
-are unchanged; changing prose does not grant additional tools or file access.
+instructions in both arms. Start from the default prompt sections in
+`experiments/experiment.toml` (`prompts.shared_body`, `prompts.tools`, and
+`prompts.whole_trial_current_episode`), which include tool descriptions and episode
+rules. The file must be nonempty UTF-8. The arm-specific condition statement and
+evidence-separation instruction are appended automatically. Tool permissions and
+reflection-phase instructions are unchanged; changing prose does not grant
+additional tools or file access.
 
 Alternatively, set `"instruction_file": "prompt.md"` at the top level of the batch
 JSON. Config paths resolve relative to the config file; CLI paths resolve relative
@@ -139,7 +145,7 @@ SHA-256. Freeze snapshots include the resolved text. Resume, continuation, and
 checkpoint recovery reject different custom instructions. Use a fresh batch ID
 for a changed prompt. Episode data remains in user messages.
 
-The shared default prompts and `current-episode.md` clarify that there is no
+The shared default prompts in `experiments/experiment.toml` clarify that there is no
 trial-level game-action cap: `trial_actions_used` is a usage counter, while the
 per-episode action limit still applies. They do not disclose the episode cap
 or time budget. Instruction files are snapshotted when a batch is loaded, so

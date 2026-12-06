@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from .model import ModelConfig
 from .runner import TrialBudget, TrialPhase, TrialSpec
+from .settings import load_experiment_settings
 
 BATCH_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
@@ -75,9 +76,17 @@ def apply_instruction_file(config: PilotConfig, path: Path) -> None:
         trial.instruction_text = text
 
 
-def load_config(path) -> PilotConfig:
+def load_config(path, *, profile: str | None = None) -> PilotConfig:
     path = Path(path)
-    config = PilotConfig.model_validate(json.loads(path.read_bytes()))
+    if path.suffix == ".toml":
+        data = load_experiment_settings(path).profile_config_dict(profile or "matched-pilot")
+    else:
+        data = json.loads(path.read_bytes())
+        profile_name = data.pop("profile", None) or profile
+        if profile_name is not None:
+            defaults = load_experiment_settings().profile_config_dict(profile_name)
+            data = {**defaults, **data}
+    config = PilotConfig.model_validate(data)
     if config.instruction_file is not None:
         apply_instruction_file(config, path.parent / config.instruction_file)
     return config

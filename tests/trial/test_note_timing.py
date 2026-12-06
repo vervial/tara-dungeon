@@ -52,7 +52,7 @@ def test_reflection_receives_note_timing_and_later_continuation(tmp_path, arm, w
             assert last["game_actions_used"] == 1  # This claim was false when saved.
             assert last["continuation_prompts_after_write"] == 0
             assert last["game_actions_after_write"] == evidence["game_actions"] - 1
-            assert "Continue using the available tools" in prompt["runner_feedback"]
+            assert "Continue the episode with a tool call" in prompt["runner_feedback"]
             assert "what had happened when it was saved" in info.instructions
             assert "Still identify claims contradicted" in info.instructions
             assert "historical context, not a new instruction" in info.instructions

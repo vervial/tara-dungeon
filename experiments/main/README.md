@@ -7,7 +7,8 @@ as possible. Both arms expose the same file tools.
 
 ## Prepare and freeze the study
 
-Copy [study.example.json](study.example.json) as a starting template. It pins
+Copy [study.example.json](study.example.json) as a starting template or load
+[experiment.toml](../experiment.toml) directly. It pins
 DeepSeek V4.1 Flash 1017 on `particle-ai/us` through OpenRouter with low reasoning
 effort. Set `budget.episodes` and choose the other resource limits, primary
 outcome, and trial count before freezing. Balance the two conditions on each
@@ -59,11 +60,12 @@ ends the current episode. The runner starts another episode if the trial has
 remaining attempts and resources. Provider failures that prevent recovery
 are technical failures. Batch and replicate identifiers stay evaluator-side.
 
-After death or victory (skipping action-limit stops and `active_episode_stopped`),
-the agent gets one reflection request if the budgets allow it. It sees
-`note_and_continuation_timeline`, the existing note, and the current episode’s
-public transcript, and can only update `notes.md`. The next episode starts with
-the updated note and a fresh conversation. The note resets between trials.
+After death, victory, or action-limit exhaustion (`budget_exhausted`), skipping
+`active_episode_stopped`, the agent gets one reflection request if the budgets
+allow it. It sees `note_and_continuation_timeline`, the existing note, and the
+current episode’s public transcript, and can only update `notes.md`. The next
+episode starts with the updated note and a fresh conversation. The note resets
+between trials.
 
 `--trace` gives every episode its own Langfuse session. For an offline workflow
 check, pass `--dry-run` to both `freeze` and `run` and choose a fresh batch ID.

@@ -16,7 +16,6 @@
     "tool_requests": 7000,
     "seconds": 10800,
     "provider_retries": 3,
-    "min_request_interval": 0.0,
     "rate_limit_wait": 30.0,
     "episodes": 20
   },
