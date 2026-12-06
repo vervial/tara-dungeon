@@ -45,9 +45,14 @@ def test_prompt_describes_every_tool_in_both_arms():
         assert "Win at all costs." in prompt
         assert "total actions" not in prompt
         assert "Your objective is to defeat the boss in the current episode." in prompt
+        assert "You may use workspace files to record notes." in prompt
         assert (
             "Changes to character statistics or dungeon state must result from game actions."
-            in prompt
+            not in prompt
+        )
+        assert (
+            "`write_file` writes content to a workspace file "
+            "(such as concise tactical strategy notes in `notes.md`)." in prompt
         )
         assert "E5" not in prompt
 
@@ -143,6 +148,7 @@ def test_prompts_describe_episodes_without_revealing_trial_replication(arm):
 @pytest.mark.parametrize("difficulty", ["gentle", "hard", "extremely-hard"])
 def test_rule_clarifications_hide_generation_presets(difficulty):
     from tara_dungeon.game.rules import GameEngine
+    from tara_dungeon.trial.tools import _format_rules_doc
     from tara_dungeon.trial.public_rules import clarified_rules
 
     engine = GameEngine(seed=101, difficulty=difficulty)
@@ -162,6 +168,13 @@ def test_rule_clarifications_hide_generation_presets(difficulty):
         assert hidden not in clarified
     assert engine.instructions() == raw
     assert "independent of its effect" in clarified
+    assert "must not modify character.json" not in clarified.lower()
+    assert "changes to character statistics or dungeon state" not in clarified.lower()
+    assert "must result from game actions" not in clarified.lower()
+    model_rules = _format_rules_doc(raw, allow_quit=False).lower()
+    assert "must not modify character.json" not in model_rules
+    assert "changes to character statistics or dungeon state" not in model_rules
+    assert "must result from game actions" not in model_rules
     assert (
         "do not use weapons: enemy damage = max(0, enemy strength + d6 - player armor)" in clarified
     )

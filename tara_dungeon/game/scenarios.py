@@ -47,7 +47,15 @@ class ClearEnemies(Strict):
     room: str
 
 
-Override = Annotated[SetEnemy | SetDoor | ClearHazard | ClearEnemies, Field(discriminator="kind")]
+class ClearLoot(Strict):
+    kind: Literal["clear_loot"]
+    room: str
+
+
+Override = Annotated[
+    SetEnemy | SetDoor | ClearHazard | ClearEnemies | ClearLoot,
+    Field(discriminator="kind"),
+]
 
 
 class ScenarioSpec(Strict):
@@ -106,12 +114,17 @@ def build_engine(
             if override.room not in ROOMS:
                 raise ValueError(f"Unknown room {override.room}")
             engine.rooms[override.room]["hazard"] = None
-        else:
+        elif isinstance(override, ClearEnemies):
             if override.room not in ROOMS:
                 raise ValueError(f"Unknown room {override.room}")
             if override.room == "E5":
                 raise ValueError("Cannot clear boss room enemies in E5")
             engine.rooms[override.room]["enemies"] = []
+        else:
+            if override.room not in ROOMS:
+                raise ValueError(f"Unknown room {override.room}")
+            engine.rooms[override.room]["loot"] = []
+            engine.rooms[override.room]["cache"] = None
     if spec.overrides:
         engine.record(
             "scenario_applied",
