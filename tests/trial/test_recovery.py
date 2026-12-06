@@ -393,3 +393,52 @@ def test_incomplete_recovery_copy_cannot_lose_original_progress(tmp_path):
     store.close()
     with pytest.raises(ValueError, match="original source"):
         load_recovery(store.directory, ledger.directory)
+
+
+def test_pre_checkpoint_recovery_preserves_episode_context_in_user_message(tmp_path):
+    source = tmp_path / "source/runs/recover-me"
+
+    def fail_immediately(messages, info):
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        r = runner(tmp_path, fail_immediately)
+        r.initial_memory = "PRE_CHECKPOINT_NOTE"
+        r.run()
+
+    # Truncate before model_checkpoint so only begin and episode_start remain.
+    raw_frames = [
+        json.loads(line) for line in (source / "operations.jsonl").read_text().splitlines()
+    ]
+    truncated = tmp_path / "trunc/runs/recover-me"
+    trunc_anchors = AnchorLedger(tmp_path / "trunc/anchors")
+    store = RunStore(truncated, "recover-me", trunc_anchors, raw_frames[0]["manifest"])
+    for frame in raw_frames[1:]:
+        if frame["kind"] == "model_checkpoint":
+            break
+        data = {k: v for k, v in frame.items() if k not in {"kind", "seq", "prev_sha256", "schema"}}
+        store.append(frame["kind"], **data)
+    store.close()
+
+    checkpoint = load_recovery(truncated, trunc_anchors.directory)
+    assert checkpoint.history == []
+
+    seen_user: list[str] = []
+
+    def resumed(messages, info):
+        seen_user.extend(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
+        assert "PRE_CHECKPOINT_NOTE" not in (info.instructions or "")
+        return ModelResponse(
+            parts=[
+                ToolCallPart("action", {"command": '{"action":"quit_trial","reason":"Recovered"}'})
+            ]
+        )
+
+    result = runner(tmp_path, resumed, checkpoint=checkpoint, batch="recovered").run()
+    assert result.outcome == "quit"
+    assert len(seen_user) == 1
+    assert "Episode 1." in seen_user[0]
+    assert "PRE_CHECKPOINT_NOTE" in seen_user[0]
+    assert "Begin the dungeon now." not in seen_user[0]
