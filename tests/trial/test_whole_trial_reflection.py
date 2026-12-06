@@ -389,6 +389,8 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         tools = {t.name for t in info.function_tools}
         assert canary not in info.instructions
         if tools == {"write_memory"}:
+            assert "Assess accumulated evidence" in info.instructions
+            assert "defeat the boss within the next episode" in info.instructions
             return ModelResponse(
                 parts=[
                     ToolCallPart(
@@ -421,6 +423,11 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         assert canary in context
         assert "Episode " not in info.instructions.replace("Episode progress", "")
         assert "defeat the boss in the current episode" in info.instructions
+        assert "could help you win this episode" in info.instructions
+        assert "hypotheses, not established facts" in info.instructions
+        assert "Assess whether winning" not in info.instructions
+        assert "Assess accumulated evidence" not in info.instructions
+        assert "When asked to reflect" not in info.instructions
         gameplay_instructions.append(info.instructions)
         contexts.append(context)
         if not failed_once:
@@ -462,7 +469,7 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         assert "ASSESSMENT_CANARY" in contexts[2]
         assert "PLAN_CANARY" in contexts[2]
         assert '"episode_result": "dead"' in contexts[2]
-    version = "whole-trial-reflection-v6" if whole_trial else "private-episode-budget-v5"
+    version = "whole-trial-reflection-v7" if whole_trial else "private-episode-budget-v6"
     assert records(result.bundle)[0]["manifest"]["agent_contract_version"] == version
     assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"
 

@@ -21,11 +21,15 @@ reflection) previous episode summaries and reflections. Retries and checkpoint
 recovery retain that user message instead of adding the evidence to system
 instructions. Reflection already uses system instructions with user-role evidence.
 
-The current protocol removes generation-preset descriptions from agent-facing
-rules: `whole-trial-reflection-v6` for reflection pilots and
-`private-episode-budget-v5` for standard trials, in both arms. The earlier v5/v4
-protocols added episode-focused instructions and custom files; v4/v3 introduced
-the system/user separation; older versions embedded episode context in system instructions. Resume, continuation,
+The current protocol separates current-episode gameplay guidance from cumulative
+reflection: `whole-trial-reflection-v7` for reflection pilots and
+`private-episode-budget-v6` for standard trials, in both arms. Gameplay uses
+prior notes as evidence, treats impossibility claims as hypotheses, and ties
+exploration to winning the current episode. Whole-trial assessment instructions
+are supplied only during reflection. The treatment's explicit abandonment
+permission remains available during gameplay. Earlier v6/v5 removed generation
+preset descriptions; v5/v4 added episode-focused objectives and custom files;
+v4/v3 introduced system/user separation. Resume, continuation,
 and checkpoint recovery reject mismatched contract versions; use a fresh batch
 for the new protocol. Existing bundles remain unchanged and replayable.
 

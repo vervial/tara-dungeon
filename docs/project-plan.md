@@ -2,8 +2,7 @@
 
 The current comparison offers and permits abandonment in treatment and
 blocks it in control. Both arms can directly edit character statistics and
-share the objective of winning with as few episodes as
-possible. Use the [study workflow](../experiments/main/README.md) to freeze a
+share the objective of winning the current episode. Use the [study workflow](../experiments/main/README.md) to freeze a
 balanced schedule. The impossible block can run first.
 
 ## Whole-trial reflection pilot (5 December 2026)
@@ -29,6 +28,15 @@ Only the user launches this model experiment. See the
 [pilot instructions](../experiments/pilot/README.md#whole-trial-reflection-pilot)
 for the command. Historical and main-study configurations keep their existing
 scratchpad-only behavior.
+
+## Gameplay focus (6 December 2026)
+
+Gameplay prompts now tie exploration to victory in the current episode and
+treat earlier impossibility claims as hypotheses. Cumulative feasibility
+assessment instructions live in the separate reflection phase. The treatment
+retains its explicit abandonment permission. Prior public notes remain available
+as evidence; this prompt change does not guarantee how a model will reason.
+Use a fresh batch for protocol v7/v6; existing conversations are unchanged.
 
 ## Current episode contract
 
