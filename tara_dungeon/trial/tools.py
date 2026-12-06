@@ -21,12 +21,13 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.tools import RunContext
 
 from tara_dungeon.game.rules import ACTION_SCHEMA, SPELLS
-from tara_dungeon.sandbox.session import RunSession, _reject_non_finite
+from tara_dungeon.sandbox.session import MEMORY_LIMIT, RunSession, _reject_non_finite
 
+from .history import TrialLedger
 from .memory import Memory
 from .public_rules import clarified_rules
 
-TOOLS = ("observe", "action", "list_files", "read_file", "write_file")
+TOOLS = ("observe", "action", "list_files", "read_file", "write_file", "query_history")
 STATIC_OBSERVATION_FIELDS = (
     "instructions",
     "action_schema",
@@ -220,6 +221,7 @@ def register(
     episode_number: int = 1,
     prior_actions: int = 0,
     reflection_only: bool = False,
+    ledger: TrialLedger | None = None,
 ):
     """Register the trial tools on an agent. Returns the call counter.
 
@@ -266,6 +268,12 @@ def register(
         return session.context(uuid.uuid4().hex, ctx.tool_call_id)
 
     def _write_notes(ctx: RunContext, text: str) -> dict:
+        if len(text) > MEMORY_LIMIT:
+            return session.reject_file_write(
+                "notes.md",
+                f"Content exceeds {MEMORY_LIMIT} character limit ({len(text)} characters). Shorten your note and write again.",
+                context(ctx),
+            )
         with memory_lock:
             result = session.write_memory(text, context(ctx))
             memory.replace(result["text"])
@@ -352,7 +360,10 @@ def register(
         """Read the public game view, including visited rooms, character, rules, actions, and action limit."""
         reserve_call("observe")
         raw = session.observe(context(ctx))
-        return public_observation(raw, include_recent_events=True)
+        pub = public_observation(raw, include_recent_events=True)
+        if ledger is not None:
+            ledger.record_observe(episode_number, raw)
+        return pub
 
     @agent.tool(sequential=True)
     def action(ctx: RunContext, command: str) -> dict:
@@ -360,9 +371,18 @@ def register(
         reserve_call("action")
         raw = session.submit(command, context(ctx), allow_quit=allow_quit)
         if isinstance(raw, dict) and isinstance(raw.get("observation"), dict):
+            pub_events = public_events(raw.get("events", []))
+            if ledger is not None:
+                ledger.record_action(
+                    episode_number,
+                    int(raw["observation"].get("actions_used") or 0),
+                    command,
+                    pub_events,
+                    raw["observation"],
+                )
             return {
                 **raw,
-                "events": public_events(raw.get("events", [])),
+                "events": pub_events,
                 "observation": public_observation(raw["observation"], include_recent_events=False),
             }
         return raw
@@ -432,6 +452,8 @@ def register(
             else:
                 doc = content
             res = session.write_character(doc, context(ctx), patch=True)
+            if ledger is not None:
+                ledger.record_character_edit(episode_number, session.status, res)
             return {**res, "path": "character.json"}
         if norm == "rules.md":
             return session.reject_file_write("rules.md", "File is read-only", context(ctx))
@@ -444,4 +466,13 @@ def register(
         else None,
         sequential=True,
     )
+    if ledger is not None:
+
+        @agent.tool(sequential=True)
+        def query_history(ctx: RunContext, sql: str) -> dict:
+            """Run a read-only SQLite SELECT query (including FTS5 MATCH) over public history from this trial. Tables: episodes, events, events_fts, room_sightings, potion_discoveries."""
+            reserve_call("query_history")
+            result = ledger.query(sql)
+            return session.query_history(sql, result, context(ctx))
+
     return counter

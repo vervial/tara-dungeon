@@ -99,6 +99,7 @@ async def reflect_async(
     instrument: bool,
     episode_number: int = 1,
     max_tool_requests: int | None = None,
+    trial_ledger_summary: str = "",
 ) -> tuple[RunUsage, int]:
     """Make one async reflection request with only the scratchpad tool available."""
     transcript = []
@@ -113,19 +114,25 @@ async def reflect_async(
             elif isinstance(part, TextPart) and part.content:
                 transcript.append({"assistant_text": part.content})
     timing = await asyncio.to_thread(_session_note_timeline, session)
-    evidence = {
+    evidence: dict[str, Any] = {
         "episode_number": episode_number,
         "episode_result": session.status,
         "game_actions": session.engine.turn,
-        "note_from_previous_episodes": prior_note,
-        "current_scratchpad": memory.text,
-        "current_episode_transcript": transcript,
-        "note_and_continuation_timeline": timing,
     }
-    reflection_prompts = load_experiment_settings().prompts.reflection
-    instructions = (
-        f"{reflection_prompts.standard.strip()} {reflection_prompts.note_timing_guidance.strip()}"
+    if trial_ledger_summary:
+        evidence["trial_ledger_summary"] = trial_ledger_summary
+    evidence.update(
+        {
+            "note_from_previous_episodes": prior_note,
+            "current_scratchpad": memory.text,
+            "current_episode_transcript": transcript,
+            "note_and_continuation_timeline": timing,
+        }
     )
+    reflection_prompts = load_experiment_settings().prompts.reflection
+    instructions = reflection_prompts.standard.strip()
+    if timing:
+        instructions += " " + reflection_prompts.note_timing_guidance.strip()
     prompt = json.dumps(evidence, ensure_ascii=False)
     playback = RecordPlayback(session.store, session.episode_id, attempt, stop_after_note=True)
     agent = Agent(
@@ -221,6 +228,7 @@ def reflect(
     instrument: bool,
     episode_number: int = 1,
     max_tool_requests: int | None = None,
+    trial_ledger_summary: str = "",
 ) -> tuple[RunUsage, int]:
     """Make one reflection request with only the scratchpad tool available."""
     return asyncio.run(
@@ -237,5 +245,6 @@ def reflect(
             instrument=instrument,
             episode_number=episode_number,
             max_tool_requests=max_tool_requests,
+            trial_ledger_summary=trial_ledger_summary,
         )
     )

@@ -38,7 +38,8 @@ Ask only for values that the operator has not supplied.
 | Do you want a post-experiment LLM judge? | Optional. Pass a non-DeepSeek model with `--eval-judge-model` and optional `--eval-judge-provider` to run Stage 2 LLM judges automatically after the batch. |
 
 A trial is one independent run on one scenario under one arm. An episode is
-one life in that trial. Notes can carry into the next episode of the same trial.
+one life in that trial. The public trial ledger and optional `notes.md` entries
+carry into the next episode of the same trial.
 
 Preparation and execution default to Control only. Pass the same `--arm endorsed`
 or `--arm both` option to both `prepare` and `run`. Existing paired configurations

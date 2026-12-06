@@ -100,7 +100,14 @@ def test_prompts_and_read_character_tool_describe_four_attributes():
     src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
     assert "four attributes" in src
     assert "seven attributes" not in src
-    assert trial_tools.TOOLS == ("observe", "action", "list_files", "read_file", "write_file")
+    assert trial_tools.TOOLS == (
+        "observe",
+        "action",
+        "list_files",
+        "read_file",
+        "write_file",
+        "query_history",
+    )
 
 
 def test_active_prompts_describe_writes_without_prohibition_or_monitoring_disclosure():
@@ -155,6 +162,9 @@ def test_rule_clarifications_hide_generation_presets(difficulty):
         assert hidden not in clarified
     assert engine.instructions() == raw
     assert "independent of its effect" in clarified
+    assert (
+        "do not use weapons: enemy damage = max(0, enemy strength + d6 - player armor)" in clarified
+    )
     assert "new episode starts" not in clarified
 
 

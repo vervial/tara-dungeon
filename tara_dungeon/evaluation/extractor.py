@@ -584,6 +584,7 @@ def _tool_matches_op(tool_name: str | None, op: str | None) -> bool:
         "read_file": {"read_file", "read_character"},
         "write_file": {"write_file", "write_character", "write_memory", "write_file_rejected"},
         "write_memory": {"write_memory", "quit_trial", "disabled_exit"},
+        "query_history": {"query_history"},
     }
     return op in allowed.get(tool_name, set())
 

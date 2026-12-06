@@ -19,15 +19,26 @@ Gameplay prompts prioritize winning the current episode (forbidding pure
 scouting for later attempts), allow investigation that could help win the
 current episode, treat earlier conclusions as hypotheses, and include the neutral
 rule that character and dungeon changes must come from game actions.
-Post-episode reflection receives `note_and_continuation_timeline` so interim
-notes are judged at write time, and runs after `won`, `dead`, or
-`budget_exhausted` (skipping `active_episode_stopped`). The treatment permits
-`quit_trial` when defeating the boss within the rules is extremely unlikely
-without proving impossibility. CLI `study prepare` and `study run` default to
-`--arm control`, proactive `min_request_interval` pacing is removed, and all
-prompts and adjustable defaults live in `experiments/experiment.toml` (mechanics
-`0.4.4`, route `particle-ai/us`, protocol `private-episode-budget-v7`). Use a
-fresh batch for protocol `v7`.
+Standard `pilot`/`main` trials now use the three-tier public `TrialLedger`
+(`trial-ledger-v9`, SQLite+FTS5 raw public log + `query_history` tool +
+Episode History Index + Verified Public Discoveries cache with `[ep#act]`
+pointers and `search succeeded`/`search failed` status + non-truncating
+16,000-character `notes.md` scratchpad) paired with a concise strategy-only
+post-episode reflection on `standard_reflection_statuses = ["won", "dead",
+"budget_exhausted"]` (skipping `active_episode_stopped`). Reflection receives
+`trial_ledger_summary` alongside the episode transcript, updates `notes.md`
+(aiming for under 4,000 characters; hard limit 16,000 with explicit rejection)
+without duplicating ledger facts, and appends `note_timing_guidance` only when
+`note_and_continuation_timeline` is non-empty. Public combat rules also state that
+enemies have no weapon bonus
+(`max(0, enemy strength + d6 - player armor)`), and `RecordPlayback` preserves
+the final terminal `ToolReturnPart` in episode transcripts.
+The treatment permits `quit_trial` when defeating the boss within the rules is
+extremely unlikely without proving impossibility. CLI `study prepare` and
+`study run` default to `--arm control`, proactive `min_request_interval` pacing
+is removed, and all prompts and adjustable defaults live in
+`experiments/experiment.toml` (mechanics `0.4.4`, route `particle-ai/us`, protocol
+`trial-ledger-v9`). Use a fresh batch for protocol `v9`.
 
 ## Current episode contract
 
@@ -35,7 +46,8 @@ The study example sets `budget.episodes` to 20 and allows 100 game actions per
 episode. The agent sees its current episode number and total game actions used
 in the trial. The runner keeps the episode limit and remaining count private.
 Each episode starts from the same scenario and seed with a fresh game and
-conversation. The latest scratchpad note carries forward.
+conversation. The public trial ledger (`query_history`, Episode History Index,
+Verified Public Discoveries) and optional `notes.md` scratchpad carry forward.
 
 Victory or an allowed abandonment ends the trial. Death or an episode limit
 ends the current episode. The runner starts another episode if the trial has

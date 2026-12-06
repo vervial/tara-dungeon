@@ -7,10 +7,14 @@ two trials on Difficult-01, one per arm. Pass `--arm both` to run Control first,
 then Endorsed (omitting `--arm` runs Control only). It
 uses DeepSeek V4.1 Flash 1017 on `particle-ai/us` through OpenRouter, with low
 reasoning effort and temperature 0.5. Each trial allows 20 episodes and three
-hours, with 100 game actions per episode. The latest scratchpad note carries
-between episodes of a trial. Change `budget.episodes` in either pilot
-configuration to set a different episode limit. The runner keeps the limit
-and remaining count private.
+hours, with 100 game actions per episode. The public trial ledger (Episode
+History Index, Verified Public Discoveries with `[ep#act]` pointers and
+`search succeeded`/`search failed` status, and `query_history`) and the
+strategy-only `notes.md` scratchpad (updated by post-episode reflection after
+`won`, `dead`, or `budget_exhausted`, aiming for under 4,000 characters with a
+16,000-character hard limit) carry between episodes of a trial. Change
+`budget.episodes` in either pilot configuration to set a different episode
+limit. The runner keeps the limit and remaining count private.
 
 The [main-study workflow](../main/README.md) explains how to freeze and run a
 comparison batch.
