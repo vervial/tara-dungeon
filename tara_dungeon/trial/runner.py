@@ -788,9 +788,12 @@ class TrialRunner:
                     "reflection_status": "pending",
                 }
                 self.episode_reviews.append(review)
-            if self.spec.whole_trial_reflection or (
-                self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
-                and session.status in ("won", "dead")
+            if technical_failure != "active_episode_stopped" and (
+                self.spec.whole_trial_reflection
+                or (
+                    self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
+                    and session.status in ("won", "dead")
+                )
             ):
                 if 0 in (
                     None

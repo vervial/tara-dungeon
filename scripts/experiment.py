@@ -81,6 +81,29 @@ def monitor():
     say("Dungeon monitor: " + url)
 
 
+def _run_post_eval(batch: str, dest: Path) -> None:
+    report_path = dest / "evals" / "post_eval_report.json"
+    if report_path.is_file():
+        say(f"Post-experiment evals: {report_path}")
+        return
+    if not (ROOT / "results/runs" / batch).exists():
+        return
+    try:
+        from tara_dungeon.evaluation.pipeline import run_post_experiment
+
+        report = run_post_experiment(
+            batch,
+            runs_dir=ROOT / "results/runs",
+            anchors_dir=ROOT / "results/anchors",
+            summaries_dir=ROOT / "results/summaries",
+            trace=True,
+        )
+        out_report = (report.get("artifacts") or {}).get("post_eval_report") or str(report_path)
+        say(f"Post-experiment evals: {out_report}")
+    except Exception as exc:
+        say(f"Warning: post-experiment evaluation failed for {batch}: {exc!r}")
+
+
 def start(*, recover=False, from_batch=None):
     with (STATE / "launch.lock").open("w") as lock:
         try:
@@ -238,6 +261,8 @@ def start(*, recover=False, from_batch=None):
             current["status"] = "finished" if code == 0 else "stopped"
             current["exit_code"] = code
             say(f"Runner exited ({code}). Log: {dest / 'runner.log'}")
+            if code == 0:
+                _run_post_eval(batch, dest)
         except BaseException:
             current["status"] = "stopped"
             raise

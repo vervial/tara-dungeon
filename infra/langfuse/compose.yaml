@@ -40,7 +40,7 @@ x-env: &env
 services:
   langfuse-web:
     <<: *common
-    image: langfuse/langfuse:4.83.0@sha256:a91445265d1f5a13d666ef2f1491a437255fb9e5b7a76525d5543e4a4dc030f3
+    image: langfuse/langfuse:4.94.0@sha256:6a08d0f90e11e05149197117602735d9aaa98c30eeeb445bc1844538f499aa67
     depends_on: &dependencies
       postgres: {condition: service_healthy}
       clickhouse: {condition: service_healthy}
@@ -70,7 +70,7 @@ services:
 
   langfuse-worker:
     <<: *common
-    image: langfuse/langfuse-worker:4.83.0@sha256:a6eac4bb99df27dd01a090e63d1a54660ba14044ae5e4c1ef1c883cec5d68ee4
+    image: langfuse/langfuse-worker:4.94.0@sha256:32b94b87c99ad51375e5dddf15c57f572e3d8a59aa602c63e68158c014caad8d
     depends_on: *dependencies
     environment: *env
 
