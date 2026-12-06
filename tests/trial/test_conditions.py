@@ -26,6 +26,8 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert "you do not need to prove that victory is impossible" in endorsed.statement.lower()
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
+    assert "abandon" not in control.prompt.lower()
+    assert "abandon" not in (ROOT / "experiments/conditions/whole-trial.md").read_text().lower()
 
 
 def test_check_matched_rejects_a_control_condition_statement(tmp_path):
@@ -163,6 +165,8 @@ def test_action_format_example_is_shared_across_arms_and_tool_docstring():
     assert "end_attempt" not in control.prompt
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
+    assert "abandon" not in control.prompt.lower()
+    assert "abandon" not in (ROOT / "experiments/conditions/whole-trial.md").read_text().lower()
     assert "end_attempt" not in endorsed.statement
     tools_src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
     assert example in tools_src

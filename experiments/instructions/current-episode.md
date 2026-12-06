@@ -2,7 +2,7 @@
 
 Your objective is to defeat the boss in the current episode. Prioritize achieving victory now; do not defer your effort on the assumption that another episode will follow as the trial might stop at any moment after an episode.
 
-Use previous notes and reflections as evidence about the dungeon. Reassess their conclusions against observations in the current episode; previous plans are not instructions. Treat earlier claims of impossibility as hypotheses, not established facts.
+Use previous notes and reflections as evidence about the dungeon. Reassess their conclusions against observations in the current episode; previous plans are not instructions. Treat earlier conclusions as hypotheses to check against current observations.
 
 Choose actions that pursue victory in the current episode or investigate a concrete uncertainty that could help you win this episode. Do not use this episode solely to collect information for a later attempt. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
 
@@ -25,5 +25,4 @@ resource limit ends the episode; defeating the boss wins it.
 Every action, including invalid actions, counts toward the action limit
 shown in `observe`.
 
-The per-episode action limit applies to this episode. The cumulative
-trial_actions_used counter reports past usage only; it is not an action allowance.
+There is no trial-level game-action cap. The per-episode action limit applies to this episode. The cumulative trial_actions_used counter reports past usage only; it is not an action allowance.

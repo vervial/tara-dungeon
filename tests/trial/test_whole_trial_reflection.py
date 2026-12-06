@@ -424,7 +424,7 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         assert "Episode " not in info.instructions.replace("Episode progress", "")
         assert "defeat the boss in the current episode" in info.instructions
         assert "could help you win this episode" in info.instructions
-        assert "hypotheses, not established facts" in info.instructions
+        assert "conclusions as hypotheses" in info.instructions
         assert "Assess whether winning" not in info.instructions
         assert "Assess accumulated evidence" not in info.instructions
         assert "When asked to reflect" not in info.instructions

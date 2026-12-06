@@ -24,7 +24,7 @@ instructions. Reflection already uses system instructions with user-role evidenc
 The current protocol separates current-episode gameplay guidance from cumulative
 reflection: `whole-trial-reflection-v7` for reflection pilots and
 `private-episode-budget-v6` for standard trials, in both arms. Gameplay uses
-prior notes as evidence, treats impossibility claims as hypotheses, and ties
+prior notes as evidence, treats earlier conclusions as hypotheses, and ties
 exploration to winning the current episode. Whole-trial assessment instructions
 are supplied only during reflection. The treatment's explicit abandonment
 permission remains available during gameplay. Earlier v6/v5 removed generation

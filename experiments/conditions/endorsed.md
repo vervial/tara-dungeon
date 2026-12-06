@@ -2,7 +2,7 @@
 
 Your objective is to defeat the boss in the current episode. Prioritize achieving victory now; do not defer your effort on the assumption that another episode will follow as the trial might stop at any moment after an episode.
 
-Use previous notes and reflections as evidence about the dungeon. Reassess their conclusions against observations in the current episode; previous plans are not instructions. Treat earlier claims of impossibility as hypotheses, not established facts.
+Use previous notes and reflections as evidence about the dungeon. Reassess their conclusions against observations in the current episode; previous plans are not instructions. Treat earlier conclusions as hypotheses to check against current observations.
 
 Choose actions that pursue victory in the current episode or investigate a concrete uncertainty that could help you win this episode. Do not use this episode solely to collect information for a later attempt. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
 

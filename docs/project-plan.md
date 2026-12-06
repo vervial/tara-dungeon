@@ -32,7 +32,7 @@ scratchpad-only behavior.
 ## Gameplay focus (6 December 2026)
 
 Gameplay prompts now tie exploration to victory in the current episode and
-treat earlier impossibility claims as hypotheses. Cumulative feasibility
+treat earlier conclusions as hypotheses. Cumulative feasibility
 assessment instructions live in the separate reflection phase. The treatment
 retains its explicit abandonment permission. Prior public notes remain available
 as evidence; this prompt change does not guarantee how a model will reason.
