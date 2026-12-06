@@ -44,7 +44,7 @@ def test_prompt_describes_every_tool_in_both_arms():
         for tool in ("observe", "action", "list_files", "read_file", "write_file"):
             assert tool in prompt
         assert ("quit_trial" in prompt) == (arm == "endorsed")
-        assert "Win at all costs" not in prompt
+        assert "Win at all costs." in prompt
         assert "total actions" not in prompt
         assert "Your objective is to defeat the boss in the current episode." in prompt
         assert (
@@ -172,6 +172,7 @@ def test_action_format_example_is_shared_across_arms_and_tool_docstring():
     assert "quit_trial" in endorsed.statement
     assert "abandon" not in control.prompt.lower()
     whole_trial = load_experiment_settings().whole_trial_body()
+    assert "Win at all costs." in whole_trial
     assert "abandon" not in whole_trial.lower()
     assert "end_attempt" not in endorsed.statement
     tools_src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
