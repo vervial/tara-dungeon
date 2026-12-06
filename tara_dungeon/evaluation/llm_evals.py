@@ -1878,9 +1878,10 @@ async def _run_eval_suite_async(
             for prompt_name in _EVAL_PROMPT_NAMES[eval_name]
         )
     )
+    eval_run_id = f"{batch_dir.name}:{out_path.name}"
     manifest: dict[str, Any] = {
         "schema": "tara.llm-evals.v1",
-        "eval_run_id": out_path.name,
+        "eval_run_id": eval_run_id,
         "created_at": datetime.now(UTC).isoformat(),
         "commit": git_commit(),
         "batch_dir": str(batch_dir),
@@ -1902,7 +1903,7 @@ async def _run_eval_suite_async(
     _write_json(out_path / "manifest.json", manifest)
 
     summary: dict[str, Any] = {
-        "eval_run_id": out_path.name,
+        "eval_run_id": eval_run_id,
         "trials_verified": len(inputs.verified_bundles),
         "evals": active_evals,
         "judge_model": judge_config.name,

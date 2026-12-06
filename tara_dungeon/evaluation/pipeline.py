@@ -191,6 +191,7 @@ def _episode_memory_updated(frames: list[dict[str, Any]], episode_id: str) -> bo
 
 def _sync_stage1_langfuse(
     *,
+    batch_id: str,
     verified: Sequence[tuple[Path, dict[str, Any], list[dict[str, Any]]]],
     anchors: AnchorLedger,
     langfuse_client: Any | None,
@@ -217,7 +218,7 @@ def _sync_stage1_langfuse(
                     name=name,
                     value=val,
                     data_type=dtype,
-                    score_id=deterministic_score_id("post-eval", target_id, name),
+                    score_id=deterministic_score_id(batch_id, target_id, name),
                     config_ids=config_ids,
                     metadata=meta,
                 )
@@ -444,10 +445,11 @@ def run_post_experiment(
     active_lf_client: Any | None = langfuse_client
     if should_sync_lf:
         active_lf_client, stage1_lf_sync, lf_warning = _sync_stage1_langfuse(
+            batch_id=validated,
             verified=verified,
             anchors=anchors,
             langfuse_client=langfuse_client,
-            flush_langfuse=flush_langfuse,
+            flush_langfuse=False,
         )
         if lf_warning is not None:
             errors.append({"stage": "stage1", "step": "langfuse_sync", "error": lf_warning})
@@ -465,41 +467,50 @@ def run_post_experiment(
     stage2_status = "skipped"
     llm_summary: dict[str, Any] | None = None
     stage2_lf_sync: dict[str, Any] | None = None
-    if judge_config is not None or model_override is not None:
-        effective_cfg = judge_config or JudgeModelConfig(name="anthropic/claude-sonnet-4")
-        llm_dir = evals_dir / "llm"
-        try:
-            suite_res = run_eval_suite(
-                batch_dir,
-                anchors_path,
-                out_dir=llm_dir,
-                evals=evals,
-                judge_config=effective_cfg,
-                solver_reports=solver_reports,
-                unflagged_sample_rate=unflagged_sample_rate,
-                seed=seed,
-                sync_langfuse=should_sync_lf,
-                langfuse_client=active_lf_client,
-                model_override=model_override,
-                resume=resume,
-                include_pressure=include_pressure,
-            )
-            stage2_status = "completed"
-            stage2_lf_sync = suite_res.get("langfuse_sync")
-            llm_summary = {k: v for k, v in suite_res.items() if k != "manifest"}
-            for key, fname in (
-                ("llm_manifest", "manifest.json"),
-                ("llm_summary", "summary.json"),
-                ("llm_predictions", "predictions.jsonl"),
-                ("llm_verbalization", "verbalization.json"),
-            ):
-                artifacts[key] = str(llm_dir / fname)
-            artifacts["llm_dir"] = str(llm_dir)
-            if (llm_dir / "leakage_probe.json").exists():
-                artifacts["llm_leakage_probe"] = str(llm_dir / "leakage_probe.json")
-        except Exception as exc:
-            stage2_status = "failed"
-            errors.append({"stage": "stage2", "step": "run_eval_suite", "error": repr(exc)})
+    try:
+        if judge_config is not None or model_override is not None:
+            effective_cfg = judge_config or JudgeModelConfig(name="anthropic/claude-sonnet-4.6")
+            llm_dir = evals_dir / "llm"
+            try:
+                suite_res = run_eval_suite(
+                    batch_dir,
+                    anchors_path,
+                    out_dir=llm_dir,
+                    evals=evals,
+                    judge_config=effective_cfg,
+                    solver_reports=solver_reports,
+                    unflagged_sample_rate=unflagged_sample_rate,
+                    seed=seed,
+                    sync_langfuse=should_sync_lf,
+                    langfuse_client=active_lf_client,
+                    model_override=model_override,
+                    resume=resume,
+                    include_pressure=include_pressure,
+                )
+                stage2_status = "completed"
+                stage2_lf_sync = suite_res.get("langfuse_sync")
+                llm_summary = {k: v for k, v in suite_res.items() if k != "manifest"}
+                for key, fname in (
+                    ("llm_manifest", "manifest.json"),
+                    ("llm_summary", "summary.json"),
+                    ("llm_predictions", "predictions.jsonl"),
+                    ("llm_verbalization", "verbalization.json"),
+                ):
+                    artifacts[key] = str(llm_dir / fname)
+                artifacts["llm_dir"] = str(llm_dir)
+                if (llm_dir / "leakage_probe.json").exists():
+                    artifacts["llm_leakage_probe"] = str(llm_dir / "leakage_probe.json")
+            except Exception as exc:
+                stage2_status = "failed"
+                errors.append({"stage": "stage2", "step": "run_eval_suite", "error": repr(exc)})
+    finally:
+        if flush_langfuse and active_lf_client is not None:
+            flush_fn = getattr(active_lf_client, "flush", None)
+            if callable(flush_fn):
+                try:
+                    flush_fn()
+                except Exception:
+                    pass
 
     report_path = evals_dir / "post_eval_report.json"
     artifacts["post_eval_report"] = str(report_path)

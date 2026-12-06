@@ -69,7 +69,7 @@ def _build_judge_config(
         return None
     try:
         return JudgeModelConfig(
-            name=judge_model or "anthropic/claude-sonnet-4",
+            name=judge_model or "anthropic/claude-sonnet-4.6",
             provider=judge_provider,
         )
     except ValueError as exc:
