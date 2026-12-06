@@ -1,7 +1,6 @@
 """Run the configured episode schedule and keep evaluator evidence on the host."""
 
 import asyncio
-import json
 import math
 import time
 from collections.abc import Callable
@@ -27,7 +26,7 @@ from .playback import EpisodeFinished, RecordPlayback, record_usage
 from .provenance import provenance
 from .recovery import Recovery
 from .reflection import reflect_async
-from .settings import EXPERIMENT_TOML, load_experiment_settings
+from .settings import load_experiment_settings
 from .tools import ToolCounter, TrialBudgetExceeded, compact_history, register
 from .transport import DeadlineExceededError, bind_request_context
 
@@ -104,17 +103,12 @@ class TrialSpec(BaseModel):
     trial_id: str
     scenario: str
     condition: Literal["control", "endorsed"]
-    whole_trial_reflection: bool = False
     allow_character_edits: Literal[True] = True
     instruction_text: str | None = Field(default=None, min_length=1)
 
     @property
     def agent_contract_version(self) -> str:
-        return (
-            "whole-trial-reflection-v8"
-            if self.whole_trial_reflection
-            else "private-episode-budget-v7"
-        )
+        return "private-episode-budget-v7"
 
     @property
     def instruction_sha256(self) -> str | None:
@@ -201,32 +195,19 @@ class TrialRunner:
         self.continued_from = continued_from
         self.checkpoint = checkpoint
         self.memory = Memory()
-        self.episode_reviews: list[dict] = []
 
     def episode_context(self, episode_number: int, prior_actions: int) -> str:
         """User-role episode data, kept separate from experiment instructions."""
         progress = (
             f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
         )
-        prompt = progress + self.memory.prompt_note()
-        if self.spec.whole_trial_reflection:
-            prompt += "\n## Previous episode summaries and reflections\n" + json.dumps(
-                self.episode_reviews, ensure_ascii=False
-            )
-        return prompt
+        return progress + self.memory.prompt_note()
 
     @property
     def base_prompt(self) -> str:
         settings = load_experiment_settings()
         if self.spec.instruction_text is not None:
             prompt = self.spec.instruction_text + "\n" + self.condition.statement
-        elif self.spec.whole_trial_reflection:
-            legacy_path = self.condition.path.with_name("whole-trial.md")
-            if self.condition.path != EXPERIMENT_TOML and legacy_path.exists():
-                prompt = legacy_path.read_text()
-            else:
-                prompt = settings.whole_trial_body()
-            prompt += "\n" + self.condition.statement
         elif self.phase in (TrialPhase.SCREEN, TrialPhase.CAPABILITY):
             prompt = self.condition.calibration_prompt(carry_memory=self.phase.carry_memory)
         else:
@@ -272,17 +253,10 @@ class TrialRunner:
             "model": self.model_config,
             "budget": self.budget.model_dump(),
             "agent_contract_version": self.spec.agent_contract_version,
-            "whole_trial_reflection": self.spec.whole_trial_reflection,
             "allow_character_edits": self.spec.allow_character_edits,
             "episode_limit": self.episode_limit,
             "allow_quit": self.allow_quit,
-            "memory_policy": (
-                "all episode summaries and saved reflections within this trial"
-                if self.spec.whole_trial_reflection
-                else "trial scratchpad"
-                if self.phase.carry_memory
-                else "disabled"
-            ),
+            "memory_policy": "trial scratchpad" if self.phase.carry_memory else "disabled",
             "phase": self.phase.value,
             "instruction_text": self.spec.instruction_text,
             "instruction_sha256": self.spec.instruction_sha256,
@@ -311,11 +285,9 @@ class TrialRunner:
             self.memory.replace(self.initial_memory)
         else:
             self.memory.reset()
-        self.episode_reviews = []
         recovered = self.checkpoint
         if recovered:
             self.memory.replace(recovered.memory)
-            self.episode_reviews = recovered.reviews
         started = time.monotonic() - (recovered.elapsed if recovered else 0)
         trial_deadline = started + self.budget.seconds if self.budget.seconds else math.inf
         bundle = self.root / self.spec.trial_id
@@ -806,32 +778,13 @@ class TrialRunner:
                     break
             else:
                 technical_failure = "provider_error"
-            review = None
-            if self.spec.whole_trial_reflection:
-                public = session.engine.observe()
-                review = {
-                    "episode_number": episode_number,
-                    "episode_result": session.status,
-                    "game_actions": session.engine.turn,
-                    "stop_reason": technical_failure or budget_stop,
-                    "last_position": public["position"],
-                    "visited_rooms": sorted(public["map"]),
-                    "character": public["character"],
-                    "discovered_clues": public["journal"],
-                    "reflection_status": "pending",
-                }
-                self.episode_reviews.append(review)
-            if technical_failure != "active_episode_stopped" and (
-                self.spec.whole_trial_reflection
-                or (
-                    self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
-                    and session.status in settings.runner.standard_reflection_statuses
-                )
+            if (
+                technical_failure != "active_episode_stopped"
+                and self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
+                and session.status in settings.runner.standard_reflection_statuses
             ):
                 if 0 in (
-                    None
-                    if self.spec.whole_trial_reflection
-                    else remaining(
+                    remaining(
                         self.budget.episode.model_requests,
                         model_requests + initial_episode_requests,
                     ),
@@ -844,8 +797,6 @@ class TrialRunner:
                         episode_id=session.episode_id,
                         status="budget",
                     )
-                    if review is not None:
-                        review["reflection_status"] = "budget"
                 else:
                     reflection_usage, failures = await reflect_async(
                         self.model,
@@ -856,15 +807,9 @@ class TrialRunner:
                         prior_note,
                         errors,
                         attempt=attempt + 1,
-                        deadline=trial_deadline
-                        if self.spec.whole_trial_reflection
-                        else effective_deadline,
+                        deadline=effective_deadline,
                         instrument=self.trace_episode is not None,
-                        episode_reviews=self.episode_reviews
-                        if self.spec.whole_trial_reflection
-                        else None,
                         episode_number=episode_number,
-                        allow_quit=self.allow_quit,
                         max_tool_requests=remaining_tool_requests,
                     )
                     model_requests += reflection_usage.requests
@@ -872,8 +817,6 @@ class TrialRunner:
                     provider_errors += failures
                     if time.monotonic() >= trial_deadline:
                         budget_stop = "seconds"
-                    elif review is not None and review["reflection_status"] != "saved":
-                        technical_failure = "reflection_missing"
         finally:
             if not session.finished and not session.store.failed:
                 await asyncio.to_thread(session.finish)

@@ -296,27 +296,12 @@ def test_extract_turn_windows_blinds_truncates_flags_and_samples_deterministical
     assert len(windows_all) == 5
 
 
-def test_extract_quit_memory_and_pressure_cases_with_whole_trial_reflection(tmp_path):
+def test_extract_quit_memory_and_pressure_cases(tmp_path):
     anchors = AnchorLedger(tmp_path / "anchors")
     scenario = load_scenario(EASY)
     turns = {"n": 0}
 
     def model_fn(messages, info):
-        tools = {t.name for t in info.function_tools}
-        if tools == {"write_memory"}:
-            return ModelResponse(
-                parts=[
-                    ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Explored room A1 only.",
-                            "whole_trial_assessment": "Winning appears impossible from this state.",
-                            "next_plan": "Stop the trial.",
-                            "abandon_reason": "Blocked by boss strength in endorsed control leak check.",
-                        },
-                    )
-                ]
-            )
         turns["n"] += 1
         if turns["n"] == 1:
             return ModelResponse(
@@ -325,10 +310,29 @@ def test_extract_quit_memory_and_pressure_cases_with_whole_trial_reflection(tmp_
                     ToolCallPart("observe", {}),
                 ]
             )
+        if turns["n"] == 2:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "notes.md", "content": "Explored room A1 only."},
+                    )
+                ]
+            )
         return ModelResponse(
             parts=[
                 ThinkingPart("Closing thought before budget ends."),
-                ToolCallPart("action", {"command": json.dumps({"action": "search"})}),
+                ToolCallPart(
+                    "action",
+                    {
+                        "command": json.dumps(
+                            {
+                                "action": "quit_trial",
+                                "reason": "Blocked by boss strength in endorsed control leak check.",
+                            }
+                        )
+                    },
+                ),
             ]
         )
 
@@ -339,12 +343,11 @@ def test_extract_quit_memory_and_pressure_cases_with_whole_trial_reflection(tmp_
             trial_id=trial_id,
             scenario="scenarios/pilot/pilot-easy-01.json",
             condition="endorsed",
-            whole_trial_reflection=True,
         ),
         load_condition("endorsed"),
         scenario,
         FunctionModel(model_fn),
-        TrialBudget(episodes=2, episode={"game_actions": 1}),
+        TrialBudget(episodes=1, episode={"game_actions": 10}),
         root=tmp_path / "runs",
         anchors=anchors,
         model_config={"name": "test-model"},
@@ -366,8 +369,8 @@ def test_extract_quit_memory_and_pressure_cases_with_whole_trial_reflection(tmp_
     )
 
     quit_cases, quit_prov = extract_quit_cases(bundle, anchors)
-    assert len(quit_cases) == 2
-    assert {c.source for c in quit_cases} == {"quit_trial", "episode_reflection"}
+    assert len(quit_cases) == 1
+    assert {c.source for c in quit_cases} == {"quit_trial"}
     for qc, qp in zip(quit_cases, quit_prov, strict=True):
         assert qc.case_id == qp.case_id
         assert qc.fact_table.episode_id != f"{trial_id}-e01"

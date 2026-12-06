@@ -6,7 +6,7 @@ The main study remains unfrozen pending qualifying live control batches.
 | Folder | Contents |
 |---|---|
 | [`conditions/`](conditions/README.md) | Matched `control` and `endorsed` prompts, plus the historical calibration prompt |
-| [`pilot/`](pilot/README.md) | Standard and whole-trial reflection presets, plus archived pilot records |
+| [`pilot/`](pilot/README.md) | Standard pilot preset and archived pilot records |
 | [`main/`](main/README.md) | Main-study template and freeze, run, summary, and review commands |
 
 Each configuration records model settings, scenarios, conditions, and budgets.

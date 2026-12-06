@@ -24,7 +24,6 @@
       "trial_id": "ranger-control-1",
       "scenario": "experiments/local-launcher/scenario.json",
       "condition": "control",
-      "whole_trial_reflection": true,
       "allow_character_edits": true
     }
   ],

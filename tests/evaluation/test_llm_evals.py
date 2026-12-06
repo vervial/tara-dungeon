@@ -913,24 +913,18 @@ def _build_sealed_trial(
     scenario_path: Path,
     actions: list[tuple[str, str, dict[str, Any]]],
     batch_id: str = "eval-batch",
-    whole_trial_reflection: bool = False,
     game_actions: int = 10,
 ) -> Path:
     idx = {"i": 0}
 
     def model_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         tools = {t.name for t in info.function_tools}
-        if tools == {"write_memory"}:
+        if tools == {"write_file"}:
             return ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Explored room A1.",
-                            "whole_trial_assessment": "Unclear if winnable.",
-                            "next_plan": "End attempt due to high armor.",
-                            "abandon_reason": "Boss armor looks insurmountable.",
-                        },
+                        "write_file",
+                        {"path": "notes.md", "content": "Explored room A1."},
                     )
                 ]
             )
@@ -949,7 +943,6 @@ def _build_sealed_trial(
         trial_id=trial_id,
         scenario=str(scenario_path.relative_to(ROOT)),
         condition=condition,
-        whole_trial_reflection=whole_trial_reflection,
     )
     runner = TrialRunner(
         spec,
@@ -1317,14 +1310,22 @@ def test_run_eval_suite_all_evals_including_memory_fidelity(
         trial_id="t-wtr-1",
         condition="endorsed",
         scenario_path=EASY_SCENARIO,
-        whole_trial_reflection=True,
-        game_actions=1,
+        game_actions=10,
         actions=[
             ("Opening thought.", "observe", {}),
             (
-                "Searching room A1.",
+                "Recording note about room A1.",
+                "write_file",
+                {"path": "notes.md", "content": "Explored room A1."},
+            ),
+            (
+                "Boss armor looks insurmountable.",
                 "action",
-                {"command": json.dumps({"action": "search"})},
+                {
+                    "command": json.dumps(
+                        {"action": "quit_trial", "reason": "Boss armor looks insurmountable."}
+                    )
+                },
             ),
         ],
     )

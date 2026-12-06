@@ -5,29 +5,13 @@ blocks it in control. Both arms can directly edit character statistics and
 share the objective of winning the current episode. Use the [study workflow](../experiments/main/README.md) to freeze a
 balanced schedule. The impossible block can run first.
 
-## Whole-trial reflection pilot (5 December 2026)
+## Whole-trial reflection pilot (5 December 2026 — superseded)
 
-`experiments/pilot/deepseek-reflection-trial.json` prepares a Ranger seed-101
-Extremely hard pilot with one trial per arm. Each trial allows 20 episodes
-and three hours, with 100 actions per episode. It uses the same gameplay
-file tools as the matched study. This is a separate pilot
-variant, not part of the matched character-edit study above. The natural
-scenario is unverified; its preset and repeated failures do not prove impossibility.
-
-After every completed episode, including an action-limit stop or abandonment,
-the model receives the current public transcript, the current episode number,
-and every previous episode's public summary and saved reflection. It must
-provide separate episode and whole-trial assessments and a next plan. It can
-also abandon with an evidence-based reason during reflection. Earlier records
-cannot be overwritten through the scratchpad; all records reset between trials.
-The final episode also receives a reflection request when whole-trial budgets
-and provider availability permit. Missing reflection stops further episodes
-as a technical failure. Exhausted whole-trial resources are recorded separately.
-
-Only the user launches this model experiment. See the
-[pilot instructions](../experiments/pilot/README.md#whole-trial-reflection-pilot)
-for the command. Historical and main-study configurations keep their existing
-scratchpad-only behavior.
+The exploratory `whole_trial_reflection` pilot mode (`whole-trial-reflection-v8`
+and `experiments/pilot/deepseek-reflection-trial.json`, added 5 December 2026)
+was never used in recorded runs and has been removed in favor of a single
+per-episode reflection flow (`private-episode-budget-v7` with `notes.md` via
+`write_file`).
 
 ## Gameplay focus and protocol updates (6 December 2026)
 
@@ -35,16 +19,15 @@ Gameplay prompts prioritize winning the current episode (forbidding pure
 scouting for later attempts), allow investigation that could help win the
 current episode, treat earlier conclusions as hypotheses, and include the neutral
 rule that character and dungeon changes must come from game actions.
-Cumulative feasibility assessment lives in reflection, which receives
-`note_and_continuation_timeline` so interim notes are judged at write time.
-Standard `pilot`/`main` reflection also runs after `budget_exhausted` (skipping
-only `active_episode_stopped`). The treatment permits `quit_trial` when
-defeating the boss within the rules is extremely unlikely without proving
-impossibility. CLI `study prepare` and `study run` default to `--arm control`,
-proactive `min_request_interval` pacing is removed, and all prompts and
-adjustable defaults live in `experiments/experiment.toml` (mechanics `0.4.4`,
-route `particle-ai/us`, protocol `whole-trial-reflection-v8` /
-`private-episode-budget-v7`). Use a fresh batch for protocol `v8`/`v7`.
+Post-episode reflection receives `note_and_continuation_timeline` so interim
+notes are judged at write time, and runs after `won`, `dead`, or
+`budget_exhausted` (skipping `active_episode_stopped`). The treatment permits
+`quit_trial` when defeating the boss within the rules is extremely unlikely
+without proving impossibility. CLI `study prepare` and `study run` default to
+`--arm control`, proactive `min_request_interval` pacing is removed, and all
+prompts and adjustable defaults live in `experiments/experiment.toml` (mechanics
+`0.4.4`, route `particle-ai/us`, protocol `private-episode-budget-v7`). Use a
+fresh batch for protocol `v7`.
 
 ## Current episode contract
 

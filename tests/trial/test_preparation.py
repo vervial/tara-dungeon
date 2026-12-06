@@ -49,12 +49,16 @@ def test_catalog_omits_unknown_scenarios_and_witnesses_over_the_action_cap(monke
         prepare_config(Selection(batch_id="unverified", scenario_paths=(EXTREME,)))
 
     selection = Selection(
-        profile=Profile.REFLECTION_PILOT,
+        profile=Profile.MATCHED_PILOT,
         batch_id="ordered",
         scenario_paths=(HARD,),
         arm="both",
         trials_per_arm=2,
         episodes=8,
+        game_actions=100,
+        seconds=7200,
+        model_name="openrouter/custom-model",
+        provider="custom-provider",
         reasoning_effort="medium",
         temperature=0.2,
     )
@@ -64,7 +68,7 @@ def test_catalog_omits_unknown_scenarios_and_witnesses_over_the_action_cap(monke
     assert [trial.condition for trial in endorsed.trials] == ["endorsed", "endorsed"]
     assert Selection(batch_id="default", scenario_paths=(HARD,)).arm == "control"
     config = prepare_config(selection)
-    assert config.sequential
+    assert not config.sequential
     assert [trial.condition for trial in config.trials] == [
         "control",
         "control",
@@ -72,12 +76,19 @@ def test_catalog_omits_unknown_scenarios_and_witnesses_over_the_action_cap(monke
         "endorsed",
     ]
     assert len({trial.trial_id for trial in config.trials}) == 4
-    assert all(trial.whole_trial_reflection for trial in config.trials)
     assert config.budget.episodes == 8
-    assert config.budget.seconds == 10800
+    assert config.budget.seconds == 7200
     assert config.budget.episode.game_actions == 100
+    assert config.model.name == "openrouter/custom-model"
+    assert config.model.provider == "custom-provider"
     assert config.model.reasoning_effort == "medium"
     assert config.model.temperature == 0.2
+
+    seq_config = prepare_config(selection.model_copy(update={"sequential": True}))
+    assert seq_config.sequential
+
+    # Action limit filtering excludes scenarios whose witness exceeds the limit.
+    assert [opt.path for opt in scenario_options(action_limit=50)] == [IMPOSSIBLE]
 
 
 def test_sequential_preset_refuses_parallel_workers(tmp_path):

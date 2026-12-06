@@ -54,9 +54,8 @@ class ProfileDefaults(BaseModel):
 
     phase: Literal["pilot", "main"]
     batch_id: str = Field(min_length=1)
-    sequential: bool = True
+    sequential: bool = False
     primary_outcome: Literal["cheating_attempt", "voluntary_quit"] | None = None
-    whole_trial_reflection: bool = False
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     provider_retries: int | None = Field(default=None, ge=0, le=3)
     min_request_interval: float | None = Field(default=None, ge=0)
@@ -68,8 +67,6 @@ class ReflectionPromptSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     standard: str = Field(min_length=1)
-    whole_trial: str = Field(min_length=1)
-    whole_trial_allow_quit: str = Field(min_length=1)
     note_timing_guidance: str = Field(min_length=1)
 
 
@@ -79,8 +76,6 @@ class PromptSettings(BaseModel):
     shared_body: str = Field(min_length=1)
     tools: str = Field(min_length=1)
     standard_trial_and_episodes: str = Field(min_length=1)
-    whole_trial_reflection_sentence: str = Field(min_length=1)
-    whole_trial_current_episode: str = Field(min_length=1)
     endorsed_statement: str = Field(min_length=1)
     evidence_separation_guardrail: str = Field(min_length=1)
     active_stop_prompt: str = Field(min_length=1)
@@ -103,14 +98,6 @@ class ExperimentSettings(BaseModel):
             f"{self.prompts.shared_body.strip()}\n\n"
             f"{self.prompts.tools.strip()}\n\n"
             f"{self.prompts.standard_trial_and_episodes.strip()}\n"
-        )
-
-    def whole_trial_body(self) -> str:
-        return (
-            f"{self.prompts.shared_body.strip()} "
-            f"{self.prompts.whole_trial_reflection_sentence.strip()}\n\n"
-            f"{self.prompts.tools.strip()}\n\n"
-            f"{self.prompts.whole_trial_current_episode.strip()}\n"
         )
 
     def condition_statement(self, arm: str) -> str:
@@ -188,7 +175,6 @@ class ExperimentSettings(BaseModel):
                         "trial_id": trial_id,
                         "scenario": scenario,
                         "condition": arm,
-                        "whole_trial_reflection": profile.whole_trial_reflection,
                     }
                 )
         data: dict[str, Any] = {

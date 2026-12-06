@@ -18,14 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("arm", ["control", "endorsed"])
-@pytest.mark.parametrize("whole", [False, True])
-def test_custom_prompt_preserves_arm_and_context_boundary(tmp_path, arm, whole):
+def test_custom_prompt_preserves_arm_and_context_boundary(tmp_path, arm):
     text = "CUSTOM: Pursue victory in this episode.\n"
     spec = TrialSpec(
         trial_id="custom",
         scenario="scenarios/pilot/pilot-easy-01.json",
         condition=arm,
-        whole_trial_reflection=whole,
         instruction_text=text,
     )
     runner = TrialRunner(
@@ -123,7 +121,6 @@ def test_effective_prompt_drift_blocks_resume_continue_and_recovery(tmp_path, mo
                 "trial_id": "wtr",
                 "scenario": "scenarios/pilot/pilot-easy-01.json",
                 "condition": "control",
-                "whole_trial_reflection": True,
             }
         ],
     )

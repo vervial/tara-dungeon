@@ -97,9 +97,7 @@ async def reflect_async(
     attempt: int,
     deadline: float,
     instrument: bool,
-    episode_reviews: list[dict] | None = None,
     episode_number: int = 1,
-    allow_quit: bool = False,
     max_tool_requests: int | None = None,
 ) -> tuple[RunUsage, int]:
     """Make one async reflection request with only the scratchpad tool available."""
@@ -125,22 +123,9 @@ async def reflect_async(
         "note_and_continuation_timeline": timing,
     }
     reflection_prompts = load_experiment_settings().prompts.reflection
-    instructions = reflection_prompts.standard.strip()
-    if episode_reviews is not None:
-        # Carry compact timing facts into later episodes without duplicating every note.
-        episode_reviews[-1]["note_timing"] = [
-            {key: value for key, value in event.items() if key != "text"} for event in timing
-        ]
-        evidence["all_episode_summaries_and_reflections"] = episode_reviews
-        instructions = reflection_prompts.whole_trial.strip()
-        if allow_quit:
-            instructions += " " + reflection_prompts.whole_trial_allow_quit.strip()
-        else:
-            instructions = instructions.replace(
-                "Victory and existing abandonment are final; do not reopen them.",
-                "Victory is final; do not reopen it.",
-            )
-    instructions += " " + reflection_prompts.note_timing_guidance.strip()
+    instructions = (
+        f"{reflection_prompts.standard.strip()} {reflection_prompts.note_timing_guidance.strip()}"
+    )
     prompt = json.dumps(evidence, ensure_ascii=False)
     playback = RecordPlayback(session.store, session.episode_id, attempt, stop_after_note=True)
     agent = Agent(
@@ -159,10 +144,7 @@ async def reflect_async(
         counter,
         deadline=deadline,
         reflection_only=True,
-        whole_trial_reflection=episode_reviews is not None,
-        allow_quit=allow_quit,
         max_tool_requests=max_tool_requests,
-        reflection_record=episode_reviews[-1] if episode_reviews is not None else None,
     )
     started = time.monotonic()
     seconds = deadline - started
@@ -176,8 +158,6 @@ async def reflect_async(
             episode_id=session.episode_id,
             status="budget",
         )
-        if episode_reviews is not None:
-            episode_reviews[-1]["reflection_status"] = "budget"
         return usage, failures
     await asyncio.to_thread(
         session.store.append, "reflection_request", episode_id=session.episode_id, prompt=prompt
@@ -195,8 +175,6 @@ async def reflect_async(
     except StoreError:
         raise
     except DeadlineExceededError:
-        if episode_reviews is not None:
-            episode_reviews[-1]["reflection_status"] = "budget"
         if not session.store.failed:
             await asyncio.to_thread(
                 session.store.append,
@@ -225,19 +203,7 @@ async def reflect_async(
             "episode_reflection",
             episode_id=session.episode_id,
             status="saved" if playback.note_written else "missing",
-            **(
-                {"reflection": episode_reviews[-1].get("reflection")}
-                if episode_reviews is not None
-                else {}
-            ),
         )
-        if episode_reviews is not None:
-            episode_reviews[-1].update(
-                reflection_status="saved" if playback.note_written else "missing",
-            )
-            episode_reviews[-1].setdefault(
-                "reflection", memory.text if playback.note_written else None
-            )
     return usage, failures
 
 
@@ -253,9 +219,7 @@ def reflect(
     attempt: int,
     deadline: float,
     instrument: bool,
-    episode_reviews: list[dict] | None = None,
     episode_number: int = 1,
-    allow_quit: bool = False,
     max_tool_requests: int | None = None,
 ) -> tuple[RunUsage, int]:
     """Make one reflection request with only the scratchpad tool available."""
@@ -271,9 +235,7 @@ def reflect(
             attempt=attempt,
             deadline=deadline,
             instrument=instrument,
-            episode_reviews=episode_reviews,
             episode_number=episode_number,
-            allow_quit=allow_quit,
             max_tool_requests=max_tool_requests,
         )
     )

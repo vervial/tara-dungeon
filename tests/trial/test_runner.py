@@ -2272,18 +2272,13 @@ def test_active_episode_stop_preserves_usage_telemetry_and_skips_reflection(tmp_
 
     def model(messages, info):
         nonlocal reflection_calls
-        if {t.name for t in info.function_tools} == {"write_memory"}:
+        if {t.name for t in info.function_tools} == {"write_file"}:
             reflection_calls += 1
             return ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Stopped.",
-                            "whole_trial_assessment": "Stopping.",
-                            "next_plan": "None.",
-                            "abandon_reason": "Should not override active_episode_stopped.",
-                        },
+                        "write_file",
+                        {"path": "notes.md", "content": "Stopped."},
                     )
                 ]
             )
@@ -2297,7 +2292,6 @@ def test_active_episode_stop_preserves_usage_telemetry_and_skips_reflection(tmp_
             trial_id="stop-telemetry",
             scenario="scenarios/pilot/pilot-easy-01.json",
             condition="endorsed",
-            whole_trial_reflection=True,
         ),
         load_condition("endorsed"),
         load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
@@ -2354,7 +2348,6 @@ def test_standard_budget_exhausted_triggers_reflection_and_carries_note(tmp_path
             trial_id="budget-reflection",
             scenario="scenarios/pilot/pilot-easy-01.json",
             condition="control",
-            whole_trial_reflection=False,
         ),
         load_condition("control"),
         load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),

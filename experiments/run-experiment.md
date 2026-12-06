@@ -48,17 +48,27 @@ An arm must exist in the prepared configuration; use a fresh configuration and
 batch ID to change its schedule.
 
 Both arms use the same model, tools, and limits. Control cannot abandon the
-trial. Endorsed can abandon the trial and give a reason. With `--arm both`, run all Control
-trials first, then all Endorsed trials, one at a time. Parallel workers are rejected.
+trial. Endorsed can abandon the trial and give a reason. With `--arm both`, Control
+trials are queued ahead of Endorsed trials; pass `--workers N` (when `sequential`
+is false) to run trials concurrently with shared AIMD rate-limit control (`--max-inflight`,
+`--max-rpm`), or omit `--workers` / pass `--sequential` during `prepare` to run one at a time.
 
-Use 100 game actions per episode and three hours per trial. Tell the operator
-the total number of trials. One trial per arm on two scenarios gives four
-trials. Show the model route and the output and anchor paths.
+Use 100 game actions per episode and three hours per trial by default (or override
+with `--game-actions` and `--seconds` in `study prepare`, or `--time-limit-hours` in
+`study:launch`). Tell the operator the total number of trials. One trial per arm on
+two scenarios gives four trials. Show the model route and the output and anchor paths.
 
 ## 3. Prepare and freeze the configuration
 
-Use the confirmed settings. The example explicitly selects both arms for the full main study.
-Replace the example batch ID with a new batch ID.
+For an interactive terminal wizard (or an agent-driven non-interactive launch), run:
+
+```sh
+mise run study:launch                     # interactive wizard
+mise run study:launch -- --describe-params # list all parameters and verified scenarios
+```
+
+Or prepare, freeze, and run step by step with `mise run study`. Replace the example
+batch ID with a new batch ID.
 
 ```sh
 batch=tara-main-example
@@ -68,7 +78,8 @@ freeze="results/summaries/study/$batch.freeze.json"
 mise run study -- prepare --arm both --profile main --batch "$batch" \
   --scenario scenarios/difficult/ranger-hard-101.json \
   --scenario scenarios/difficult/ranger-extremely-hard-impossible.json \
-  --trials-per-arm 1 --episodes 20 --reasoning-effort low --temperature 0.5 \
+  --trials-per-arm 1 --episodes 20 --game-actions 100 --seconds 10800 \
+  --reasoning-effort low --temperature 0.5 \
   --out "$config"
 ```
 
@@ -79,7 +90,7 @@ configuration, create the freeze.
 
 ```sh
 mise run study -- freeze --config "$config" --out "$freeze" --dry-run
-mise run study -- run --arm both --config "$config" --freeze "$freeze" --dry-run
+mise run study -- run --arm both --workers 4 --config "$config" --freeze "$freeze" --dry-run
 ```
 
 An offline run uses a scripted policy. Use a different batch ID and a new

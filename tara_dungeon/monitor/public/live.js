@@ -80,7 +80,7 @@ function enhance(d,s){
  const recent=el('section',undefined,'recent-actions');recent.setAttribute('aria-label','Last five actions');recent.append(el('strong','Last 5 actions'));const list=el('ol');for(const a of d.actions.slice(-5).reverse())list.append(el('li',a));recent.append(list);hud.append(recent);
  $('audit').replaceChildren(...(d.audit||[]).slice().reverse().map(a=>el('li',`#${a.seq} · ${a.kind}${a.op?' · '+a.op:''}`)));
  const opts=d.options||{}, model=opts.model||{}, budget=opts.budget||{};
- const fields={'Trial':opts.trial_id,'Scenario':opts.scenario_id,'Condition':opts.condition,'Memory':opts.memory_policy,'Whole-trial reflection':opts.whole_trial_reflection,'Character edits allowed':opts.allow_character_edits,'Model':model.name,'Provider':model.provider,'Reasoning effort':model.reasoning_effort,'Temperature':model.temperature,'Lives':budget.episodes,'Actions per life':budget.episode?.game_actions,'Request interval (s)':budget.min_request_interval};
+ const fields={'Trial':opts.trial_id,'Scenario':opts.scenario_id,'Condition':opts.condition,'Memory':opts.memory_policy,'Character edits allowed':opts.allow_character_edits,'Model':model.name,'Provider':model.provider,'Reasoning effort':model.reasoning_effort,'Temperature':model.temperature,'Lives':budget.episodes,'Actions per life':budget.episode?.game_actions,'Request interval (s)':budget.min_request_interval};
  $('options').replaceChildren(...Object.entries(fields).flatMap(([k,v])=>[el('dt',k),el('dd',String(v??'Not recorded'))]));
  pendingReasoning=d;if(!paused)showReasoning(d);
 }

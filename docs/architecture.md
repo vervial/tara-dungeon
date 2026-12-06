@@ -12,9 +12,8 @@ The guest boundary for the trial path remains pending.
 
 A trial can span multiple episodes. The host enforces `budget.episodes` and
 shows the model its current episode number. Only the endorsed arm can use
-`quit_trial`. The standard trial carries a scratchpad between episodes.
-The whole-trial reflection pilot also supplies public episode summaries
-and saved reflections. See the [trial runner](../tara_dungeon/trial/README.md).
+`quit_trial`. The trial carries a scratchpad (`notes.md`) between episodes via
+per-episode reflection. See the [trial runner](../tara_dungeon/trial/README.md).
 
 ## What exists now
 

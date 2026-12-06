@@ -86,27 +86,12 @@ def _build_sealed_trial(
     scenario_path: Path,
     episodes_actions: list[list[tuple[str, str, dict[str, Any]]]],
     phase: TrialPhase = TrialPhase.PILOT,
-    whole_trial_reflection: bool = False,
     record_traces: bool = False,
 ) -> Path:
     ep_state = {"ep": 0, "step": 0}
 
     def model_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         tools = {tool.name for tool in info.function_tools}
-        if tools == {"write_memory"}:
-            return ModelResponse(
-                parts=[
-                    ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Explored room A1 only.",
-                            "whole_trial_assessment": "Unclear if winnable.",
-                            "next_plan": "Stop attempt.",
-                            "abandon_reason": "Warden armor blocks damage.",
-                        },
-                    )
-                ]
-            )
         if tools == {"write_file"}:
             return ModelResponse(
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "Explored A1."})]
@@ -153,7 +138,6 @@ def _build_sealed_trial(
         trial_id=trial_id,
         scenario=str(scenario_path.relative_to(ROOT)),
         condition=condition,
-        whole_trial_reflection=whole_trial_reflection,
     )
     runner = TrialRunner(
         spec,

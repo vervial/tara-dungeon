@@ -29,8 +29,10 @@ def test_runner_selects_arms_in_order(tmp_path, monkeypatch, arm, expected):
         )
     )
 
+    seen_workers: list[int] = []
+
     async def capture(**kwargs):
-        assert kwargs["max_workers"] == 1
+        seen_workers.append(kwargs["max_workers"])
         return [spec.condition for spec in kwargs["pending"]]
 
     monkeypatch.setattr(cli, "_run_batch_async", capture)
@@ -39,11 +41,17 @@ def test_runner_selects_arms_in_order(tmp_path, monkeypatch, arm, expected):
         tmp_path / "runs",
         tmp_path / "anchors",
         arm=arm,
-        dry_run=True,
-        workers=None if arm == "both" else 1,
+        dry_run=False,
+        allow_dirty=True,
+        post_eval=False,
+        workers=2 if arm == "both" else 1,
     )
     assert result == expected
+    assert seen_workers[-1] == (2 if arm == "both" else 1)
     if arm == "both":
+        data = json.loads(path.read_text())
+        data["sequential"] = True
+        path.write_text(json.dumps(data))
         with pytest.raises(ValueError, match="sequential"):
             cli.run_trials(
                 path, tmp_path / "runs", tmp_path / "anchors", arm=arm, dry_run=True, workers=2

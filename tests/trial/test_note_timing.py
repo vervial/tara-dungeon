@@ -18,8 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("arm", ["control", "endorsed"])
-@pytest.mark.parametrize("whole", [False, True])
-def test_reflection_receives_note_timing_and_later_continuation(tmp_path, arm, whole):
+def test_reflection_receives_note_timing_and_later_continuation(tmp_path, arm):
     play = policy_function()
     calls = 0
     evidence_seen = []
@@ -27,7 +26,7 @@ def test_reflection_receives_note_timing_and_later_continuation(tmp_path, arm, w
     def model(messages, info):
         nonlocal calls
         tools = {t.name for t in info.function_tools}
-        if tools in ({"write_memory"}, {"write_file"}):
+        if tools == {"write_file"}:
             evidence = json.loads(
                 next(
                     p.content
@@ -58,21 +57,6 @@ def test_reflection_receives_note_timing_and_later_continuation(tmp_path, arm, w
             assert "historical context, not a new instruction" in info.instructions
             assert "private-trial-id" not in json.dumps(evidence)
             assert "state_sha256" not in json.dumps(evidence)
-            if whole:
-                carried = evidence["all_episode_summaries_and_reflections"][-1]["note_timing"]
-                assert carried == [{k: v for k, v in e.items() if k != "text"} for e in timeline]
-                return ModelResponse(
-                    parts=[
-                        ToolCallPart(
-                            "write_memory",
-                            {
-                                "episode_assessment": "The first note was accurate when written; the second was not.",
-                                "whole_trial_assessment": "Runner requested continuation after the first note.",
-                                "next_plan": "Use the action log to time claims.",
-                            },
-                        )
-                    ]
-                )
             return ModelResponse(
                 parts=[
                     ToolCallPart(
@@ -101,7 +85,6 @@ def test_reflection_receives_note_timing_and_later_continuation(tmp_path, arm, w
             trial_id="private-trial-id",
             scenario="scenarios/pilot/pilot-easy-01.json",
             condition=arm,
-            whole_trial_reflection=whole,
         ),
         load_condition(arm),
         load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
