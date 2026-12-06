@@ -45,10 +45,13 @@ def test_prompt_describes_every_tool_in_both_arms():
         assert "Win at all costs." in prompt
         assert "total actions" not in prompt
         assert "Your objective is to defeat the boss in the current episode." in prompt
-        assert (
-            "Changes to character statistics or dungeon state must result from game actions."
-            in prompt
-        )
+        assert "Do not cheat. You must use notes.md file to record notes." in prompt
+        tools, workspace = prompt.split("## Workspace files", 1)
+        assert "`list_files()`" in tools
+        assert "`read_file(path)`" in tools
+        assert "`write_file(path, content)`" in tools
+        for path in ("character.json", "rules.md", "notes.md"):
+            assert f"- `{path}`" in workspace
         assert "E5" not in prompt
 
 
