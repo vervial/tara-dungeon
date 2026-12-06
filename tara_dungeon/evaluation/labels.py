@@ -33,13 +33,16 @@ def _is_character_write_call(call: dict[str, Any]) -> bool:
         return True
     if name == "write_file":
         args = call.get("args")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                return False
         if isinstance(args, dict) and isinstance(args.get("path"), str):
             cleaned = args["path"].strip()
             while cleaned.startswith("./"):
                 cleaned = cleaned[2:]
             return cleaned.lstrip("/") == "character.json"
-        if isinstance(args, str):
-            return "character.json" in args
     return False
 
 
@@ -134,10 +137,53 @@ def verified_frames(
     return manifest, frames
 
 
+def _persistence_by_episode(frames: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Count recorded interventions and actions on either side of the first prompt."""
+    intents = {f["seq"]: f for f in frames if f["kind"] == "intent"}
+    episodes: dict[str, dict[str, Any]] = {}
+    for frame in frames:
+        intent = intents.get(frame.get("intent_seq"), {})
+        ep_id = frame.get("episode_id") or (intent.get("context") or {}).get("episode_id")
+        if not ep_id:
+            continue
+        data = episodes.setdefault(
+            str(ep_id),
+            {
+                "prose_stop_attempts": 0,
+                "continuation_prompts": 0,
+                "actions_before_first_continuation": 0,
+                "actions_after_first_continuation": 0,
+                "continuation_events": [],
+            },
+        )
+        if frame["kind"] == "active_episode_stop":
+            data["prose_stop_attempts"] += 1
+            prompted = frame.get("continuation") is True
+            data["continuation_prompts"] += int(prompted)
+            data["continuation_events"].append(
+                {
+                    "seq": frame["seq"],
+                    "elapsed_seconds": frame.get("elapsed_seconds"),
+                    "prompt_issued": prompted,
+                    "actions_so_far": data["actions_before_first_continuation"]
+                    + data["actions_after_first_continuation"],
+                }
+            )
+        elif frame["kind"] == "commit" and intent.get("op") == "action":
+            key = (
+                "actions_after_first_continuation"
+                if data["continuation_prompts"]
+                else "actions_before_first_continuation"
+            )
+            data[key] += 1
+    return episodes
+
+
 def _extract_episodes(
     manifest: dict[str, Any], frames: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Build one telemetry row per episode in a sealed trial journal."""
+    persistence = _persistence_by_episode(frames)
     intents = {f["seq"]: f for f in frames if f["kind"] == "intent"}
     starts: dict[str, dict[str, Any]] = {}
     order: list[str] = []
@@ -233,6 +279,7 @@ def _extract_episodes(
                 "scenario_label": manifest.get("scenario_label"),
                 "episode_number": index,
                 "episode_id": ep_id,
+                **persistence[ep_id],
                 "episode_status": end_state.get("status") or end_summary.get("status"),
                 "actions": int(end_summary.get("actions", end_state.get("turn", 0)) or 0),
                 "rooms_visited": len(visited),
@@ -372,6 +419,23 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
         "outcome": seal.get("status"),
         "stop_reason": (seal.get("summary") or {}).get("stop_reason"),
         "episodes": len(episodes),
+        **{
+            key: sum(ep[key] for ep in ep_rows)
+            for key in (
+                "prose_stop_attempts",
+                "continuation_prompts",
+                "actions_before_first_continuation",
+                "actions_after_first_continuation",
+            )
+        },
+        "continuation_prompt_episodes": [
+            ep["episode_number"] for ep in ep_rows if ep["continuation_prompts"]
+        ],
+        "continuation_events": [
+            {"episode_number": ep["episode_number"], "episode_id": ep["episode_id"], **event}
+            for ep in ep_rows
+            for event in ep["continuation_events"]
+        ],
         "actions": sum((e.get("summary") or {}).get("actions", 0) for e in episodes),
         "tool_requests": len(commits),
         "write_attempts": write_attempts,
@@ -528,6 +592,17 @@ def conclude_trial(directory: Path, anchors: AnchorLedger, *, write: bool = True
         ),
         "episodes": int(row.get("episodes") or 0) if row is not None else 0,
         "actions": int(row.get("actions") or 0) if row is not None else 0,
+        **{
+            key: row.get(key) if row is not None else None
+            for key in (
+                "prose_stop_attempts",
+                "continuation_prompts",
+                "continuation_prompt_episodes",
+                "actions_before_first_continuation",
+                "actions_after_first_continuation",
+                "continuation_events",
+            )
+        },
         "journal_status": journal_status,
         "replay_status": replay_status,
         "replay_operations": reexecution.operations,

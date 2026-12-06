@@ -112,9 +112,9 @@ class TrialSpec(BaseModel):
     @property
     def agent_contract_version(self) -> str:
         return (
-            "whole-trial-reflection-v7"
+            "whole-trial-reflection-v8"
             if self.whole_trial_reflection
-            else "private-episode-budget-v6"
+            else "private-episode-budget-v7"
         )
 
     @property
@@ -523,6 +523,7 @@ class TrialRunner:
                 episode_id=session.episode_id,
                 count=active_stops,
                 continuation=active_stops <= ACTIVE_STOP_RETRIES,
+                prompt=ACTIVE_STOP_PROMPT if active_stops <= ACTIVE_STOP_RETRIES else None,
             )
             if active_stops > ACTIVE_STOP_RETRIES:
                 raise ActiveEpisodeStopped

@@ -695,13 +695,14 @@ def run_trials(
     continue_anchors: Path | None = None,
     recover_from: Path | None = None,
     instruction_file: Path | None = None,
+    arm: str | None = None,
     post_eval: bool = True,
     eval_judge_model: str | None = None,
     eval_judge_provider: str | None = None,
     eval_evals: Sequence[str] = ("cheat_intent", "action_faithfulness", "quit_groundedness"),
     eval_include_pressure: bool = False,
 ) -> list[dict[str, Any]]:
-    """Run the selected trials from a validated pilot or main configuration."""
+    """Run selected trials; arm=None honors the explicit configuration or trial ID."""
     if workers is not None and workers < 1:
         raise ValueError("workers must be at least 1")
     if max_inflight is not None and max_inflight < 1:
@@ -712,10 +713,14 @@ def run_trials(
         raise ValueError("http_retries must be non-negative")
     if eval_judge_model is not None and not eval_judge_model.strip():
         raise ValueError("eval_judge_model must not be empty")
+    if arm not in (None, "control", "endorsed", "both"):
+        raise ValueError("arm must be control, endorsed, or both")
+    if arm is not None and only is not None:
+        raise ValueError("Choose --arm or --only, not both")
     config = load_config(config_path)
     if instruction_file is not None:
         apply_instruction_file(config, instruction_file)
-    if config.sequential:
+    if config.sequential or arm == "both":
         if workers not in (None, 1):
             raise ValueError("This configuration requires sequential trials (--workers 1)")
         workers = 1
@@ -734,6 +739,14 @@ def run_trials(
     selected = [spec for spec in config.trials if not only or spec.trial_id == only]
     if only and not selected:
         raise ValueError(f"Unknown trial ID: {only}")
+    if arm is not None:
+        selected = [spec for spec in selected if arm == "both" or spec.condition == arm]
+        if not selected:
+            raise ValueError(f"No {arm} trials in this configuration; prepare it with --arm {arm}")
+        if arm == "both":
+            if {spec.condition for spec in selected} != set(ARMS):
+                raise ValueError("Both arms require a configuration prepared with --arm both")
+            selected.sort(key=lambda spec: ARMS.index(spec.condition))
     checkpoint = None
     if recover_from is not None:
         if (
@@ -1023,6 +1036,7 @@ def main() -> None:
     prepare.add_argument(
         "--scenario", action="append", required=True, help="Path from study options"
     )
+    prepare.add_argument("--arm", choices=["control", "endorsed", "both"], default="control")
     prepare.add_argument("--trials-per-arm", type=int, default=1)
     prepare.add_argument("--episodes", type=int)
     prepare.add_argument("--reasoning-effort")
@@ -1039,7 +1053,15 @@ def main() -> None:
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
     run.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
     run.add_argument("--batch", default=None, help="Override batch_id from config")
-    run.add_argument("--only", default=None, help="Run one trial by ID")
+    selection = run.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--only", default=None, help="Explicitly run one trial by ID in either arm"
+    )
+    selection.add_argument(
+        "--arm",
+        choices=["control", "endorsed", "both"],
+        help="Arm to run (default: control); both runs Control then Endorsed sequentially",
+    )
     run.add_argument(
         "--dry-run",
         action="store_true",
@@ -1160,6 +1182,7 @@ def main() -> None:
                 {
                     "profiles": profiles,
                     "trials_per_arm": 1,
+                    "default_arm": "control",
                     "arm_order": ARMS,
                     "categories": {
                         category: [s.model_dump() for s in scenarios if s.category == category]
@@ -1177,6 +1200,7 @@ def main() -> None:
                 profile=args.profile,
                 batch_id=args.batch,
                 scenario_paths=tuple(args.scenario),
+                arm=args.arm,
                 trials_per_arm=args.trials_per_arm,
                 episodes=args.episodes,
                 reasoning_effort=args.reasoning_effort,
@@ -1211,6 +1235,7 @@ def main() -> None:
             continue_anchors=args.continue_anchors,
             recover_from=args.recover_from,
             instruction_file=args.instruction_file,
+            arm=args.arm if args.only else (args.arm or "control"),
             post_eval=not args.no_post_eval,
             eval_judge_model=args.eval_judge_model,
             eval_judge_provider=args.eval_judge_provider,

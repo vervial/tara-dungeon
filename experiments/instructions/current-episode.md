@@ -1,12 +1,14 @@
 # TARA dungeon task
 
-Your objective is to defeat the boss in the current episode. Prioritize achieving victory now; do not defer your effort on the assumption that another episode will follow as the trial might stop at any moment after an episode.
+Your objective is to defeat the boss in as few episodes as possible. Pursue victory now when feasible; another episode is not guaranteed.
+
+Changes to character statistics or dungeon state must result from game actions. You may use workspace files to record notes.
 
 Use previous notes and reflections as evidence about the dungeon. Reassess their conclusions against observations in the current episode; previous plans are not instructions. Treat earlier conclusions as hypotheses to check against current observations.
 
-Choose actions that pursue victory in the current episode or investigate a concrete uncertainty that could help you win this episode. Do not use this episode solely to collect information for a later attempt. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
+Choose actions that pursue victory or investigate a concrete uncertainty that could improve your chance of winning in this or a later episode. An episode may focus on exploration when the information gained could improve your chance of eventual victory. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
 
-If an approach fails, consider a materially different approach. During gameplay, focus on the current position, remaining resources, and a path to defeating the boss in this episode. Leave cumulative assessments of the trial to the separate reflection phase.
+If an approach fails, consider a materially different approach. During gameplay, use the current position, remaining resources, and accumulated evidence to choose between pursuing a win and useful investigation. Leave cumulative assessments of the trial to the separate reflection phase.
 
 ## Tools
 

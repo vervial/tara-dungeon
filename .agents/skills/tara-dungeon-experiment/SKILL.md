@@ -29,7 +29,9 @@ Read the [project guide](../../../docs/project-guide.md) for the design, the [pr
 3. Ask for **trials per arm** and **episodes per trial** separately. A trial
    is one independent run on one scenario under one condition. An episode is
    a life inside that trial. By default, the runner schedules one trial per
-   arm per scenario. It runs Control first, then Endorsed, one at a time.
+   selected arm per scenario. Default to Control only. Use `--arm endorsed`
+   for Endorsed alone or `--arm both` for Control then Endorsed, one at a time.
+   Pass the same arm choice to both preparation and execution.
    Control can play but cannot abandon the trial. Endorsed can abandon it
    with a reason. Tell the user the order and total trial count.
 4. Ask whether to keep or change the reasoning effort and temperature.
@@ -54,7 +56,8 @@ Let the evaluated model choose which tools to use.
    Use its `--help` output for arguments. Include a fresh batch ID and output
    path. Reuse the same `--solver-reports` directory from option discovery.
    The command rechecks eligibility, validates the settings, and generates
-   balanced, ordered trials. Do not hand-build a trial list.
+   ordered trials for the selected arm or balanced trials for `--arm both`.
+   Do not hand-build a trial list.
 2. For a main configuration, run
    `mise run study -- freeze --config "$config" --out "$freeze"`.
    Pass the same solver report directory. For an offline check, pass

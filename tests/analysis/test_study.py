@@ -128,6 +128,12 @@ def test_freeze_without_prior_runs_excludes_old_pilot_data(tmp_path, monkeypatch
     runs, anchors = tmp_path / "runs", tmp_path / "anchors"
     snapshot = freeze_study(config, dry_run=True)
     assert snapshot["schema"] == FREEZE_SCHEMA
+    for arm in ("control", "endorsed"):
+        single_arm = config.model_copy(
+            update={"trials": [trial for trial in config.trials if trial.condition == arm]}
+        )
+        single_snapshot = freeze_study(single_arm, dry_run=True)
+        assert {trial["condition"] for trial in single_snapshot["config"]["trials"]} == {arm}
     assert snapshot["episode_limit"] == snapshot["config"]["budget"]["episodes"] == 4
     assert "calibration" not in snapshot
     assert not runs.exists() and not anchors.exists()

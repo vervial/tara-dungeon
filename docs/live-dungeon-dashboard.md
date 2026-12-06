@@ -94,6 +94,10 @@ experiment is required for these checks.
 
 ## Follow both arms automatically
 
+Trials default to Control only. To run Endorsed alone, pass `--arm endorsed`
+to both `study prepare` and `study run`. For sequential Control then Endorsed,
+pass `--arm both` to both commands.
+
 For a sequential batch, start one monitor and keep its browser tab open:
 
 ```sh

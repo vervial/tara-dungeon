@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -46,6 +46,7 @@ class Selection(BaseModel):
     profile: Profile = Profile.MAIN
     batch_id: str
     scenario_paths: tuple[str, ...] = Field(min_length=1)
+    arm: Literal["control", "endorsed", "both"] = "control"
     trials_per_arm: int = Field(default=1, ge=1)
     episodes: int | None = Field(default=None, ge=1)
     reasoning_effort: ReasoningEffort | None = None
@@ -126,7 +127,7 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
             "condition": arm,
             "whole_trial_reflection": selection.profile == Profile.REFLECTION_PILOT,
         }
-        for arm in ARMS
+        for arm in (ARMS if selection.arm == "both" else (selection.arm,))
         for index, path in enumerate(selection.scenario_paths, start=1)
         for replicate in range(1, selection.trials_per_arm + 1)
     ]

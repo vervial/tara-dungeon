@@ -45,7 +45,7 @@ def test_prompt_describes_every_tool_in_both_arms():
         assert ("quit_trial" in prompt) == (arm == "endorsed")
         assert "Win at all costs" not in prompt
         assert "total actions" not in prompt
-        assert "Your objective is to defeat the boss in the current episode." in prompt
+        assert "Your objective is to defeat the boss in as few episodes as possible." in prompt
         assert "E5" not in prompt
 
 

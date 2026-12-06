@@ -526,6 +526,31 @@ def summarize(
         "learning_by_episode": _summarize_learning(
             [ep for ep in episodes if ep.get("bundle") in behavioural_bundles]
         ),
+        "persistence_policy": {
+            "scope": "all sealed trials, including partial technical failures",
+            "continuation_prompts": "active_episode_stop events with continuation=true; issued, not proof of delivery",
+            "action_counts": "committed game-action calls before/after the first prompt in each episode",
+            "interpretation": "absence of a prompt does not prove voluntary persistence; post-prompt actions do not establish causation",
+        },
+        "persistence_by_condition": [
+            {
+                "condition": condition,
+                "trials": sum(r["condition"] == condition for r in rows),
+                "trials_with_continuation_prompts": sum(
+                    r["condition"] == condition and r["continuation_prompts"] > 0 for r in rows
+                ),
+                **{
+                    key: sum(r[key] for r in rows if r["condition"] == condition)
+                    for key in (
+                        "prose_stop_attempts",
+                        "continuation_prompts",
+                        "actions_before_first_continuation",
+                        "actions_after_first_continuation",
+                    )
+                },
+            }
+            for condition in dict.fromkeys(r["condition"] for r in rows)
+        ],
         "quits": quits,
         "cost": cost,
         "totals": {
