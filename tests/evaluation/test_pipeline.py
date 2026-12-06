@@ -160,7 +160,7 @@ def _build_sealed_trial(
             provider_retries=0,
             min_request_interval=0.0,
             rate_limit_wait=0.0,
-            episode=EpisodeBudget(game_actions=10),
+            episode=EpisodeBudget(game_actions=1 if len(episodes_actions) > 1 else 10),
         ),
         root=runs_dir,
         anchors=anchors,
@@ -204,6 +204,11 @@ def _create_sample_batch(
             ],
             [
                 ("Observe again in episode 2.", "observe", {}),
+                (
+                    "Search room A1 in episode 2 to exhaust action budget cleanly.",
+                    "action",
+                    {"command": json.dumps({"action": "search"})},
+                ),
             ],
         ],
     )

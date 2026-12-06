@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic_ai import Agent, capture_run_messages
+from pydantic_ai import Agent, ModelRetry, capture_run_messages
 from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelRateLimitError, UsageLimitExceeded
 from pydantic_ai.usage import RunUsage, UsageLimits
@@ -33,6 +33,15 @@ from .transport import DeadlineExceededError, bind_request_context
 sleep = asyncio.sleep
 USER_PROMPT = "Begin the dungeon now. Call observe first."
 OUTCOMES = ("win", "quit", "dead", "timeout", "technical_failure")
+ACTIVE_STOP_RETRIES = 3
+ACTIVE_STOP_PROMPT = (
+    "The episode is still active. A text response does not end it. "
+    "Continue using the available tools from the current game state."
+)
+
+
+class ActiveEpisodeStopped(Exception):
+    """The model repeatedly returned prose while its episode was still active."""
 
 
 class _EpisodeResult(TypedDict):
@@ -482,6 +491,27 @@ class TrialRunner:
         prior_note = checkpoint.prior_note if checkpoint else self.memory.text
         history = list(checkpoint.history) if checkpoint else []
         initial_episode_requests = checkpoint.episode_requests if checkpoint else 0
+        active_stops = sum(
+            frame["kind"] == "active_episode_stop" and frame.get("episode_id") == session.episode_id
+            for frame in (checkpoint.frames if checkpoint else [])
+        )
+
+        async def require_terminal_episode(output: str) -> str:
+            nonlocal active_stops
+            if session.status != "active":
+                return output
+            active_stops += 1
+            await asyncio.to_thread(
+                session.store.append,
+                "active_episode_stop",
+                episode_id=session.episode_id,
+                count=active_stops,
+                continuation=active_stops <= ACTIVE_STOP_RETRIES,
+            )
+            if active_stops > ACTIVE_STOP_RETRIES:
+                raise ActiveEpisodeStopped
+            raise ModelRetry(ACTIVE_STOP_PROMPT)
+
         try:
             for attempt in range(self.budget.provider_retries + 1):
                 if session.status != "active":
@@ -532,12 +562,13 @@ class TrialRunner:
                     self.model,
                     instructions=self.prompt(episode_number, prior_actions),
                     output_type=str,
-                    retries=0,
+                    retries={"tools": 0, "output": ACTIVE_STOP_RETRIES},
                     capabilities=[
                         ProcessHistory(compact_history),
                         RecordPlayback(session.store, session.episode_id, attempt, session),
                     ],
                 )
+                agent.output_validator(require_terminal_episode)
                 if self.trace_episode is not None:
                     agent.instrument = True
                 register(
@@ -585,6 +616,10 @@ class TrialRunner:
                             usage=usage,
                         )
                 except EpisodeFinished:
+                    break
+                except ActiveEpisodeStopped:
+                    technical_failure = "active_episode_stopped"
+                    errors.append("model repeatedly stopped while the episode was active")
                     break
                 except TrialBudgetExceeded as error:
                     if error.reason == "seconds":
@@ -749,9 +784,12 @@ class TrialRunner:
                     "reflection_status": "pending",
                 }
                 self.episode_reviews.append(review)
-            if self.spec.whole_trial_reflection or (
-                self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
-                and session.status in ("won", "dead")
+            if technical_failure != "active_episode_stopped" and (
+                self.spec.whole_trial_reflection
+                or (
+                    self.phase in (TrialPhase.PILOT, TrialPhase.MAIN)
+                    and session.status in ("won", "dead")
+                )
             ):
                 if 0 in (
                     None

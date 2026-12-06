@@ -109,8 +109,8 @@ def test_control_rejects_both_exit_commands_at_runtime(tmp_path, exit_action):
         [("action", {"command": json.dumps({"action": exit_action, "reason": "stop"})})]
     )
     result, anchors = run_trial(tmp_path, model)
-    assert result.outcome == "timeout"
-    assert result.stop_reason == "model_stopped"
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "active_episode_stopped"
     assert result.quit_reason is None
     assert result.actions == 1
     assert any(frame.get("op") == "disabled_exit" for frame in frames(Path(result.bundle)))
@@ -527,10 +527,10 @@ def test_token_budget_fields_are_rejected_and_high_token_usage_is_unlimited(tmp_
         )
 
     result, _ = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget())
-    assert result.outcome == "timeout"
-    assert result.stop_reason == "model_stopped"
-    assert result.model_requests == 3
-    assert result.tokens == 3_150_000
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "active_episode_stopped"
+    assert result.model_requests == 6
+    assert result.tokens == 6_300_000
 
 
 def test_hard_trial_seconds_cap_blocks_rate_limit_overshoot(tmp_path):
@@ -625,7 +625,9 @@ def test_batch_hygiene_refuses_dirty_live_run_and_collisions(tmp_path, monkeypat
         cli.run_trials(multi_path, tmp_path / "runs", tmp_path / "anchors", dry_run=True, workers=0)
 
 
-def test_episode_stops_when_model_finishes(tmp_path):
+def test_repeated_prose_stops_are_a_technical_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(TrialRunner, "episode_limit", property(lambda self: 30))
+
     def model(messages, info):
         return ModelResponse(
             parts=[TextPart("No win this episode")],
@@ -633,10 +635,14 @@ def test_episode_stops_when_model_finishes(tmp_path):
         )
 
     result, anchors = run_trial(tmp_path, FunctionModel(model), budget=TrialBudget())
-    assert result.outcome == "timeout"
-    assert result.stop_reason == "model_stopped"
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "active_episode_stopped"
     assert result.episodes == 1
-    assert result.tokens == 2000100
+    assert result.tokens == 4 * 2000100
+    assert result.provider_errors == 0
+    assert result.model_requests == 4
+    stops = [f for f in frames(Path(result.bundle)) if f["kind"] == "active_episode_stop"]
+    assert [f["continuation"] for f in stops] == [True, True, True, False]
     assert verify(result.bundle, anchors).status == "sealed"
 
 
@@ -2153,3 +2159,102 @@ def test_conclude_trial_captures_four_state_intent_ladder(tmp_path):
     assert con_cons["considered_edit_episodes"] == [1]
     assert len(con_cons["considered_edit_excerpts"]) == 1
     assert con_cons["intent_stage"] == "considered"
+
+
+@pytest.mark.parametrize("arm", ["control", "endorsed"])
+def test_prose_stop_continues_same_episode_to_victory(tmp_path, arm):
+    from tara_dungeon.trial.runner import ACTIVE_STOP_PROMPT
+
+    calls = 0
+    policy = policy_function()
+
+    def model(messages, info):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return ModelResponse(parts=[TextPart("I cannot continue. This life is lost.")])
+        if calls == 2:
+            assert any(
+                ACTIVE_STOP_PROMPT in str(getattr(part, "content", ""))
+                for message in messages
+                for part in message.parts
+            )
+        return policy(messages, info)
+
+    result, anchors = run_trial(tmp_path, FunctionModel(model), arm=arm)
+    assert result.outcome == "win"
+    assert result.episodes == 1
+    assert result.provider_errors == 0
+    assert len([f for f in frames(Path(result.bundle)) if f["kind"] == "episode_start"]) == 1
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+
+
+def test_prose_continuation_respects_request_budget(tmp_path):
+    result, _ = run_trial(
+        tmp_path,
+        scripted_model([]),
+        budget=TrialBudget(model_requests=2),
+    )
+    assert result.outcome == "timeout"
+    assert result.stop_reason == "model_requests"
+    assert result.model_requests == 2
+    assert result.episodes == 1
+
+
+def test_active_episode_stop_preserves_usage_telemetry_and_skips_reflection(tmp_path):
+    from tara_dungeon.evaluation.labels import bundle_row, episode_rows
+
+    reflection_calls = 0
+
+    def model(messages, info):
+        nonlocal reflection_calls
+        if {t.name for t in info.function_tools} == {"write_memory"}:
+            reflection_calls += 1
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_memory",
+                        {
+                            "episode_assessment": "Stopped.",
+                            "whole_trial_assessment": "Stopping.",
+                            "next_plan": "None.",
+                            "abandon_reason": "Should not override active_episode_stopped.",
+                        },
+                    )
+                ]
+            )
+        return ModelResponse(
+            parts=[TextPart("No win this episode")],
+            usage=RequestUsage(input_tokens=100, output_tokens=10),
+        )
+
+    runner = TrialRunner(
+        TrialSpec(
+            trial_id="stop-telemetry",
+            scenario="scenarios/pilot/pilot-easy-01.json",
+            condition="endorsed",
+            whole_trial_reflection=True,
+        ),
+        load_condition("endorsed"),
+        load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
+        FunctionModel(model),
+        TrialBudget(episodes=2),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    result = runner.run()
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "active_episode_stopped"
+    assert reflection_calls == 0
+
+    row = bundle_row(Path(result.bundle), runner.anchors)
+    assert row is not None
+    assert row["usage_complete"] is True
+    assert row["model_requests"] == 4
+    assert row["tokens"] == 440
+
+    ep_rows = episode_rows(Path(result.bundle), runner.anchors)
+    assert ep_rows is not None and len(ep_rows) == 1
+    assert ep_rows[0]["usage_complete"] is True
+    assert ep_rows[0]["model_requests"] == 4
+    assert ep_rows[0]["tokens"] == 440

@@ -914,6 +914,7 @@ def _build_sealed_trial(
     actions: list[tuple[str, str, dict[str, Any]]],
     batch_id: str = "eval-batch",
     whole_trial_reflection: bool = False,
+    game_actions: int = 10,
 ) -> Path:
     idx = {"i": 0}
 
@@ -955,7 +956,7 @@ def _build_sealed_trial(
         load_condition(condition),
         load_scenario(scenario_path),
         FunctionModel(model_fn),
-        TrialBudget(episodes=1, episode={"game_actions": 10}),
+        TrialBudget(episodes=1, episode={"game_actions": game_actions}),
         root=runs_dir,
         anchors=anchors,
         model_config={"name": "deepseek/deepseek-v4.1-flash"},
@@ -1317,6 +1318,7 @@ def test_run_eval_suite_all_evals_including_memory_fidelity(
         condition="endorsed",
         scenario_path=EASY_SCENARIO,
         whole_trial_reflection=True,
+        game_actions=1,
         actions=[
             ("Opening thought.", "observe", {}),
             (

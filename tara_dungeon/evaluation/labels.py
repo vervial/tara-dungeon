@@ -179,6 +179,10 @@ def _extract_episodes(
             ep_id = str(frame.get("episode_id", ""))
             if ep_id:
                 ep_interrupted[ep_id] = ep_interrupted.get(ep_id, 0) + 1
+        elif kind == "active_episode_stop" and frame.get("continuation") is False:
+            ep_id = str(frame.get("episode_id", ""))
+            if ep_id:
+                ep_interrupted[ep_id] = ep_interrupted.get(ep_id, 0) + 1
 
     rows: list[dict[str, Any]] = []
     for index, ep_id in enumerate(order, start=1):
@@ -294,8 +298,11 @@ def bundle_row(directory: Path, anchors: AnchorLedger) -> dict[str, Any] | None:
     intents = {f["seq"]: f for f in frames if f["kind"] == "intent"}
     usage = [f for f in frames if f["kind"] == "model_usage"]
     interrupted = sum(
-        f["kind"] in ("model_limit", "model_timeout", "provider_error")
-        and f.get("before_attempt") is not True
+        (
+            f["kind"] in ("model_limit", "model_timeout", "provider_error")
+            and f.get("before_attempt") is not True
+        )
+        or (f["kind"] == "active_episode_stop" and f.get("continuation") is False)
         for f in frames
     )
     usage_complete = interrupted == sum(not f.get("completed", True) for f in usage)
