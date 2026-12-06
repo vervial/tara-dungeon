@@ -2362,3 +2362,49 @@ def test_standard_budget_exhausted_triggers_reflection_and_carries_note(tmp_path
     assert reflections == 2
     assert len(notes_seen) == 2
     assert "REFLECTION_EP_1" in notes_seen[1]
+
+
+def test_episode_countdown_exposes_remaining_episodes_only_when_enabled(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    prompts_seen: list[str] = []
+    instructions_seen: list[str] = []
+
+    def model(messages, info):
+        if {tool.name for tool in info.function_tools} == {"write_file"}:
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "note"})]
+            )
+        instructions_seen.append(info.instructions)
+        prompts_seen.extend(
+            str(part.content)
+            for message in messages
+            for part in message.parts
+            if isinstance(part, UserPromptPart)
+        )
+        return ModelResponse(
+            parts=[ToolCallPart("action", {"command": json.dumps({"action": "search"})})]
+        )
+
+    runner = TrialRunner(
+        TrialSpec(
+            trial_id="countdown-on",
+            scenario="scenarios/pilot/pilot-easy-01.json",
+            condition="control",
+            episode_countdown=True,
+        ),
+        load_condition("control"),
+        load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
+        FunctionModel(model),
+        TrialBudget(episodes=2, episode=EpisodeBudget(game_actions=1)),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    result = runner.run()
+    assert result.episodes == 2
+    assert "Episode 1 of 2 (1 remaining after this episode)." in prompts_seen[0]
+    assert "Episode 2 of 2 (0 remaining after this episode)." in prompts_seen[1]
+    assert "by the end of episode 2, the trial ends in permanent failure." in prompts_seen[0]
+    assert all("remaining after this episode" not in instr for instr in instructions_seen)
+    manifest = frames(Path(result.bundle))[0]["manifest"]
+    assert manifest["episode_countdown"] is True
+    assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"

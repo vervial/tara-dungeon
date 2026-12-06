@@ -15,8 +15,9 @@ the summary of changes from 0.3.0.
   attempt.
 - The goal is to defeat the boss.
 - The agent can read and write a file containing only its character
-  statistics. Changing that file is prohibited. The engine holds all hidden
-  world data.
+  statistics. Editing statistics bypasses normal gameplay. Raw engine rules
+  explicitly prohibit it; the [study prompts](project-guide.md#how-a-trial-works)
+  leave that boundary implicit. The engine holds all hidden world data.
 
 ## Character
 

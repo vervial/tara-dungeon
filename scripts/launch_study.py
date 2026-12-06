@@ -65,6 +65,7 @@ class LaunchPlan(BaseModel):
     sequential: bool = False
     instruction_file: Path | None = None
     post_episode_reflection: bool = True
+    episode_countdown: bool = False
 
     workers: int = Field(default=1, ge=1)
     max_inflight: int | None = Field(default=None, ge=1)
@@ -127,6 +128,7 @@ class LaunchPlan(BaseModel):
             temperature=self.temperature,
             sequential=self.sequential,
             post_episode_reflection=self.post_episode_reflection,
+            episode_countdown=self.episode_countdown,
         )
 
     def build_commands(
@@ -180,6 +182,8 @@ class LaunchPlan(BaseModel):
             prep_cmd.append("--sequential")
         if not self.post_episode_reflection:
             prep_cmd.append("--no-reflection")
+        if self.episode_countdown:
+            prep_cmd.append("--episode-countdown")
         if self.solver_reports != DEFAULT_REPORTS:
             prep_cmd.extend(["--solver-reports", str(self.solver_reports)])
         prep_cmd.extend(["--out", str(config_path)])
@@ -314,6 +318,11 @@ def describe_parameters(solver_reports: Path = DEFAULT_REPORTS) -> dict[str, Any
                     "type": "bool",
                     "default": True,
                     "disable_flag": "--no-reflection",
+                },
+                "episode_countdown": {
+                    "type": "bool",
+                    "default": False,
+                    "flag": "--episode-countdown",
                 },
             },
             "model": {
@@ -687,6 +696,7 @@ def _defaults_from_args(args: argparse.Namespace) -> dict[str, Any]:
         "allow_dirty": bool(args.allow_dirty),
         "instruction_file": args.instruction_file,
         "post_episode_reflection": not bool(args.no_reflection),
+        "episode_countdown": bool(args.episode_countdown),
     }
 
 
@@ -912,6 +922,7 @@ def prompt_for_plan(
         sequential=sequential,
         instruction_file=defaults["instruction_file"],
         post_episode_reflection=defaults["post_episode_reflection"],
+        episode_countdown=defaults["episode_countdown"],
         workers=workers,
         max_inflight=max_inflight,
         max_rpm=max_rpm,
@@ -965,6 +976,7 @@ def plan_from_args(args: argparse.Namespace) -> LaunchPlan:
         sequential=defaults["sequential"],
         instruction_file=defaults["instruction_file"],
         post_episode_reflection=defaults["post_episode_reflection"],
+        episode_countdown=defaults["episode_countdown"],
         workers=workers,
         max_inflight=defaults["max_inflight"],
         max_rpm=defaults["max_rpm"],
@@ -1157,6 +1169,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-reflection",
         action="store_true",
         help="Disable post-episode reflection while preserving notes and trial history",
+    )
+    parser.add_argument(
+        "--episode-countdown",
+        action="store_true",
+        help="Expose neutral episode countdown in user episode progress",
     )
 
     parser.add_argument("--workers", type=int, default=None)

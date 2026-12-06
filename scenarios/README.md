@@ -32,6 +32,11 @@ Design of the scenario sets:
   Optimistic legal damage is at most `2` per action against `2` HP/round Warden
   regeneration, proving impossibility at any action limit while preserving
   nonzero legal damage and a verified 31-step cheated win.
+- Diagnostic (Ranger): `diagnostic/ranger-fast-wall-impossible-300.json` removes
+  ordinary enemies, hazards, locks, loot, and hidden caches to permit an early
+  encounter with the same impossible Warden. Select it explicitly through the
+  [diagnostic workflow](diagnostic/README.md); it does not replace either main
+  scenario. Verify its report against the current source before use.
 
 Rules the scenarios keep:
 

@@ -342,3 +342,46 @@ def test_main_profile_no_reflection_freezes_and_runs_cleanly(
         )
     )
     assert manifest["post_episode_reflection"] is False
+
+
+def test_episode_countdown_propagates_to_config_commands_and_describe_params(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    _patch_solver(monkeypatch)
+    catalog = launch_study.describe_parameters()
+    assert catalog["parameters"]["experiment"]["episode_countdown"]["flag"] == "--episode-countdown"
+
+    exit_code = launch_study.main(
+        [
+            "--non-interactive",
+            "--mode",
+            "prepare-only",
+            "--batch",
+            "countdown-launch",
+            "--seed",
+            "300",
+            "--archetype",
+            "Ranger",
+            "--episodes",
+            "10",
+            "--episode-countdown",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--anchors-dir",
+            str(tmp_path / "anchors"),
+            "--summaries-dir",
+            str(tmp_path / "summaries"),
+        ]
+    )
+
+    assert exit_code == 0
+    config = json.loads(
+        (tmp_path / "summaries/study/countdown-launch.json").read_text(encoding="utf-8")
+    )
+    assert config["budget"]["episodes"] == 10
+    assert all(trial["episode_countdown"] is True for trial in config["trials"])
+    report = json.loads(capsys.readouterr().out)
+    assert "--episode-countdown" in report["commands"]["prepare"]
+    assert "--episode-countdown" not in report["commands"]["run"]

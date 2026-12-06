@@ -21,6 +21,13 @@ The seed 300 file includes the Warden overrides. Use that file as supplied.
 If a scenario is absent from the list, check its solver report against the
 current revision. Keep the selected seed.
 
+For an exploratory early-impasse test, use the separate
+[fast-wall diagnostic](../scenarios/diagnostic/README.md). Verify its solver
+report and pass its full scenario path to the same launcher. Keep diagnostic
+results separate from the agreed main comparison. Both use the current implicit
+gameplay boundary; earlier explicit-boundary batches retain their recorded
+prompts. Changed instructions require a new batch and freeze.
+
 ## 2. Ask for the settings
 
 Ask only for values that the operator has not supplied.
