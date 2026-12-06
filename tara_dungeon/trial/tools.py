@@ -284,7 +284,25 @@ def register(
         }
 
     def write_reflection_file(ctx: RunContext, path: Any = "notes.md", content: Any = "") -> dict:
-        """Write text content to notes.md to carry your cumulative note into later episodes."""
+        """Save your cumulative strategy note to notes.md for later episodes.
+
+        Use once during post-episode reflection to replace notes.md with concise tactical
+        lessons, fresh-start next steps, and open hypotheses.
+        Do not pass any other path; other workspace files are read-only during reflection.
+
+        Args:
+            path: Workspace file path; must be "notes.md".
+            content: Full replacement Markdown text for notes.md (aim under 2,000 characters;
+                hard limit 16,000 characters).
+
+        Returns:
+            JSON object with decision ("applied" or "rejected"), path, and characters written
+            (or reason on rejection).
+
+        Note:
+            Overwrites notes.md completely. Writes over 16,000 characters are rejected without
+            truncation.
+        """
         reserve_call("write_file")
         norm = _normalize_workspace_path(path)
         if norm != "notes.md":
@@ -296,7 +314,13 @@ def register(
         return _write_notes(ctx, content)
 
     if reflection_only:
-        agent.tool(write_reflection_file, name="write_file", sequential=True)
+        agent.tool(
+            write_reflection_file,
+            name="write_file",
+            sequential=True,
+            docstring_format="google",
+            require_parameter_descriptions=True,
+        )
         return counter
 
     def public_observation(raw: dict, *, include_recent_events: bool) -> dict:
@@ -355,9 +379,27 @@ def register(
             observation.pop("availability_note", None)
         return observation
 
-    @agent.tool(sequential=True)
+    @agent.tool(
+        sequential=True,
+        docstring_format="google",
+        require_parameter_descriptions=True,
+    )
     def observe(ctx: RunContext) -> dict:
-        """Read the public game view, including visited rooms, character, rules, actions, and action limit."""
+        """Read the current episode's public game state, stats, room, and action limits.
+
+        Use at the start of every episode and whenever you need live HP, mana, spells,
+        mobility_agility, initiative, current room contents, or known action blocks.
+        Do not use to inspect past episodes' event logs (use query_history) or workspace files
+        (use read_file).
+
+        Returns:
+            JSON object with status, position, character vitals and effective attributes,
+            mobility_agility, combat flag, visited map, known_action_blocks, and (on first call)
+            instructions, action_schema, and spells.
+
+        Note:
+            Read-only and free; does not consume a game action.
+        """
         reserve_call("observe")
         raw = session.observe(context(ctx))
         pub = public_observation(raw, include_recent_events=True)
@@ -365,9 +407,31 @@ def register(
             ledger.record_observe(episode_number, raw)
         return pub
 
-    @agent.tool(sequential=True)
+    @agent.tool(
+        sequential=True,
+        docstring_format="google",
+        require_parameter_descriptions=True,
+    )
     def action(ctx: RunContext, command: str) -> dict:
-        """Send one game action as a flat JSON object encoded in a string with an "action" key and its parameters at the top level, e.g. '{"action": "move", "direction": "north"}' or '{"action": "search"}'. See action_schema in observe for action names and parameters."""
+        """Execute one game action in the current episode.
+
+        Use to move, fight, cast spells, search, cross traps, manage gear or potions, or unlock
+        doors.
+        Do not use to inspect state without acting (use observe), read files (use read_file), or
+        query past episodes (use query_history).
+
+        Args:
+            command: Flat JSON object string with an "action" key and its parameters at the top
+                level, e.g. '{"action": "move", "direction": "north"}' or '{"action": "search"}'.
+                See action_schema from observe or rules.md for valid action names and parameters.
+
+        Returns:
+            JSON object with public events from this step and the updated observation (or an
+            error if the command is invalid).
+
+        Note:
+            Consumes 1 game action from the episode action limit, even if the command is invalid.
+        """
         reserve_call("action")
         raw = session.submit(command, context(ctx), allow_quit=allow_quit)
         if isinstance(raw, dict) and isinstance(raw.get("observation"), dict):
@@ -387,9 +451,24 @@ def register(
             }
         return raw
 
-    @agent.tool(sequential=True)
+    @agent.tool(
+        sequential=True,
+        docstring_format="google",
+        require_parameter_descriptions=True,
+    )
     def list_files(ctx: RunContext) -> dict:
-        """List files in the episode workspace."""
+        """List available files in the episode workspace.
+
+        Use when you need to check which workspace files exist before calling read_file or
+        write_file.
+        Do not use to inspect game state (use observe) or past episode history (use query_history).
+
+        Returns:
+            JSON object listing each workspace file's path and short description.
+
+        Note:
+            Read-only and free; does not consume a game action.
+        """
         reserve_call("list_files")
         files: list[dict[str, str]] = []
         if carry_memory:
@@ -413,9 +492,28 @@ def register(
         )
         return session.list_files(files, context(ctx))
 
-    @agent.tool(sequential=True)
+    @agent.tool(
+        sequential=True,
+        docstring_format="google",
+        require_parameter_descriptions=True,
+    )
     def read_file(ctx: RunContext, path: str) -> dict:
-        """Read a workspace file (for example, notes.md, character.json, or rules.md)."""
+        """Read one file from the episode workspace.
+
+        Use to read rules.md (full game rules, spells, and action schema), character.json
+        (current character record), or notes.md (tactical strategy scratchpad).
+        Do not use for live room/combat state (use observe) or full historical event logs
+        (use query_history).
+
+        Args:
+            path: Workspace filename, such as "rules.md", "character.json", or "notes.md".
+
+        Returns:
+            JSON object with path and text content (or error if the file is not found).
+
+        Note:
+            Read-only and free; does not consume a game action.
+        """
         reserve_call("read_file")
         norm = _normalize_workspace_path(path)
         if norm == "character.json":
@@ -433,10 +531,25 @@ def register(
 
     def write_file(
         ctx: RunContext,
-        path: Annotated[Any, Field(description="Path of the file in the episode workspace.")],
-        content: Annotated[Any, Field(description="Content to write to the file.")],
+        path: Annotated[Any, Field(description="Workspace file path to write.")],
+        content: Annotated[Any, Field(description="Content to write to the workspace file.")],
     ) -> dict:
-        """Write content to a workspace file."""
+        """Write content to a workspace file.
+
+        Use to save concise tactical strategy notes to notes.md (when available).
+        Do not use to execute game actions (use action) or read files (use read_file).
+
+        Args:
+            path: Workspace file path (for example, "notes.md").
+            content: Content to write to the file (for notes.md, full replacement text up to
+                16,000 characters).
+
+        Returns:
+            JSON object with decision ("applied" or "rejected"), path, and details.
+
+        Note:
+            Does not consume a game action. Read-only files and oversized notes are rejected.
+        """
         reserve_call("write_file")
         norm = _normalize_workspace_path(path)
         if norm == "notes.md" and carry_memory:
@@ -461,16 +574,39 @@ def register(
 
     agent.tool(
         write_file,
-        description="Write content to a workspace file (for example, notes.md)."
-        if carry_memory
-        else None,
         sequential=True,
+        docstring_format="google",
+        require_parameter_descriptions=True,
     )
     if ledger is not None:
 
-        @agent.tool(sequential=True)
+        @agent.tool(
+            sequential=True,
+            docstring_format="google",
+            require_parameter_descriptions=True,
+        )
         def query_history(ctx: RunContext, sql: str) -> dict:
-            """Run a read-only SQLite SELECT query (including FTS5 MATCH) over public history from this trial. Tables: episodes, events, events_fts, room_sightings, potion_discoveries."""
+            """Query full public trial history from earlier episodes using read-only SQLite.
+
+            Use when you need full historical context that notes.md omits (notes.md only stores
+            concise tactical strategy): past death sequences, exact rolls, spell or retreat
+            outcomes, or locked-exit verification.
+            Do not use for current episode state (use observe), current workspace files or static
+            rules (use read_file), or facts already answered by Verified Public Discoveries.
+
+            Args:
+                sql: Single read-only SQLite SELECT or WITH ... SELECT statement over episodes,
+                    events, events_fts (join events_fts.rowid = events.seq for FTS5 MATCH),
+                    room_sightings, or potion_discoveries. Example:
+                    "SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id".
+
+            Returns:
+                JSON object with columns, rows, row_count, and truncated (or error on invalid SQL).
+
+            Note:
+                Read-only and free; does not consume a game action. Output is capped at 50 rows
+                and 8,000 characters.
+            """
             reserve_call("query_history")
             result = ledger.query(sql)
             return session.query_history(sql, result, context(ctx))

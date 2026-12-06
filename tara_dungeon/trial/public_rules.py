@@ -14,6 +14,7 @@ CLARIFICATIONS = {
     "Traps start hidden and block onward movement": "Traps start hidden and block every exit except the previous room, including onward movement",
     "failure deals trap damage and leaves you on the entrance side.": "cross resolves the trap in your current room and never moves you. On success, use a separate move action to leave. Crossing restores no mana. Failure leaves the trap unresolved and deals fixed trap damage, ignoring armor.",
     "The difficulty is visible.": "The displayed door difficulty is the strength check difficulty for forcing a locked door; ignore it when the door is unlocked.",
+    "Retreat is available in combat and tests d20 + agility >= 12 + highest enemy agility;": "Retreat is available in combat and tests d20 + mobility_agility >= 12 + highest enemy agility (uses mobility_agility from observe, not initiative; weapon and shield initiative modifiers do not reduce retreat or trap checks);",
 }
 
 

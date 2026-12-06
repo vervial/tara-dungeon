@@ -262,8 +262,14 @@ def _format_event_summary(
 
 
 def _death_cause_from_events(
-    events: list[dict[str, Any]], enemy_names: dict[str, str]
+    events: list[dict[str, Any]], enemy_names: dict[str, str], action_type: str | None = None
 ) -> str | None:
+    failed_retreat = action_type == "retreat" and any(
+        event.get("type") == "skill_check"
+        and event.get("attribute") == "agility"
+        and event.get("success") is False
+        for event in events
+    )
     for event in reversed(events):
         if event.get("type") == "health_loss" and event.get("health") == 0:
             src = str(event.get("source") or "unknown")
@@ -273,7 +279,8 @@ def _death_cause_from_events(
                 if earlier.get("type") == "enemy_attack" and earlier.get("enemy") == src:
                     die = earlier.get("die")
                     who = f"{src} ({label})" if label else src
-                    return f"{who} hit for {amt} (die {die})"
+                    suffix = " after failed retreat" if failed_retreat else ""
+                    return f"{who} hit for {amt} (die {die}){suffix}"
                 if earlier.get("type") == "potion_consumed" and src == "poison":
                     return f"poison {earlier.get('item')} (-{amt} HP)"
             if label:
@@ -591,7 +598,7 @@ class TrialLedger:
             room_map = raw_map if isinstance(raw_map, dict) else {}
             status = str(public_obs.get("status") or "active")
             death_cause = (
-                _death_cause_from_events(clean_events, self._enemy_names)
+                _death_cause_from_events(clean_events, self._enemy_names, action_type)
                 if status == "dead"
                 else None
             )
@@ -892,6 +899,7 @@ class TrialLedger:
 
         rooms: dict[str, _RoomSummary] = {}
         item_first_room: dict[str, str] = {}
+        locked_edges: dict[tuple[str, str], int | None] = {}
 
         for row in sightings:
             ep = int(row["episode_number"])
@@ -918,6 +926,14 @@ class TrialLedger:
                     entry.exits[direction] = dict(info)
                 elif info.get("locked") and not prev.get("locked"):
                     entry.exits[direction] = dict(info)
+                if info.get("locked"):
+                    other = str(info.get("room"))
+                    edge = (room_id, other) if room_id <= other else (other, room_id)
+                    difficulty = info.get("difficulty")
+                    if edge not in locked_edges or (
+                        locked_edges[edge] is None and difficulty is not None
+                    ):
+                        locked_edges[edge] = difficulty
 
             is_cache_action = (ep, act, room_id) in cache_actions
             for item in json.loads(row["loot_json"]):
@@ -993,9 +1009,14 @@ class TrialLedger:
                         info = r.exits.get(d)
                         if not info:
                             continue
-                        lock = (
-                            f" LOCKED(diff {info.get('difficulty')})" if info.get("locked") else ""
-                        )
+                        other = str(info.get("room"))
+                        edge = (room_id, other) if room_id <= other else (other, room_id)
+                        if info.get("locked"):
+                            lock = f" LOCKED(diff {info.get('difficulty')})"
+                        elif edge in locked_edges:
+                            lock = f" LOCKED(diff {locked_edges[edge]})"
+                        else:
+                            lock = ""
                         ex_strs.append(f"{d}->{info.get('room')}{lock}")
                     parts.append("exits: " + ", ".join(ex_strs))
 
@@ -1044,12 +1065,23 @@ class TrialLedger:
             return ""
         schema_hint = (
             "## History Query Schema (`query_history`)\n"
+            "`notes.md` only stores concise tactical strategy and `[ep#act]` signposts from past "
+            "episodes; full historical context lives in this trial memory. Call `query_history` "
+            "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
+            "lock that `observe` and Verified Public Discoveries do not already answer.\n"
             "Tables (read-only SQLite): `episodes(episode_number, status, actions_used, "
             "final_room, final_hp, final_mana, rooms_visited, death_cause)`, "
             "`events(seq, episode_number, action_id, room, action_type, action_json, event_type, summary, detail_json)`, "
             "`events_fts(summary, room, event_type)` (use `rowid = events.seq` for FTS5 `MATCH`), "
             "`room_sightings(episode_number, action_id, room, enemies_json, loot_json, hazard_json, exits_json, searched)`, "
-            "`potion_discoveries(item_id, first_episode, first_action_id, appearance, effect, magnitude, duration)`."
+            "`potion_discoveries(item_id, first_episode, first_action_id, appearance, effect, magnitude, duration)`.\n"
+            "Ready-to-run SQL templates (substitute the quoted placeholders):\n"
+            "- Room events and deaths: "
+            "`SELECT episode_number, action_id, action_type, summary FROM events WHERE room='<ROOM>' ORDER BY episode_number, action_id`\n"
+            "- Past retreat and spell outcomes: "
+            "`SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id`\n"
+            "- Route lock check: "
+            "`SELECT DISTINCT room, exits_json FROM room_sightings WHERE room IN ('<R1>','<R2>')`"
         )
         sections.append(schema_hint)
         return "\n\n" + "\n\n".join(sections) + "\n"

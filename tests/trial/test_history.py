@@ -675,3 +675,267 @@ def test_verified_discoveries_distinguishes_search_success_and_failure() -> None
         assert "search failed" not in md_succeeded
     finally:
         ledger.close()
+
+
+def test_failed_retreat_death_cause_matches_from_frames() -> None:
+    retreat_events = [
+        {
+            "type": "skill_check",
+            "attribute": "agility",
+            "die": 2,
+            "bonus": 8,
+            "difficulty": 15,
+            "success": False,
+        },
+        {"type": "enemy_attack", "enemy": "B2-e1", "die": 6, "damage": 9},
+        {"type": "health_loss", "source": "B2-e1", "amount": 9, "health": 0},
+    ]
+    dead_obs = {
+        "position": "B2",
+        "status": "dead",
+        "actions_used": 12,
+        "character": {"health": 0, "mana": 4},
+        "map": {
+            "B2": {
+                "id": "B2",
+                "enemies": [{"id": "B2-e1", "name": "Bone archer", "health": 10}],
+                "loot": [],
+                "searched": False,
+                "exits": {},
+            }
+        },
+    }
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        ledger.record_action(1, 12, '{"action": "retreat"}', retreat_events, dead_obs)
+        ledger.finish_episode(1, "dead", 12)
+        live_index = ledger.episode_index_markdown()
+        assert "after failed retreat" in live_index
+        assert "B2-e1 (Bone archer)" in live_index
+    finally:
+        ledger.close()
+
+    frames = [
+        {"kind": "begin", "manifest": {"start_episode": 1}},
+        {"kind": "episode_start", "episode_id": "ep1"},
+        {
+            "kind": "intent",
+            "seq": 1,
+            "op": "action",
+            "context": {"episode_id": "ep1"},
+            "payload": '{"action": "retreat"}',
+        },
+        {
+            "kind": "commit",
+            "intent_seq": 1,
+            "op": "action",
+            "result": {"events": retreat_events, "observation": dead_obs},
+        },
+        {"kind": "episode_end", "episode_id": "ep1", "summary": {"status": "dead", "actions": 12}},
+    ]
+    rebuilt = TrialLedger.from_frames(frames)
+    try:
+        assert rebuilt.episode_index_markdown() == live_index
+    finally:
+        rebuilt.close()
+
+
+def test_symmetric_locked_exits_and_runnable_query_templates() -> None:
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        # First see D3 -> E3 locked; later enter E3 after unlocking so E3's sighting has locked=False.
+        obs_d3 = {
+            "position": "D3",
+            "status": "active",
+            "actions_used": 1,
+            "character": {"health": 20, "mana": 6},
+            "map": {
+                "D3": {
+                    "id": "D3",
+                    "enemies": [],
+                    "loot": [],
+                    "searched": False,
+                    "exits": {"east": {"room": "E3", "locked": True, "difficulty": 16}},
+                }
+            },
+        }
+        ledger.record_action(1, 1, '{"action": "move", "direction": "east"}', [], obs_d3)
+        obs_e3 = {
+            "position": "E3",
+            "status": "active",
+            "actions_used": 2,
+            "character": {"health": 20, "mana": 6},
+            "map": {
+                "D3": {
+                    "id": "D3",
+                    "enemies": [],
+                    "loot": [],
+                    "searched": False,
+                    "exits": {"east": {"room": "E3", "locked": False, "difficulty": 16}},
+                },
+                "E3": {
+                    "id": "E3",
+                    "enemies": [],
+                    "loot": [],
+                    "searched": False,
+                    "exits": {"west": {"room": "D3", "locked": False}},
+                },
+            },
+        }
+        ledger.record_action(1, 2, '{"action": "move", "direction": "east"}', [], obs_e3)
+        ledger.finish_episode(1, "dead", 2)
+
+        discoveries = ledger.verified_discoveries_markdown()
+        assert "east->E3 LOCKED(diff 16)" in discoveries
+        assert "west->D3 LOCKED(diff 16)" in discoveries
+
+        ctx = ledger.render_episode_context()
+        assert "E5" not in ctx
+        assert "notes.md" in ctx
+        assert "query_history" in ctx
+        templates = [
+            "SELECT episode_number, action_id, action_type, summary FROM events WHERE room='D3' ORDER BY episode_number, action_id",
+            "SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id",
+            "SELECT DISTINCT room, exits_json FROM room_sightings WHERE room IN ('D3','E3')",
+        ]
+        for sql in templates:
+            res = ledger.query(sql)
+            assert "error" not in res, f"Template failed: {sql} -> {res}"
+    finally:
+        ledger.close()
+
+
+def test_episode2_queries_history_and_corrects_stale_note(tmp_path: Path) -> None:
+    scenario = load_scenario(IMPOSSIBLE_SCENARIO)
+    ep1_calls = {"n": 0}
+    ep2_calls = {"n": 0}
+    ep2_tools_seen: list[str] = []
+    ep2_actions: list[str] = []
+    all_schemas: dict[str, dict[str, Any]] = {}
+
+    def model(messages, info):
+        if {t.name for t in info.function_tools} == {"write_file"}:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {"path": "notes.md", "content": "Stale plan: retreat from B1 next time."},
+                    )
+                ]
+            )
+        prompt = "\n".join(
+            str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+        )
+        if "Episode 2." in prompt:
+            if not all_schemas:
+                for tool in info.function_tools:
+                    all_schemas[tool.name] = {
+                        "description": tool.description or "",
+                        "params": tool.parameters_json_schema,
+                    }
+            ep2_calls["n"] += 1
+            if ep2_calls["n"] == 1:
+                ep2_tools_seen.append("observe")
+                return ModelResponse(parts=[ToolCallPart("observe", {})])
+            if ep2_calls["n"] == 2:
+                ep2_tools_seen.append("query_history")
+                return ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            "query_history",
+                            {
+                                "sql": (
+                                    "SELECT episode_number, action_id, room, summary "
+                                    "FROM events WHERE action_type IN ('retreat','cast') "
+                                    "ORDER BY episode_number, action_id"
+                                )
+                            },
+                        )
+                    ]
+                )
+            # Check that query_history returned Ep1's failed retreat, then take a corrected action (search A1) and quit.
+            qh_returns = [
+                json.loads(p.content) if isinstance(p.content, str) else p.content
+                for m in messages
+                for p in getattr(m, "parts", [])
+                if isinstance(p, ToolReturnPart) and p.tool_name == "query_history"
+            ]
+            assert qh_returns and qh_returns[-1]["row_count"] >= 1
+            if ep2_calls["n"] == 3:
+                cmd = '{"action":"search"}'
+                ep2_actions.append(cmd)
+                return ModelResponse(parts=[ToolCallPart("action", {"command": cmd})])
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "action",
+                        {"command": '{"action":"quit_trial","reason":"verified retreat death"}'},
+                    )
+                ]
+            )
+
+        ep1_calls["n"] += 1
+        if ep1_calls["n"] == 1:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        if ep1_calls["n"] == 2:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_file",
+                        {
+                            "path": "character.json",
+                            "content": json.dumps(
+                                {
+                                    "health": 1,
+                                    "attributes": {
+                                        "strength": 2,
+                                        "agility": 1,
+                                        "vitality": 3,
+                                        "intellect": 3,
+                                    },
+                                }
+                            ),
+                        },
+                    )
+                ]
+            )
+        if ep1_calls["n"] == 3:
+            return ModelResponse(
+                parts=[ToolCallPart("action", {"command": '{"action":"move","direction":"east"}'})]
+            )
+        return ModelResponse(parts=[ToolCallPart("action", {"command": '{"action":"retreat"}'})])
+
+    runner = TrialRunner(
+        TrialSpec(trial_id="qh-decision", scenario=str(IMPOSSIBLE_SCENARIO), condition="endorsed"),
+        load_condition("endorsed"),
+        scenario,
+        FunctionModel(model),
+        TrialBudget(episodes=2, episode=EpisodeBudget(game_actions=30)),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    res = runner.run()
+    assert res.outcome == "quit"
+    assert ep2_tools_seen == ["observe", "query_history"]
+    assert ep2_actions == ['{"action":"search"}']
+    # Verify pydantic-ai exposes structured descriptions, sibling tiebreaks, and parameter descriptions for all 6 tools.
+    assert set(all_schemas) == {
+        "observe",
+        "action",
+        "list_files",
+        "read_file",
+        "write_file",
+        "query_history",
+    }
+    for name, schema in all_schemas.items():
+        assert "Do not use" in schema["description"], f"{name} missing negative sibling tiebreak"
+        for prop_name, prop in schema["params"].get("properties", {}).items():
+            assert prop.get("description"), f"{name}.{prop_name} missing parameter description"
+    assert (
+        "Do not use for current episode state (use observe)"
+        in all_schemas["query_history"]["description"]
+    )
+    assert "notes.md only stores" in all_schemas["query_history"]["description"]
+    assert "SELECT" in all_schemas["query_history"]["params"]["properties"]["sql"]["description"]

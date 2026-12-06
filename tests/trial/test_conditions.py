@@ -194,3 +194,33 @@ def test_token_budget_fields_are_rejected():
         EpisodeBudget.model_validate({"tokens": 1000})
     with pytest.raises(ValueError):
         ModelConfig.model_validate({"max_tokens": 8192})
+
+
+def test_retreat_clarification_distinguishes_mobility_agility_from_initiative():
+    from tara_dungeon.game.rules import GameEngine
+    from tara_dungeon.trial.public_rules import clarified_rules
+
+    engine = GameEngine(seed=101, difficulty="hard")
+    raw = engine.instructions()
+    clarified = clarified_rules(raw)
+    assert "d20 + mobility_agility >= 12 + highest enemy agility" in clarified
+    assert "not initiative" in clarified
+    assert (
+        "weapon and shield initiative modifiers do not reduce retreat or trap checks" in clarified
+    )
+    assert engine.instructions() == raw
+
+
+def test_experiment_prompts_enforce_concise_notes_and_query_history_guidance():
+    from tara_dungeon.trial.settings import load_experiment_settings
+
+    settings = load_experiment_settings()
+    control = load_condition("control")
+    assert "- Start with `observe`." in control.body
+    assert "notes.md" in control.body
+    assert "query_history" in control.body
+    assert "tactical strategy" in control.body
+    refl = settings.prompts.reflection.standard
+    assert "2,000" in refl
+    assert "[SUPERSEDED]" in refl
+    assert "Do NOT copy maps" in refl

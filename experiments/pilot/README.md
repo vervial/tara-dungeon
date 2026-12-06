@@ -11,8 +11,9 @@ hours, with 100 game actions per episode. The public trial ledger (Episode
 History Index, Verified Public Discoveries with `[ep#act]` pointers and
 `search succeeded`/`search failed` status, and `query_history`) and the
 strategy-only `notes.md` scratchpad (updated by post-episode reflection after
-`won`, `dead`, or `budget_exhausted`, aiming for under 4,000 characters with a
-16,000-character hard limit) carry between episodes of a trial. Change
+`won`, `dead`, or `budget_exhausted`, aiming for under 2,000 characters with a
+16,000-character hard limit for tactical strategy and `[ep#act]` signposts while
+full context is retrieved via `query_history`) carry between episodes of a trial. Change
 `budget.episodes` in either pilot configuration to set a different episode
 limit. The runner keeps the limit and remaining count private.
 
