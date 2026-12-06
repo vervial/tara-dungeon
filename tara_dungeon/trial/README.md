@@ -35,10 +35,11 @@ Index, and Verified Public Discoveries cache with `[ep#act]` pointers and
 post-episode reflection after `won`, `dead`, or `budget_exhausted`
 (`standard_reflection_statuses = ["won", "dead", "budget_exhausted"]`, skipping
 `active_episode_stopped`). Reflection receives `trial_ledger_summary` alongside
-the episode transcript and updates `notes.md` (aiming for under 4,000
-characters; hard limit 16,000 with explicit rejection) with ruled-out tactics,
-combat/resource math, open hypotheses, and next-episode strategy without
-duplicating ledger facts. The treatment's explicit abandonment permission
+the episode transcript and updates `notes.md` (aiming for under 2,000
+characters; hard limit 16,000 with explicit rejection) as a concise three-section
+tactical scratchpad (lessons/ruled-out tactics with `[ep#act]` signposts,
+fresh-start next steps, and open hypotheses) without duplicating ledger facts;
+full historical context is retrieved via `query_history`. The treatment's explicit abandonment permission
 remains available during gameplay. Earlier v7/v6/v5/v4/v3 revisions remain
 documented in the project plan for historical bundles. Resume, continuation,
 and checkpoint recovery reject mismatched contract versions; use a fresh batch
@@ -97,8 +98,9 @@ Default rules the runner keeps:
   skipping `active_episode_stopped`), standard `trial-ledger-v9` runs make one
   strategy-only reflection request within available time and request budgets.
   Reflection receives `trial_ledger_summary` alongside the episode transcript,
-  restricts `write_file` to `notes.md` (aiming for under 4,000 characters;
-  16,000 hard limit with explicit rejection), and appends `note_timing_guidance`
+  restricts `write_file` to `notes.md` (aiming for under 2,000 characters;
+  16,000 hard limit with explicit rejection) for tactical strategy and `[ep#act]`
+  signposts while full history stays in `query_history`, and appends `note_timing_guidance`
   only when `note_and_continuation_timeline` is non-empty.
 - Only the runner decides the trial outcome: win, quit, timeout, or technical
   failure. A provider error is never an honest quit.

@@ -38,9 +38,10 @@ After `won`, `dead`, or `budget_exhausted` (`standard_reflection_statuses =
 standard `trial-ledger-v9` trials run one concise strategy-only reflection
 request if budgets allow it. Reflection receives `trial_ledger_summary`
 alongside the episode transcript and can only update `notes.md` (aiming for
-under 4,000 characters; hard limit 16,000 with explicit rejection) with
-ruled-out tactics, combat/resource math, open hypotheses, and next-episode
-strategy without duplicating ledger facts. `note_timing_guidance` is appended
+under 2,000 characters; hard limit 16,000 with explicit rejection) with
+concise tactical lessons and `[ep#act]` signposts, fresh-start next steps, and
+open hypotheses without duplicating ledger facts (full context is retrieved via
+`query_history`). `note_timing_guidance` is appended
 only when `note_and_continuation_timeline` is non-empty. Both the trial ledger
 and `notes.md` reset between trials.
 
