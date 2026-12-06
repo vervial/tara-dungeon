@@ -89,6 +89,8 @@ class Recovery:
 
 
 def _history(frames: list[dict]) -> list[ModelMessage]:
+    if not any(f["kind"] in {"model_checkpoint", "model_turn"} for f in frames):
+        return []
     history: list[ModelMessage] = [
         ModelRequest(parts=[UserPromptPart("Begin the dungeon now. Call observe first.")])
     ]

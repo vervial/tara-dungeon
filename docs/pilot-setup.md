@@ -70,8 +70,8 @@ settings below apply to the separate NVIDIA connectivity test.
 |---|---|---|
 | Python | 3.13.18; supported range `>=3.13,<3.14` | Installed through mise |
 | Pydantic AI | `pydantic-ai-slim[openrouter]==2.71.0` | Locked through uv |
-| Langfuse SDK | 5.2.0 | Locked through uv |
-| Langfuse server | 4.83.0 | Local Docker Compose, images pinned by digest |
+| Langfuse SDK | 5.3.0 | Locked through uv |
+| Langfuse server | 4.94.0 | Local Docker Compose, images pinned by digest |
 | Firecracker | 1.18.0, official archive checksum checked | Development binary in ignored state directory |
 | Guest kernel | Linux 6.1.188, dated official CI artifact | SHA-256 checked by the setup script |
 | Guest userspace | Python 3.13.18 slim plus locked dependencies | Built with Docker and uv; no pip |

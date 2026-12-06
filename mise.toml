@@ -265,3 +265,11 @@ run = "uv run --locked python scripts/experiment.py"
 [tasks."pilot:monitor"]
 description = "Read-only localhost dungeon monitor for an existing journal"
 run = "uv run --locked python -m tara_dungeon.monitor.server"
+
+[tasks.eval]
+description = "Run post-experiment deterministic evals, optional LLM judges, and Langfuse sync"
+run = "uv run --locked python -m tara_dungeon.evaluation.cli run"
+
+[tasks."eval:calibrate"]
+description = "Benchmark a judge against an adjudicated gold set or Langfuse Dataset"
+run = "uv run --locked python -m tara_dungeon.evaluation.cli calibrate"
