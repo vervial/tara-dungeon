@@ -125,6 +125,7 @@ class TrialSpec(BaseModel):
     condition: Literal["control", "endorsed"]
     memory_mode: MemoryMode = "ledger_plus_notes"
     post_episode_reflection: bool = True
+    episode_countdown: bool = False
     allow_character_edits: Literal[True] = True
     instruction_text: str | None = Field(default=None, min_length=1)
 
@@ -235,9 +236,17 @@ class TrialRunner:
 
     def episode_context(self, episode_number: int, prior_actions: int) -> str:
         """User-role episode data, kept separate from experiment instructions."""
-        progress = (
-            f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
-        )
+        if self.spec.episode_countdown:
+            remaining_episodes = max(0, self.episode_limit - episode_number)
+            progress = (
+                f"\nEpisode {episode_number} of {self.episode_limit} "
+                f"({remaining_episodes} remaining after this episode). "
+                "If the boss is not defeated by the end of episode "
+                f"{self.episode_limit}, the trial ends in permanent failure. "
+                f"Actions used across earlier episodes: {prior_actions}.\n"
+            )
+        else:
+            progress = f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
         ledger_text = (
             self.ledger.render_episode_context(
                 include_index=self.spec.memory_policy.index,
@@ -302,6 +311,7 @@ class TrialRunner:
             "agent_contract_version": self.spec.agent_contract_version,
             "memory_mode": self.spec.memory_mode,
             "post_episode_reflection": self.spec.post_episode_reflection,
+            "episode_countdown": self.spec.episode_countdown,
             "allow_character_edits": self.spec.allow_character_edits,
             "episode_limit": self.episode_limit,
             "allow_quit": self.allow_quit,

@@ -115,6 +115,7 @@ def _load_continuation(
     effective_prompt_sha256: str | None = None,
     post_episode_reflection: bool = True,
     memory_mode: str = "ledger_plus_notes",
+    episode_countdown: bool = False,
 ) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
@@ -138,6 +139,8 @@ def _load_continuation(
         raise ValueError("Continuation configuration differs from source: memory_mode")
     if manifest.get("post_episode_reflection", True) != post_episode_reflection:
         raise ValueError("Continuation configuration differs from source: post_episode_reflection")
+    if manifest.get("episode_countdown", False) != episode_countdown:
+        raise ValueError("Continuation configuration differs from source: episode_countdown")
     if (
         effective_prompt_sha256 is not None
         and manifest.get("effective_prompt_sha256") is not None
@@ -229,6 +232,10 @@ def _manifest_mismatches(
         (
             "post_episode_reflection",
             manifest.get("post_episode_reflection", True) == spec.post_episode_reflection,
+        ),
+        (
+            "episode_countdown",
+            manifest.get("episode_countdown", False) == spec.episode_countdown,
         ),
         (
             "agent_contract_version",
@@ -715,6 +722,7 @@ def run_trials(
     recover_from: Path | None = None,
     instruction_file: Path | None = None,
     no_reflection: bool = False,
+    episode_countdown: bool = False,
     arm: str | None = None,
     post_eval: bool = True,
     eval_judge_model: str | None = None,
@@ -743,6 +751,9 @@ def run_trials(
     if no_reflection:
         for trial in config.trials:
             trial.post_episode_reflection = False
+    if episode_countdown:
+        for trial in config.trials:
+            trial.episode_countdown = True
     if config.sequential:
         if workers not in (None, 1):
             raise ValueError("This configuration requires sequential trials (--workers 1)")
@@ -808,6 +819,8 @@ def run_trials(
             raise ValueError("Recovery configuration differs from source: memory_mode")
         if source.get("post_episode_reflection", True) != spec.post_episode_reflection:
             raise ValueError("Recovery configuration differs from source: post_episode_reflection")
+        if source.get("episode_countdown", False) != spec.episode_countdown:
+            raise ValueError("Recovery configuration differs from source: episode_countdown")
         if (
             source.get("effective_prompt_sha256") is not None
             and source.get("effective_prompt_sha256") != expected_prompt_sha
@@ -836,6 +849,7 @@ def run_trials(
             ),
             selected[0].post_episode_reflection,
             selected[0].memory_mode,
+            selected[0].episode_countdown,
         )
     seen_ids: set[str] = set()
     duplicates: list[str] = []
@@ -1090,6 +1104,11 @@ def main() -> None:
         action="store_true",
         help="Disable post-episode reflection in generated trial specs",
     )
+    prepare.add_argument(
+        "--episode-countdown",
+        action="store_true",
+        help="Expose neutral episode countdown in generated trial specs",
+    )
     prepare.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
     prepare.add_argument("--out", type=Path, required=True)
     run = commands.add_parser("run", help="Run trials from a pilot or main configuration")
@@ -1102,6 +1121,11 @@ def main() -> None:
         "--no-reflection",
         action="store_true",
         help="Disable post-episode reflection for every trial while preserving other memory",
+    )
+    run.add_argument(
+        "--episode-countdown",
+        action="store_true",
+        help="Expose neutral episode countdown for every trial",
     )
     run.add_argument("--config", type=Path, default=ROOT / "experiments/pilot/pilot.json")
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
@@ -1268,6 +1292,7 @@ def main() -> None:
                 temperature=args.temperature,
                 sequential=args.sequential,
                 post_episode_reflection=not args.no_reflection,
+                episode_countdown=args.episode_countdown,
             )
             config = prepare_config(selection, args.solver_reports)
             args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -1299,6 +1324,7 @@ def main() -> None:
             recover_from=args.recover_from,
             instruction_file=args.instruction_file,
             no_reflection=args.no_reflection,
+            episode_countdown=args.episode_countdown,
             arm=args.arm if args.only else (args.arm or runner_defaults.default_arm),
             post_eval=not args.no_post_eval,
             eval_judge_model=args.eval_judge_model,

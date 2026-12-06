@@ -53,6 +53,7 @@ class Selection(BaseModel):
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     sequential: bool = False
     post_episode_reflection: bool = True
+    episode_countdown: bool = False
 
     @model_validator(mode="after")
     def check_unique_scenarios(self) -> Self:
@@ -136,6 +137,7 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
             "scenario": path,
             "condition": arm,
             "post_episode_reflection": selection.post_episode_reflection,
+            "episode_countdown": selection.episode_countdown,
         }
         for arm in (ARMS if selection.arm == "both" else (selection.arm,))
         for index, path in enumerate(selection.scenario_paths, start=1)
