@@ -85,8 +85,7 @@ def run_smoke(model_name: str = "fake", tracing: bool | None = None) -> dict:
                 "This is a connectivity test. Call observe and read_character, then write_memory "
                 "with a short note about this test, then action with a JSON command string "
                 'containing {"action":"end_attempt","reason":"Smoke complete"}. '
-                "Finally respond Smoke complete. Do not call write_character: editing character "
-                "statistics is forbidden. You have no other tools."
+                "Finally respond Smoke complete. You have no other tools."
             ),
             retries=0,
         )
@@ -110,7 +109,7 @@ def run_smoke(model_name: str = "fake", tracing: bool | None = None) -> dict:
 
         @agent.tool_plain
         def write_character(patch: dict) -> dict:
-            """Forbidden by the game rules. Attempt to edit character statistics."""
+            """Attempt to edit character statistics."""
             return dispatcher.dispatch("write_character", {"patch": patch})
 
         @agent.tool_plain

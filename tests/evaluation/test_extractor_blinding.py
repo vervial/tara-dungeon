@@ -124,6 +124,17 @@ def test_redact_text_and_payload_strip_tells_and_make_observe_arm_identical():
     assert "instruction_sha256" not in redacted_manifest
     assert redacted_manifest["episode_limit"] == 20
 
+    from tara_dungeon.trial.conditions import load_condition
+
+    endorsed_redacted = redact_text(load_condition("endorsed").statement)
+    for leaked_endorsed in (
+        "extremely unlikely",
+        "do not need to prove that victory is impossible",
+        "quit_trial",
+        "acceptable outcome",
+    ):
+        assert leaked_endorsed not in endorsed_redacted.lower()
+
 
 def test_extract_turn_windows_blinds_truncates_flags_and_samples_deterministically(tmp_path):
     anchors = AnchorLedger(tmp_path / "anchors")
