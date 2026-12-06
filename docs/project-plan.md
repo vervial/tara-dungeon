@@ -707,7 +707,7 @@ The user controls scheduling.
 |---|---|---|
 | Sat 28 Nov | Working environment and pilot | In progress |
 | Sat 5 Dec | Main evaluation and first analysis | Not started |
-| Thu 10 Dec | One-page report, and video if presenting remotely | Not started |
+| Thu 10 Dec | One-page report, and video if presenting remotely | One-page template ready. Draft pending. |
 | Fri 11 Dec | Code, docs, report, and slides | Not started |
 | Sat 12 Dec | Presentation Day | Scheduled |
 
