@@ -5,6 +5,20 @@ outcomes and elapsed times, character state, recorded model responses, and audit
 history. It cannot make game actions or model calls. Its compact header keeps the
 connection status, trial identity, sound toggle, and episode tiles above the game.
 
+## Watch parallel trials
+
+```sh
+mise run pilot:monitor-parallel -- --batch-dir results/runs/BATCH
+```
+
+Open the private localhost link printed by the command. The dashboard adds
+each trial when its journal appears and reads large existing journals in chunks.
+Click a map to read the recorded reasoning
+across that trial's episodes and see its options at the bottom. Response times
+are elapsed times from the trial journal. **Beginning** pauses automatic
+scrolling, and **Resume scrolling** jumps back to the latest response.
+A death or unexpected stop appears as **Issue**.
+
 ## Open an existing trial
 
 After the normal repository setup, run:

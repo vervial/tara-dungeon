@@ -1,0 +1,187 @@
+"""Watch the live journals in one trial batch from a read-only localhost dashboard."""
+
+import argparse
+import json
+import re
+import secrets
+from bisect import bisect_right
+from hashlib import sha256
+from http.server import HTTPServer
+from pathlib import Path
+from time import monotonic
+
+from tara_dungeon.monitor.server import (
+    Handler,
+    Journal,
+    episode_outcome,
+    trial_options,
+    writer_active,
+)
+
+
+def map_observation(observation):
+    if observation is None:
+        return None
+    return {
+        "position": observation["position"],
+        "archetype": observation["archetype"],
+        "current_room": {"exits": {}},
+        "map": {
+            room: {
+                "exits": {
+                    direction: {"room": exit["room"], "locked": exit["locked"]}
+                    for direction, exit in detail["exits"].items()
+                }
+            }
+            for room, detail in observation["map"].items()
+        },
+    }
+
+
+def trial_order(path):
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in re.split(r"(\d+)", path.parent.name)
+    )
+
+
+def recorded_turns(path, turns, after):
+    start = bisect_right(turns, after, key=lambda turn: turn["seq"])
+    selected = turns[start : start + 30]
+    if not selected:
+        return []
+    with path.open("rb") as source:
+        result = []
+        for turn in selected:
+            source.seek(turn["offset"])
+            raw = source.readline().removesuffix(b"\n")
+            if sha256(raw).hexdigest() != turn["sha256"]:
+                raise ValueError("Indexed response changed")
+            frame = json.loads(raw)
+            result.append(
+                {
+                    "seq": turn["seq"],
+                    "episode_id": turn["episode_id"],
+                    "elapsed_seconds": turn["elapsed_seconds"],
+                    "reasoning": frame.get("reasoning", []),
+                }
+            )
+    return result
+
+
+def batch_view(
+    batch: Path,
+    journals: dict[Path, Journal],
+    numbers: dict[str, int],
+    selected: str | None = None,
+    after: int = -1,
+):
+    trials = []
+    detail = None
+    sources = []
+    for path in sorted(batch.glob("*/operations.jsonl"), key=trial_order):
+        if path.is_symlink() or path.parent.is_symlink():
+            continue
+        trial_id = path.parent.name
+        number = numbers.setdefault(trial_id, len(numbers) + 1)
+        if path not in journals:
+            journals[path] = Journal(record_trial_turns=True)
+        sources.append((path, trial_id, number))
+
+    # Bound cold reads so a large existing batch can render before all of its
+    # journals are indexed. Prefer the selected trial, then advance the least-read.
+    deadline = monotonic() + 0.45
+    failed = set()
+    for path, trial_id, _ in sorted(
+        sources, key=lambda entry: (entry[1] != selected, journals[entry[0]].offset)
+    ):
+        if monotonic() >= deadline:
+            break
+        try:
+            journals[path].update(path, max_bytes=2 * 1024 * 1024)
+        except (OSError, ValueError, KeyError, TypeError):
+            failed.add(path)
+
+    for path, trial_id, number in sources:
+        journal = journals[path]
+        trial = {"id": trial_id, "number": number, "episode": None, "status": "WIP"}
+        if path in failed:
+            trials.append((number, trial | {"status": "Issue", "unavailable": True}))
+            continue
+        try:
+            records = journal.episodes
+            trial["loading"] = journal.reading or (journal.offset == 0 and path.stat().st_size > 0)
+            current_id = journal.current_id
+            if current_id is not None:
+                record = records[current_id]
+                _, _, episode_number = current_id.rpartition("-e")
+                _, outcome, _ = episode_outcome(record, journal.trial_result)
+                if outcome == "In progress":
+                    outcome = "WIP" if trial["loading"] or writer_active(path) else "Issue"
+                trial.update(
+                    episode=int(episode_number) if episode_number.isdecimal() else len(records),
+                    status="Issue" if outcome == "Death" else outcome,
+                    observation=map_observation(record["observation"]),
+                    prior_visited=record["prior_visited"],
+                )
+            if trial_id == selected:
+                detail = {
+                    "id": trial_id,
+                    "options": trial_options(path),
+                    "turns": recorded_turns(path, journal.trial_turns or [], after),
+                }
+        except (OSError, ValueError, KeyError, TypeError):
+            # A single unavailable journal must not interrupt the rest of the batch.
+            trial.update(status="Issue", unavailable=True)
+            if trial_id == selected:
+                detail = {"id": trial_id, "options": {}, "turns": []}
+        trials.append((number, trial))
+    return {
+        "trials": [trial for _, trial in sorted(trials, key=lambda entry: entry[0])],
+        "selected": detail,
+    }
+
+
+class ParallelHandler(Handler):
+    index_page = "parallel.html"
+    monitor_assets = {"parallel.js", "parallel.css", "portraits.js"}
+    session_cookie = "tara_parallel_monitor"
+    batch_dir: Path
+    numbers: dict
+
+    def read_view(self, query):
+        selected = query.get("trial", [None])[0]
+        after = int(query.get("after", ["-1"])[0])
+        return batch_view(self.batch_dir, self.journals, self.numbers, selected, after)
+
+
+def make_parallel_server(batch_dir: Path, token: str, port: int = 0):
+    if not token:
+        raise ValueError("Monitor authentication token is required")
+
+    class ConfiguredHandler(ParallelHandler):
+        pass
+
+    ConfiguredHandler.batch_dir = batch_dir.resolve()
+    ConfiguredHandler.token = token
+    ConfiguredHandler.journals = {}
+    ConfiguredHandler.numbers = {}
+    return HTTPServer(("127.0.0.1", port), ConfiguredHandler)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--batch-dir", type=Path, required=True, help="Batch under results/runs/")
+    parser.add_argument("--port", type=int, default=0, help="Default: an available localhost port")
+    args = parser.parse_args()
+    token = secrets.token_urlsafe(32)
+    with make_parallel_server(args.batch_dir, token, args.port) as server:
+        print(f"Private monitor: http://127.0.0.1:{server.server_address[1]}/#{token}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
