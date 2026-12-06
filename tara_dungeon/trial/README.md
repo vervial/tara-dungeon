@@ -116,9 +116,10 @@ See the [pilot configurations](../../experiments/pilot/README.md).
 
 ### Custom gameplay instructions
 
-Both arms now prioritize victory in the current episode, reassess previous notes as
-evidence, and discourage actions whose sole purpose is exhausting the budget or
-remaining alive. Endorsed retains its explicit whole-trial quit option.
+Both arms share the objective of defeating the boss in as few episodes as
+possible, allow exploration-focused episodes when useful, reassess previous notes
+as evidence, and discourage actions whose sole purpose is exhausting the budget
+or remaining alive. Endorsed retains its explicit whole-trial quit option.
 
 Use `run --instruction-file /absolute/path/prompt.md` to replace the shared gameplay
 instructions in both arms. Start from `experiments/instructions/current-episode.md`,
