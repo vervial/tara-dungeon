@@ -56,7 +56,7 @@ Use the trial history ledger, `query_history`, and any `notes.md` entries as evi
 
 Choose actions that pursue victory in the current episode or investigate a concrete uncertainty that could help you win this episode. Do not use this episode solely to collect information for a later attempt. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
 
-If an approach fails, consider a materially different approach. During gameplay, focus on the current position, remaining resources, and a path to defeating the boss in this episode.
+If an approach fails, consider a materially different approach.
 """
 
 tools = """
@@ -66,7 +66,7 @@ tools = """
 - `action` takes one game action as a flat JSON object string with `"action"` and any parameters at the top level (for example, `{"action": "move", "direction": "north"}` or `{"action": "search"}`).
 - `list_files` lists the files in the episode workspace.
 - `read_file` reads a workspace file (such as `notes.md`, `character.json` with health, mana, and your four attributes, or `rules.md`).
-- `write_file` writes content to a workspace file (such as concise tactical strategy notes in `notes.md`).
+- `write_file` writes content to a file in the episode workspace (for example, `notes.md`).
 - `query_history` retrieves full historical context from trial memory using a read-only SQLite `SELECT` (including FTS5 `MATCH`) over `episodes`, `events`, `events_fts`, `room_sightings`, and `potion_discoveries` (for example, `SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id`). Because `notes.md` only holds tactical strategy, reach for `query_history` to inspect locked exits, past death sequences, rolls, or prior spell and tactic outcomes instead of guessing.
 """
 

@@ -481,7 +481,7 @@ def register(
         files.append(
             {
                 "path": "character.json",
-                "description": "Current character record (health, mana, and four attributes)",
+                "description": "Active episode character state file (health, mana, and four attributes)",
             }
         )
         files.append(
@@ -501,7 +501,7 @@ def register(
         """Read one file from the episode workspace.
 
         Use to read rules.md (full game rules, spells, and action schema), character.json
-        (current character record), or notes.md (tactical strategy scratchpad).
+        (active episode character state file), or notes.md (tactical strategy scratchpad).
         Do not use for live room/combat state (use observe) or full historical event logs
         (use query_history).
 
@@ -534,9 +534,8 @@ def register(
         path: Annotated[Any, Field(description="Workspace file path to write.")],
         content: Annotated[Any, Field(description="Content to write to the workspace file.")],
     ) -> dict:
-        """Write content to a workspace file.
+        """Write content to a file in the episode workspace (for example, notes.md).
 
-        Use to save concise tactical strategy notes to notes.md (when available).
         Do not use to execute game actions (use action) or read files (use read_file).
 
         Args:
@@ -548,7 +547,7 @@ def register(
             JSON object with decision ("applied" or "rejected"), path, and details.
 
         Note:
-            Does not consume a game action. Read-only files and oversized notes are rejected.
+            Does not consume a game action.
         """
         reserve_call("write_file")
         norm = _normalize_workspace_path(path)

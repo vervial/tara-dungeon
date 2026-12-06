@@ -51,8 +51,8 @@ def test_prompt_describes_every_tool_in_both_arms():
             not in prompt
         )
         assert (
-            "`write_file` writes content to a workspace file "
-            "(such as concise tactical strategy notes in `notes.md`)." in prompt
+            "`write_file` writes content to a file in the episode workspace (for example, `notes.md`)."
+            in prompt
         )
         assert "E5" not in prompt
 
