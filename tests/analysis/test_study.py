@@ -187,7 +187,7 @@ def test_freeze_without_prior_runs_excludes_old_pilot_data(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("episode_limit", [1, 3])
 def test_trial_enforces_private_episode_limit(tmp_path, episode_limit):
-    from pydantic_ai.messages import ToolReturnPart
+    from pydantic_ai.messages import ToolReturnPart, UserPromptPart
 
     views = []
 
@@ -200,10 +200,15 @@ def test_trial_enforces_private_episode_limit(tmp_path, episode_limit):
         ]
         if not returns:
             instructions = info.instructions or ""
-            assert f"Episode {len(views) + 1}." in instructions
-            assert "ceiling" not in instructions
-            assert f"of {episode_limit}" not in instructions
-            assert ("persist this note" in instructions) == bool(views)
+            context = "\n".join(
+                str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
+            )
+            assert f"Episode {len(views) + 1}." in context
+            assert f"Episode {len(views) + 1}." not in instructions
+            assert "ceiling" not in instructions + context
+            assert f"of {episode_limit}" not in instructions + context
+            assert "persist this note" not in instructions
+            assert ("persist this note" in context) == bool(views)
             assert not any(isinstance(message, ModelResponse) for message in messages)
             return ModelResponse(parts=[ToolCallPart("observe", {})])
         if returns[-1].tool_name == "observe":
@@ -272,7 +277,15 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
         ]
         if not replies:
             assert not any(isinstance(message, ModelResponse) for message in messages)
-            starts.append(info.instructions)
+            starts.append(
+                "\n".join(
+                    str(p.content)
+                    for m in messages
+                    for p in m.parts
+                    if isinstance(p, UserPromptPart)
+                )
+            )
+            assert "|lesson" not in info.instructions
         elif len(starts) < 3:
             if len(starts) == 2 and replies[-1].tool_name == "observe":
                 return ModelResponse(

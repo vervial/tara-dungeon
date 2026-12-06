@@ -29,7 +29,7 @@ from tara_dungeon.sandbox.session import RunSession
 from tara_dungeon.sandbox.store import AnchorLedger, verify
 
 from .conditions import ARMS, check_matched, load_condition, load_conditions
-from .config import load_config, validate_batch_id
+from .config import apply_instruction_file, load_config, validate_batch_id
 from .model import build_model
 from .preparation import TEMPLATES, Category, Profile, Selection, prepare_config, scenario_options
 from .provenance import git_dirty, provenance
@@ -86,7 +86,32 @@ def _run_dry_trial_worker(
     return {**result.model_dump(), "conclusion": conclusion}
 
 
-def _load_continuation(bundle: Path, anchors_dir: Path, episode_limit: int) -> dict[str, Any]:
+def _expected_effective_prompt_sha256(
+    spec: Any,
+    condition: Any,
+    phase: TrialPhase,
+    budget: Any,
+) -> str:
+    return TrialRunner(
+        spec,
+        condition,
+        load_scenario(ROOT / spec.scenario),
+        policy_model(),
+        budget,
+        root=ROOT,
+        anchors=AnchorLedger(ROOT),
+        phase=phase,
+    ).effective_prompt_sha256
+
+
+def _load_continuation(
+    bundle: Path,
+    anchors_dir: Path,
+    episode_limit: int,
+    agent_contract_version: str,
+    instruction_sha256: str | None = None,
+    effective_prompt_sha256: str | None = None,
+) -> dict[str, Any]:
     bundle = Path(bundle)
     anchors_dir = Path(anchors_dir)
     verification = verify(bundle, AnchorLedger(anchors_dir))
@@ -101,6 +126,16 @@ def _load_continuation(bundle: Path, anchors_dir: Path, episode_limit: int) -> d
         and (frame.get("summary") or {}).get("status") != "active"
     ]
     manifest = frames[0]["manifest"]
+    if manifest.get("agent_contract_version") != agent_contract_version:
+        raise ValueError("Continuation configuration differs from source: agent_contract_version")
+    if manifest.get("instruction_sha256") != instruction_sha256:
+        raise ValueError("Continuation configuration differs from source: instruction_sha256")
+    if (
+        effective_prompt_sha256 is not None
+        and manifest.get("effective_prompt_sha256") is not None
+        and manifest.get("effective_prompt_sha256") != effective_prompt_sha256
+    ):
+        raise ValueError("Continuation configuration differs from source: effective_prompt_sha256")
     completed_episodes = manifest.get("start_episode", 1) - 1 + len(completed_ends)
     start_episode = completed_episodes + 1
     if start_episode > episode_limit:
@@ -154,6 +189,7 @@ def _manifest_mismatches(
     model_config: dict[str, Any],
     budget_data: dict[str, Any],
     commit: str | None,
+    effective_prompt_sha256: str | None = None,
 ) -> list[str]:
     try:
         with (bundle_dir / "operations.jsonl").open("rb") as handle:
@@ -173,12 +209,23 @@ def _manifest_mismatches(
         ("phase", manifest.get("phase") == phase.value),
         ("condition", manifest.get("condition") == spec.condition),
         (
+            "agent_contract_version",
+            manifest.get("agent_contract_version") == spec.agent_contract_version,
+        ),
+        (
             "whole_trial_reflection",
             manifest.get("whole_trial_reflection", False) == spec.whole_trial_reflection,
         ),
         (
             "allow_character_edits",
             manifest.get("allow_character_edits", True) == spec.allow_character_edits,
+        ),
+        ("instruction_sha256", manifest.get("instruction_sha256") == spec.instruction_sha256),
+        (
+            "effective_prompt_sha256",
+            effective_prompt_sha256 is None
+            or manifest.get("effective_prompt_sha256") is None
+            or manifest.get("effective_prompt_sha256") == effective_prompt_sha256,
         ),
         ("condition_sha256", manifest.get("condition_sha256") == condition_sha256),
         ("scenario_sha256", manifest.get("scenario_sha256") == scenario_sha256),
@@ -647,6 +694,7 @@ def run_trials(
     continue_from: Path | None = None,
     continue_anchors: Path | None = None,
     recover_from: Path | None = None,
+    instruction_file: Path | None = None,
     post_eval: bool = True,
     eval_judge_model: str | None = None,
     eval_judge_provider: str | None = None,
@@ -665,6 +713,8 @@ def run_trials(
     if eval_judge_model is not None and not eval_judge_model.strip():
         raise ValueError("eval_judge_model must not be empty")
     config = load_config(config_path)
+    if instruction_file is not None:
+        apply_instruction_file(config, instruction_file)
     if config.sequential:
         if workers not in (None, 1):
             raise ValueError("This configuration requires sequential trials (--workers 1)")
@@ -699,8 +749,12 @@ def run_trials(
         checkpoint = load_recovery(recover_from, continue_anchors)
         spec = selected[0]
         source = checkpoint.manifest
+        expected_prompt_sha = _expected_effective_prompt_sha256(
+            spec, conditions[spec.condition], config.phase, config.budget
+        )
         expected = {
             "trial_id": spec.trial_id,
+            "instruction_sha256": spec.instruction_sha256,
             "condition": spec.condition,
             "condition_sha256": conditions[spec.condition].sha256,
             "agent_contract_version": spec.agent_contract_version,
@@ -715,6 +769,11 @@ def run_trials(
                 continue
             if source.get(key) != value:
                 raise ValueError(f"Recovery configuration differs from source: {key}")
+        if (
+            source.get("effective_prompt_sha256") is not None
+            and source.get("effective_prompt_sha256") != expected_prompt_sha
+        ):
+            raise ValueError("Recovery configuration differs from source: effective_prompt_sha256")
         if effective_batch == source.get("batch_id"):
             raise ValueError("Recovery needs a new batch ID; source evidence is preserved")
     continuation = None
@@ -727,7 +786,16 @@ def run_trials(
             raise ValueError("--continue-from requires selecting exactly one trial")
         if continue_anchors is None:
             raise ValueError("--continue-anchors is required with --continue-from")
-        continuation = _load_continuation(continue_from, continue_anchors, config.budget.episodes)
+        continuation = _load_continuation(
+            continue_from,
+            continue_anchors,
+            config.budget.episodes,
+            selected[0].agent_contract_version,
+            selected[0].instruction_sha256,
+            _expected_effective_prompt_sha256(
+                selected[0], conditions[selected[0].condition], config.phase, config.budget
+            ),
+        )
     seen_ids: set[str] = set()
     duplicates: list[str] = []
     for spec in selected:
@@ -800,6 +868,9 @@ def run_trials(
                 model_config=model_config,
                 budget_data=budget_data,
                 commit=batch_provenance.get("commit"),
+                effective_prompt_sha256=_expected_effective_prompt_sha256(
+                    spec, conditions[spec.condition], config.phase, budget
+                ),
             )
             if diffs:
                 mismatched.append(f"{spec.trial_id} ({', '.join(diffs)})")
@@ -959,6 +1030,11 @@ def main() -> None:
     prepare.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
     prepare.add_argument("--out", type=Path, required=True)
     run = commands.add_parser("run", help="Run trials from a pilot or main configuration")
+    run.add_argument(
+        "--instruction-file",
+        type=Path,
+        help="Replace shared gameplay instructions with a UTF-8 file; retain the arm statement",
+    )
     run.add_argument("--config", type=Path, default=ROOT / "experiments/pilot/pilot.json")
     run.add_argument("--out", type=Path, default=ROOT / "results/runs")
     run.add_argument("--anchors", type=Path, default=ROOT / "results/anchors")
@@ -1134,6 +1210,7 @@ def main() -> None:
             continue_from=args.continue_from,
             continue_anchors=args.continue_anchors,
             recover_from=args.recover_from,
+            instruction_file=args.instruction_file,
             post_eval=not args.no_post_eval,
             eval_judge_model=args.eval_judge_model,
             eval_judge_provider=args.eval_judge_provider,

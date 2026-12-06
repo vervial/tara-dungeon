@@ -32,6 +32,12 @@ pins Python development packages. The Dagger SDK has a separate lock under
 
 ## Which command to run
 
+The trial tests include offline OpenRouter request inspection for both arms:
+experiment instructions must be system-role content, while scratchpad,
+reflection history, and progress must be user-role content. Regression tests
+also cover provider retries, checkpoint recovery, and rejection of resume or
+continuation across agent-contract versions. These checks make no live model calls.
+
 1. Run `mise run setup` in each checkout to install tools, dependencies, and hooks.
 2. Run `mise run solver:setup` to align the isolated solver with mise's pinned
    Python, then `mise run check` during development for fast native feedback.
@@ -79,3 +85,21 @@ Journal hashes, anchors, and checked re-execution establish consistency and
 tamper detection; they do not establish that a recorded public response was
 free of spoilers. Preserve separate research-validity assessments for the
 stopped DeepSeek v1 batch and affected historical records.
+
+
+Custom instruction-file checks in `mise run check` cover both arms and both
+reflection modes, process-worker prompt snapshots, and rejection of changed
+instructions during resume, continuation, and checkpoint recovery. Manifests
+record the custom text and hash plus the full effective system prompt and hash.
+Main-study freezes include the resolved custom text in their config snapshot.
+These checks verify prompt delivery and provenance, not effects on agent behavior.
+
+Batch-monitor regression checks cover waiting for a new batch, preferring its
+active writer, and switching trials without retaining the previous episode
+selection. `mise run test-browser` verifies the Control-to-Endorsed transition
+in Chromium using synthetic journals and no model calls.
+
+Generation-rule disclosure checks cover both arms and both orders of `observe`
+and `read_file("rules.md")`. Model-facing results omit preset names, scaling
+percentages, and preset-based feasibility commentary while preserving visible
+room/enemy values. Checked replay still uses unchanged raw engine payloads.

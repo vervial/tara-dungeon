@@ -112,10 +112,15 @@ def _build_sealed_trial(
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "Explored A1."})]
             )
 
-        instr = info.instructions or ""
+        user_context = "\n".join(
+            str(p.content)
+            for m in messages
+            for p in getattr(m, "parts", [])
+            if getattr(p, "part_kind", None) == "user-prompt"
+        )
         ep_num = 1
         for candidate in range(1, len(episodes_actions) + 1):
-            if f"Episode {candidate}." in instr:
+            if f"Episode {candidate}." in user_context:
                 ep_num = candidate
                 break
         if ep_num != ep_state["ep"]:

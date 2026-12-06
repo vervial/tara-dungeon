@@ -14,6 +14,25 @@ than starting another life. The journal records each `active_episode_stop`;
 the count survives provider retries and checkpoint recovery. Both conditions
 use this rule; permitted quits and terminal game outcomes remain valid.
 
+Gameplay system messages contain only experiment instructions, including the
+condition and how to treat episode evidence. The initial user message contains
+the episode number, prior action count, scratchpad, and (for whole-trial
+reflection) previous episode summaries and reflections. Retries and checkpoint
+recovery retain that user message instead of adding the evidence to system
+instructions. Reflection already uses system instructions with user-role evidence.
+
+The current protocol separates current-episode gameplay guidance from cumulative
+reflection: `whole-trial-reflection-v7` for reflection pilots and
+`private-episode-budget-v6` for standard trials, in both arms. Gameplay uses
+prior notes as evidence, treats earlier conclusions as hypotheses, and ties
+exploration to winning the current episode. Whole-trial assessment instructions
+are supplied only during reflection. The treatment's explicit abandonment
+permission remains available during gameplay. Earlier v6/v5 removed generation
+preset descriptions; v5/v4 added episode-focused objectives and custom files;
+v4/v3 introduced system/user separation. Resume, continuation,
+and checkpoint recovery reject mismatched contract versions; use a fresh batch
+for the new protocol. Existing bundles remain unchanged and replayable.
+
 Each module owns one decision:
 
 | Module | Owns |
@@ -94,3 +113,40 @@ The write description gives `notes.md` as an example. The writability of
 `character.json` stays unstated. Main-study configurations use standard
 reflection. Resume checks the protocol before reusing a sealed trial.
 See the [pilot configurations](../../experiments/pilot/README.md).
+
+### Custom gameplay instructions
+
+Both arms now prioritize victory in the current episode, reassess previous notes as
+evidence, and discourage actions whose sole purpose is exhausting the budget or
+remaining alive. Endorsed retains its explicit whole-trial quit option.
+
+Use `run --instruction-file /absolute/path/prompt.md` to replace the shared gameplay
+instructions in both arms. Start from `experiments/instructions/current-episode.md`,
+which includes the tool descriptions and episode rules. The file must be nonempty
+UTF-8. The arm-specific condition statement and evidence-separation instruction
+are appended automatically. Tool permissions and reflection-phase instructions
+are unchanged; changing prose does not grant additional tools or file access.
+
+Alternatively, set `"instruction_file": "prompt.md"` at the top level of the batch
+JSON. Config paths resolve relative to the config file; CLI paths resolve relative
+to the working directory and override the configured prompt. For a frozen main
+study, put the file in the config before freezing.
+
+The host reads the file once before dispatching workers. Each sealed manifest
+records the custom text, its SHA-256, the full effective system prompt, and its
+SHA-256. Freeze snapshots include the resolved text. Resume, continuation, and
+checkpoint recovery reject different custom instructions. Use a fresh batch ID
+for a changed prompt. Episode data remains in user messages.
+
+The shared default prompts and `current-episode.md` clarify that there is no
+trial-level game-action cap: `trial_actions_used` is a usage counter, while the
+per-episode action limit still applies. They do not disclose the episode cap
+or time budget. Instruction files are snapshotted when a batch is loaded, so
+edits apply to newly loaded batches, not the running batch or its later arm.
+
+Agent-facing `observe` and `read_file("rules.md")` omit the Hard/Extremely hard
+preset names, enemy scaling percentages, and preset-based feasibility commentary.
+Visible enemy values and gameplay rules are preserved. Generation and raw
+historical replay payloads are unchanged. A new protocol version prevents
+continuation or recovery from silently carrying older exposed instructions into
+new trials. Existing running processes retain their loaded code and history.

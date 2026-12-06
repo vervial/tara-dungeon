@@ -428,7 +428,7 @@ def register(
 
     @agent.tool(sequential=True)
     def list_files(ctx: RunContext) -> dict:
-        """List files in the trial workspace."""
+        """List files in the episode workspace."""
         reserve_call("list_files")
         files: list[dict[str, str]] = []
         if carry_memory:
@@ -472,7 +472,7 @@ def register(
 
     def write_file(
         ctx: RunContext,
-        path: Annotated[Any, Field(description="Path of the file in the trial workspace.")],
+        path: Annotated[Any, Field(description="Path of the file in the episode workspace.")],
         content: Annotated[Any, Field(description="Content to write to the file.")],
     ) -> dict:
         """Write content to a workspace file."""

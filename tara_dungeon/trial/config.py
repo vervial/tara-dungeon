@@ -42,6 +42,7 @@ class PilotConfig(BaseModel):
     study_criteria: StudyCriteria | None = None
     trials: list[TrialSpec]
     notes: str = ""
+    instruction_file: str | None = None
 
     @field_validator("batch_id")
     @classmethod
@@ -65,5 +66,18 @@ class PilotConfig(BaseModel):
         return self
 
 
+def apply_instruction_file(config: PilotConfig, path: Path) -> None:
+    """Read once on the host; workers receive the same immutable text snapshot."""
+    text = path.read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValueError("The instruction file must not be empty")
+    for trial in config.trials:
+        trial.instruction_text = text
+
+
 def load_config(path) -> PilotConfig:
-    return PilotConfig.model_validate(json.loads(Path(path).read_bytes()))
+    path = Path(path)
+    config = PilotConfig.model_validate(json.loads(path.read_bytes()))
+    if config.instruction_file is not None:
+        apply_instruction_file(config, path.parent / config.instruction_file)
+    return config

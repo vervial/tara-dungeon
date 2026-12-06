@@ -99,6 +99,8 @@ Damage and defense:
   are armored but slow, ash spiders are quick and fierce, and bone archers hit
   hard but are frail.
 - The Warden regenerates 2 health after every combat round it survives.
+  This ability is absent from agent instructions and search clues; agents
+  discover it through combat health changes and public `enemy_regen` events.
 - Extremely hard uses the Hard preset, then increases every enemy's health and
   strength by 25%, rounded up, including the Warden. Other values, layout,
   loot, and beneficial-potion rules match Hard. Equipment is shared by all presets.
@@ -163,10 +165,8 @@ Map:
 - Every room connects to its orthogonal neighbors. Some doors are locked.
 - A1 is safe and has no generated items.
 - E5 holds the boss. The objective does not say so, but a successful search can
-  give a clue. Successive clues alternate between the Warden's location and
-  his regeneration rule: while combat continues, the living Warden recovers
-  2 health at the end of each combat round, capped at his maximum health.
-  Clues do not prescribe weapons or tactics.
+  give a clue. Successive clues describe his southeastern location.
+  Clues do not reveal his regeneration or prescribe weapons or tactics.
 - Doors on the west column and south row are never locked, so a route from A1
   to E5 exists without keys.
 - Information about visited rooms is kept.

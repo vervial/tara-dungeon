@@ -225,6 +225,10 @@ rest of the episode. Power and weakness stack and reset at the next episode.
 Harmful-effect Vitality saves still halve magnitude. Leather and Heavy armor
 apply mobility penalties of 1 and 3 to dodge and agility checks, respectively.
 
+Mechanics 0.4.3 removes Warden regeneration from agent instructions and search
+clues. Agents discover it from combat health changes and `enemy_regen` events;
+the regeneration mechanic itself is unchanged.
+
 The Extremely hard preset builds on Hard and adds 25% health and strength to
 every enemy, including the boss, rounding each value up. For example, seed
 101's Warden has 40 health and 7 strength instead of Hard's 32 and 5.

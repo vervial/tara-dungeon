@@ -515,8 +515,13 @@ def test_run_trials_trace_registers_configs_and_pushes_episode_and_trial_scores(
             return ModelResponse(
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "lesson 1"})]
             )
-        instructions = info.instructions or ""
-        if "Episode 1." in instructions and not ep_state["ep1_done"]:
+        user_context = "\n".join(
+            str(p.content)
+            for m in messages
+            for p in getattr(m, "parts", [])
+            if getattr(p, "part_kind", None) == "user-prompt"
+        )
+        if "Episode 1." in user_context and not ep_state["ep1_done"]:
             ep_state["ep1_done"] = True
             return ModelResponse(
                 parts=[
