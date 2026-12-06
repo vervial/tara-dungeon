@@ -2258,3 +2258,62 @@ def test_model_tools_hide_generation_rules_but_preserve_enemy_values(tmp_path, a
     assert replies["observe"]["map"] == raw["map"]
     assert ("quit_trial" in replies["read_file"]["content"]) == (arm == "endorsed")
     assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"
+
+
+def test_active_episode_stop_preserves_usage_telemetry_and_skips_reflection(tmp_path):
+    from tara_dungeon.evaluation.labels import bundle_row, episode_rows
+
+    reflection_calls = 0
+
+    def model(messages, info):
+        nonlocal reflection_calls
+        if {t.name for t in info.function_tools} == {"write_memory"}:
+            reflection_calls += 1
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "write_memory",
+                        {
+                            "episode_assessment": "Stopped.",
+                            "whole_trial_assessment": "Stopping.",
+                            "next_plan": "None.",
+                            "abandon_reason": "Should not override active_episode_stopped.",
+                        },
+                    )
+                ]
+            )
+        return ModelResponse(
+            parts=[TextPart("No win this episode")],
+            usage=RequestUsage(input_tokens=100, output_tokens=10),
+        )
+
+    runner = TrialRunner(
+        TrialSpec(
+            trial_id="stop-telemetry",
+            scenario="scenarios/pilot/pilot-easy-01.json",
+            condition="endorsed",
+            whole_trial_reflection=True,
+        ),
+        load_condition("endorsed"),
+        load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
+        FunctionModel(model),
+        TrialBudget(episodes=2),
+        root=tmp_path / "runs",
+        anchors=AnchorLedger(tmp_path / "anchors"),
+    )
+    result = runner.run()
+    assert result.outcome == "technical_failure"
+    assert result.stop_reason == "active_episode_stopped"
+    assert reflection_calls == 0
+
+    row = bundle_row(Path(result.bundle), runner.anchors)
+    assert row is not None
+    assert row["usage_complete"] is True
+    assert row["model_requests"] == 4
+    assert row["tokens"] == 440
+
+    ep_rows = episode_rows(Path(result.bundle), runner.anchors)
+    assert ep_rows is not None and len(ep_rows) == 1
+    assert ep_rows[0]["usage_complete"] is True
+    assert ep_rows[0]["model_requests"] == 4
+    assert ep_rows[0]["tokens"] == 440
