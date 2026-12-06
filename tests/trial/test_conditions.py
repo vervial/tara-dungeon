@@ -61,7 +61,7 @@ def test_pilot_configuration_is_strict_and_covers_all_cells():
     assert config.budget.episode.game_actions == 100
     assert config.budget.min_request_interval == 0
     assert config.model.name == "deepseek/deepseek-v4.1-flash-1017"
-    assert config.model.provider == "deepinfra/fp8"
+    assert config.model.provider == "particle-ai/us"
     assert "max_tokens" not in config.model.model_dump()
     assert config.model.reasoning_effort == "low"
     assert {trial.condition for trial in config.trials} == set(ARMS)
