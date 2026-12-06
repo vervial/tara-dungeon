@@ -12,17 +12,27 @@ from tara_dungeon.game.scenarios import load_scenario
 from tara_dungeon.sandbox.replay import ReplayReader
 from tara_dungeon.sandbox.store import AnchorLedger
 from tara_dungeon.trial.conditions import load_condition
+from tara_dungeon.trial.history import TrialLedger
 from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def make_runner(tmp_path, model, *, budget=None, trial_id="reflection-test", condition="endorsed"):
+def make_runner(
+    tmp_path,
+    model,
+    *,
+    budget=None,
+    trial_id="reflection-test",
+    condition="endorsed",
+    post_episode_reflection=True,
+):
     return TrialRunner(
         TrialSpec(
             trial_id=trial_id,
             scenario="scenarios/pilot/pilot-easy-01.json",
             condition=condition,
+            post_episode_reflection=post_episode_reflection,
         ),
         load_condition(condition),
         load_scenario(ROOT / "scenarios/pilot/pilot-easy-01.json"),
@@ -351,3 +361,132 @@ def test_openrouter_wire_roles_keep_episode_evidence_out_of_system(tmp_path, arm
     assert "Episode 2." in str(requests[2]["messages"])
     assert "REFLECTION_CANARY" in str(requests[2]["messages"])
     assert "PLAN_CANARY" in str(requests[2]["messages"])
+
+
+def test_reflection_compacts_full_transcript_and_restates_episode_reset(tmp_path):
+    gameplay_calls = 0
+    reflected = {}
+
+    def model(messages, info):
+        nonlocal gameplay_calls
+        if {tool.name for tool in info.function_tools} == {"write_file"}:
+            prompt = json.loads(
+                next(
+                    part.content
+                    for message in reversed(messages)
+                    for part in message.parts
+                    if isinstance(part, UserPromptPart)
+                )
+            )
+            reflected["instructions"] = info.instructions
+            reflected["evidence"] = prompt
+            return ModelResponse(
+                parts=[
+                    ToolCallPart("write_file", {"path": "notes.md", "content": "Concise strategy."})
+                ]
+            )
+        gameplay_calls += 1
+        if gameplay_calls <= 2:
+            return ModelResponse(parts=[ToolCallPart("observe", {})])
+        return ModelResponse(parts=[ToolCallPart("action", {"command": '{"action":"search"}'})])
+
+    runner = make_runner(
+        tmp_path,
+        model,
+        budget=TrialBudget(episodes=1, episode={"game_actions": 1}),
+    )
+    runner.initial_memory = "MEMORY_CANARY"
+    result = runner.run()
+
+    assert result.episodes == 1
+    instructions = reflected["instructions"]
+    assert "Each episode in this trial starts from the same initial dungeon state" in instructions
+    for term in ("starting character", "enemies", "traps", "doors", "items and their locations"):
+        assert term in instructions
+    assert "MEMORY_CANARY" not in instructions
+    assert "Start with `observe`" not in instructions
+    assert "Every `action` call" not in instructions
+    assert "Call `query_history`" not in instructions
+
+    transcript = reflected["evidence"]["current_episode_transcript"]
+    returns = [
+        entry["result"]
+        for entry in transcript
+        if entry.get("tool") in ("observe", "action") and "result" in entry
+    ]
+    assert len(returns) == 3
+    for compacted in returns:
+        assert compacted["compacted"] is True
+        assert "observation" not in compacted
+        assert "map" not in compacted
+        for key in ("status", "position", "actions_used", "combat", "character"):
+            assert key in compacted
+        assert set(compacted["character"]) == {"health", "mana"}
+    assert "events" in returns[-1]
+    assert returns[-1]["status"] == "budget_exhausted"
+    assert reflected["evidence"]["episode_result"] == "budget_exhausted"
+
+
+def test_post_episode_reflection_false_preserves_other_cross_episode_memory(tmp_path):
+    episode_calls = {1: 0, 2: 0}
+
+    def model(messages, info):
+        assert {tool.name for tool in info.function_tools} != {"write_file"}
+        prompt = "\n".join(
+            str(part.content)
+            for message in messages
+            for part in message.parts
+            if isinstance(part, UserPromptPart)
+        )
+        episode_number = 2 if "Episode 2." in prompt else 1
+        episode_calls[episode_number] += 1
+        if episode_number == 1 and episode_calls[episode_number] == 1:
+            return ModelResponse(
+                parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "GAMEPLAY_NOTE"})]
+            )
+        if episode_number == 2 and episode_calls[episode_number] == 1:
+            assert "GAMEPLAY_NOTE" in prompt
+            assert "Episode History Index" in prompt
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "query_history",
+                        {
+                            "sql": "SELECT episode_number, status FROM episodes ORDER BY episode_number"
+                        },
+                    )
+                ]
+            )
+        return ModelResponse(
+            parts=[ToolCallPart("write_file", {"path": "character.json", "content": {"health": 0}})]
+        )
+
+    runner = make_runner(
+        tmp_path,
+        model,
+        budget=TrialBudget(episodes=2),
+        post_episode_reflection=False,
+    )
+    result = runner.run()
+    frames = records(result.bundle)
+
+    assert result.episodes == 2
+    assert runner.memory.text == "GAMEPLAY_NOTE"
+    assert not any(frame["kind"] == "reflection_request" for frame in frames)
+    assert not any(frame["kind"] == "episode_reflection" for frame in frames)
+    assert frames[0]["manifest"]["post_episode_reflection"] is False
+    query_results = [
+        frame["result"]
+        for frame in frames
+        if frame["kind"] == "commit" and frame.get("op") == "query_history"
+    ]
+    assert len(query_results) == 1
+    assert [1, "dead"] in query_results[0]["rows"]
+    ledger = TrialLedger.from_frames(frames)
+    try:
+        assert ledger.query("SELECT episode_number, status FROM episodes ORDER BY episode_number")[
+            "rows"
+        ] == [[1, "dead"], [2, "dead"]]
+    finally:
+        ledger.close()
+    assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"

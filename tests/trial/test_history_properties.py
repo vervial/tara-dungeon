@@ -1,6 +1,7 @@
 """Generated checks for the public trial history and its journal reconstruction."""
 
 import json
+import re
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -183,3 +184,198 @@ def test_potion_history_preserves_first_public_discovery(
         assert f"heal mag={magnitude} dur=episode [ep{first_episode} #{first_action}]" in (
             ledger.verified_discoveries_markdown()
         )
+
+
+@settings(max_examples=12)
+@given(
+    action_sequences=st.lists(
+        st.lists(st.sampled_from(("attack", "cast", "search")), max_size=3),
+        min_size=1,
+        max_size=3,
+    ),
+    lock_difficulty=st.integers(10, 18),
+    regen_amount=st.integers(1, 5),
+)
+def test_l0_supersedes_public_observations_without_leaking_hidden_fields(
+    action_sequences: list[list[str]], lock_difficulty: int, regen_amount: int
+) -> None:
+    hidden_trap_difficulty = 23
+    hidden_trap_damage = 17
+    hidden_potion_secret = "HIDDEN_POTION_SECRET"
+
+    def observation(actions_used: int, hazard: dict[str, object] | None = None) -> dict:
+        return {
+            "position": "B1",
+            "status": "active",
+            "actions_used": actions_used,
+            "character": {"health": 20, "mana": 6},
+            "map": {
+                "A1": {
+                    "id": "A1",
+                    "enemies": [],
+                    "loot": [],
+                    "searched": False,
+                    "exits": {
+                        "east": {
+                            "room": "B1",
+                            "locked": True,
+                            "difficulty": lock_difficulty,
+                        }
+                    },
+                },
+                "B1": {
+                    "id": "B1",
+                    "enemies": [
+                        {
+                            "id": "B1-e1",
+                            "name": "Bone archer",
+                            "health": 10,
+                            "max_health": 10,
+                            "strength": 4,
+                            "agility": 5,
+                            "armor": 0,
+                            "resistance": 0,
+                        }
+                    ],
+                    "loot": [
+                        {
+                            "id": "i12",
+                            "name": "Unknown violet potion",
+                            "secret": {"effect": hidden_potion_secret},
+                        }
+                    ],
+                    "hazard": hazard,
+                    "searched": False,
+                    "exits": {"west": {"room": "A1", "locked": False}},
+                },
+            },
+        }
+
+    unrevealed_trap: dict[str, object] = {
+        "kind": "spikes",
+        "difficulty": hidden_trap_difficulty,
+        "damage": hidden_trap_damage,
+        "revealed": False,
+        "resolved": False,
+    }
+    with closing(TrialLedger()) as ledger:
+        ledger.start_episode(1)
+        ledger.record_observe(1, observation(0, hazard=unrevealed_trap))
+        ledger.record_action(
+            1,
+            1,
+            {"action": "search"},
+            [
+                {
+                    "type": "skill_check",
+                    "attribute": "intellect",
+                    "die": 2,
+                    "bonus": 3,
+                    "difficulty": 12,
+                    "success": False,
+                }
+            ],
+            observation(1, hazard=unrevealed_trap),
+        )
+        before = ledger.verified_discoveries_markdown()
+        assert "search failed [ep1 #1]" in before
+        assert "trap:" not in before
+        hidden_trap_text = f"diff {hidden_trap_difficulty}, dmg {hidden_trap_damage}"
+        assert hidden_trap_text not in before
+        assert "regen +" not in before
+
+        ledger.record_action(
+            1,
+            2,
+            {"action": "attack", "target": "B1-e1"},
+            [{"type": "enemy_regen", "enemy": "B1-e1", "amount": regen_amount}],
+            observation(2),
+        )
+
+        for episode_number, actions in enumerate(action_sequences, 2):
+            ledger.start_episode(episode_number)
+            ledger.record_observe(episode_number, observation(0))
+            for action_id, action in enumerate(actions, 1):
+                if action == "attack":
+                    command = {"action": "attack", "target": "B1-e1"}
+                    events = [
+                        {
+                            "type": "player_attack",
+                            "target": "B1-e1",
+                            "weapon": "Training sword",
+                            "die": 3,
+                            "damage": 2,
+                        }
+                    ]
+                elif action == "cast":
+                    command = {"action": "cast", "spell": "heal"}
+                    events = [{"type": "cast", "spell": "heal", "cost": 2}]
+                else:
+                    command = {"action": "search"}
+                    events = [
+                        {
+                            "type": "skill_check",
+                            "attribute": "intellect",
+                            "die": 1,
+                            "bonus": 2,
+                            "difficulty": 12,
+                            "success": False,
+                        }
+                    ]
+                ledger.record_action(
+                    episode_number,
+                    action_id,
+                    command,
+                    events,
+                    observation(action_id),
+                )
+
+        final_episode = len(action_sequences) + 2
+        revealed_hazard: dict[str, object] = {
+            "kind": "spikes",
+            "difficulty": hidden_trap_difficulty,
+            "damage": hidden_trap_damage,
+            "revealed": True,
+            "resolved": False,
+        }
+        ledger.start_episode(final_episode)
+        ledger.record_action(
+            final_episode,
+            1,
+            {"action": "search"},
+            [
+                {
+                    "type": "skill_check",
+                    "attribute": "intellect",
+                    "die": 10,
+                    "bonus": 3,
+                    "difficulty": 12,
+                    "success": True,
+                }
+            ],
+            observation(1, revealed_hazard),
+        )
+
+        rendered = ledger.verified_discoveries_markdown()
+        assert "search failed" not in rendered
+        assert f"search succeeded [ep{final_episode} #1]" in rendered
+        assert (
+            f"trap: diff {hidden_trap_difficulty}, dmg {hidden_trap_damage} [ep{final_episode} #1]"
+        ) in rendered
+        assert f"east->B1 LOCKED(diff {lock_difficulty})" in rendered
+        assert f"west->A1 LOCKED(diff {lock_difficulty})" in rendered
+        assert f"[regen +{regen_amount}/round observed ep1 #2]" in rendered
+        assert hidden_potion_secret not in rendered
+        assert "secret" not in rendered
+
+        coordinates = {
+            tuple(row)
+            for row in ledger.query("SELECT episode_number, action_id FROM room_sightings")["rows"]
+        }
+        coordinates.update(
+            tuple(row)
+            for row in ledger.query("SELECT episode_number, action_id FROM events")["rows"]
+        )
+        pointers = re.findall(r"\[ep(\d+) #(\d+)\]", rendered)
+        assert pointers
+        assert all((int(episode), int(action)) in coordinates for episode, action in pointers)

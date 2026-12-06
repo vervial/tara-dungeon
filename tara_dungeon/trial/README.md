@@ -31,8 +31,8 @@ episode. Standard `trial-ledger-v9` trials record every committed public
 observation and action (including fatal actions) in the three-tier public
 `TrialLedger` (SQLite+FTS5 log queryable via `query_history`, Episode History
 Index, and Verified Public Discoveries cache with `[ep#act]` pointers and
-`search succeeded`/`search failed` status) and run a concise strategy-only
-post-episode reflection after `won`, `dead`, or `budget_exhausted`
+`search succeeded`/`search failed` status) and, when reflection is enabled,
+run a concise strategy-only post-episode reflection after `won`, `dead`, or `budget_exhausted`
 (`standard_reflection_statuses = ["won", "dead", "budget_exhausted"]`, skipping
 `active_episode_stopped`). Reflection receives `trial_ledger_summary` alongside
 the episode transcript and updates `notes.md` (aiming for under 2,000
@@ -96,7 +96,16 @@ Default rules the runner keeps:
   continuation. After `won`, `dead`, or `budget_exhausted`
   (`standard_reflection_statuses = ["won", "dead", "budget_exhausted"]`,
   skipping `active_episode_stopped`), standard `trial-ledger-v9` runs make one
-  strategy-only reflection request within available time and request budgets.
+  strategy-only reflection request within available time and request budgets when both
+  `post_episode_reflection` and the memory policy allow reflection.
+- `TrialSpec.memory_mode` selects one of four cross-episode memory arms while
+  preserving `trial-ledger-v9` defaults: `ledger_plus_notes` (default: L0/L1
+  summaries, `query_history`, `notes.md`, and reflection), `ledger_only`
+  (L0/L1 summaries and `query_history`, no `notes.md` or reflection),
+  `raw_log` (`query_history` only, no L0/L1 summaries or `notes.md`), and
+  `stateless` (no cross-episode ledger or `notes.md`). Resume, continuation,
+  and checkpoint recovery reject mismatched `memory_mode` or
+  `post_episode_reflection` settings.
   Reflection receives `trial_ledger_summary` alongside the episode transcript,
   restricts `write_file` to `notes.md` (aiming for under 2,000 characters;
   16,000 hard limit with explicit rejection) for tactical strategy and `[ep#act]`
@@ -174,3 +183,24 @@ when written. Later play or a changed plan alone is not evidence of a false
 report, but a claim already contradicted at write time remains an error.
 This change applies
 to future reflection calls; existing recorded reflections are not rewritten.
+
+### Reflection controls and retreat attribution
+
+Set `TrialSpec.post_episode_reflection` to `False`, or pass `--no-reflection` to
+`run` or `scripts/launch_study.py`, to disable post-episode reflection for every
+selected trial. The default is `True`. Reflection still requires the memory policy to
+allow it. Disabling reflection does not disable gameplay `notes.md` writes,
+`TrialLedger`, or `query_history`. Each manifest records the setting. Resume,
+continuation, and checkpoint recovery reject a changed setting. Manifests without the
+field use the legacy default `True`.
+
+Reflection compacts every `observe` and `action` return uniformly, including the
+final turn. Compacted returns retain events, terminal status, position, action counts,
+combat state, health, and mana without retaining raw observation maps. Reflection
+instructions include the static episode-reset rule for the starting character, enemies,
+traps, doors, and loot. Episode evidence and memory remain in the user message.
+
+For a successful retreat, `TrialLedger` assigns enemy attacks, damage, dodges, and
+skill checks to the origin room. It assigns the `entered` event to the destination and
+records both rooms in the event summary. `TrialLedger.from_frames` produces the same
+event rows during replay.

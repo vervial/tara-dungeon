@@ -52,6 +52,7 @@ class Selection(BaseModel):
     reasoning_effort: ReasoningEffort | None = None
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     sequential: bool = False
+    post_episode_reflection: bool = True
 
     @model_validator(mode="after")
     def check_unique_scenarios(self) -> Self:
@@ -134,6 +135,7 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
             "trial_id": f"scenario-{index}-{arm}-{replicate}",
             "scenario": path,
             "condition": arm,
+            "post_episode_reflection": selection.post_episode_reflection,
         }
         for arm in (ARMS if selection.arm == "both" else (selection.arm,))
         for index, path in enumerate(selection.scenario_paths, start=1)

@@ -166,6 +166,150 @@ def test_sqlite_authorizer_blocks_mutations_and_supports_fts5() -> None:
         ledger.close()
 
 
+def test_fts5_identifier_phrases_and_unquoted_hyphen_behavior() -> None:
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        room_b1 = {
+            "id": "B1",
+            "enemies": [
+                {
+                    "id": "B1-e1",
+                    "name": "Bone archer",
+                    "health": 10,
+                    "max_health": 10,
+                    "strength": 4,
+                    "agility": 5,
+                    "armor": 0,
+                    "resistance": 0,
+                }
+            ],
+            "loot": [{"id": "i12", "name": "Unknown violet potion"}],
+            "searched": False,
+            "exits": {"east": {"room": "E5", "locked": False}},
+        }
+        obs_b1 = {
+            "position": "B1",
+            "status": "active",
+            "actions_used": 1,
+            "character": {"health": 20, "mana": 6},
+            "map": {"B1": room_b1},
+        }
+        ledger.record_observe(1, {**obs_b1, "actions_used": 0})
+        ledger.record_action(
+            1,
+            1,
+            {"action": "cast", "spell": "firebolt", "target": "B1-e1"},
+            [
+                {
+                    "type": "player_attack",
+                    "target": "B1-e1",
+                    "weapon": "Training sword",
+                    "die": 4,
+                    "damage": 3,
+                },
+                {"type": "cast", "spell": "firebolt", "cost": 3},
+                {"type": "spell_damage", "target": "B1-e1", "die": 5, "damage": 4},
+                {
+                    "type": "potion_consumed",
+                    "item": "i12",
+                    "effect": {"effect": "heal", "magnitude": 10, "duration": 0},
+                },
+            ],
+            obs_b1,
+        )
+        obs_e5 = {
+            **obs_b1,
+            "position": "E5",
+            "actions_used": 2,
+            "map": {
+                "B1": room_b1,
+                "E5": {
+                    "id": "E5",
+                    "enemies": [],
+                    "loot": [],
+                    "searched": False,
+                    "exits": {"west": {"room": "B1", "locked": False}},
+                },
+            },
+        }
+        ledger.record_action(
+            1,
+            2,
+            {"action": "move", "direction": "east"},
+            [{"type": "entered", "room": "E5"}],
+            obs_e5,
+        )
+
+        for phrase in ('"B1-e1"', "i12", "E5", "firebolt"):
+            result = ledger.query(
+                "SELECT e.episode_number, e.action_id, e.summary "
+                "FROM events_fts JOIN events e ON e.seq = events_fts.rowid "
+                f"WHERE events_fts MATCH '{phrase}' ORDER BY e.seq"
+            )
+            assert "error" not in result
+            assert result["row_count"] >= 1
+            assert all(phrase.strip('"') in row[2] for row in result["rows"])
+
+        # FTS5 parses the unquoted hyphen as syntax, here producing a column error for e1.
+        unquoted = ledger.query(
+            "SELECT e.seq FROM events_fts JOIN events e ON e.seq = events_fts.rowid "
+            "WHERE events_fts MATCH 'B1-e1'"
+        )
+        assert "error" in unquoted
+        assert "no such column: e1" in unquoted["error"]
+    finally:
+        ledger.close()
+
+
+def test_history_row_and_character_caps_support_offset_and_group_by() -> None:
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1)
+        for action_id in range(1, 66):
+            observation = {
+                "position": "B1",
+                "status": "active",
+                "actions_used": action_id,
+                "character": {"health": 20, "mana": 6},
+                "map": {
+                    "B1": {
+                        "id": "B1",
+                        "enemies": [],
+                        "loot": [],
+                        "searched": True,
+                        "exits": {},
+                    }
+                },
+            }
+            ledger.record_action(
+                1,
+                action_id,
+                {"action": "search"},
+                [{"type": "clue", "message": f"clue-{action_id}-" + "x" * 200}],
+                observation,
+            )
+
+        first_page = ledger.query("SELECT seq FROM events ORDER BY seq")
+        assert first_page["row_count"] == 50
+        assert first_page["truncated"] is True
+        assert first_page["rows"][-1] == [50]
+
+        second_page = ledger.query("SELECT seq FROM events ORDER BY seq LIMIT 50 OFFSET 50")
+        assert second_page["rows"] == [[seq] for seq in range(51, 66)]
+        assert second_page["truncated"] is False
+
+        grouped = ledger.query("SELECT action_type, COUNT(*) FROM events GROUP BY action_type")
+        assert grouped["rows"] == [["search", 65]]
+        assert grouped["truncated"] is False
+
+        char_limited = ledger.query("SELECT seq, summary FROM events ORDER BY seq")
+        assert char_limited["truncated"] is True
+        assert 0 < char_limited["row_count"] < 50
+    finally:
+        ledger.close()
+
+
 def test_fatal_action_tool_return_is_captured_in_history_and_ledger(tmp_path: Path) -> None:
     scenario = load_scenario(IMPOSSIBLE_SCENARIO)
     calls = 0
@@ -795,6 +939,8 @@ def test_symmetric_locked_exits_and_runnable_query_templates() -> None:
         assert "E5" not in ctx
         assert "notes.md" in ctx
         assert "query_history" in ctx
+        assert "MATCH '\"B1-e1\"'" in ctx
+        assert "episode_number BETWEEN" in ctx
         templates = [
             "SELECT episode_number, action_id, action_type, summary FROM events WHERE room='D3' ORDER BY episode_number, action_id",
             "SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id",
@@ -938,4 +1084,85 @@ def test_episode2_queries_history_and_corrects_stale_note(tmp_path: Path) -> Non
         in all_schemas["query_history"]["description"]
     )
     assert "notes.md only stores" in all_schemas["query_history"]["description"]
-    assert "SELECT" in all_schemas["query_history"]["params"]["properties"]["sql"]["description"]
+    sql_description = all_schemas["query_history"]["params"]["properties"]["sql"]["description"]
+    assert "MATCH '\"B1-e1\"'" in sql_description
+    assert "episode_number BETWEEN 1 AND 3" in sql_description
+    assert "SELECT" in sql_description
+
+
+@pytest.mark.parametrize("enemy_attack", ["none", "hit", "dodged"])
+def test_successful_retreat_attributes_events_to_origin_and_matches_from_frames(
+    enemy_attack: str,
+) -> None:
+    skill_check = {
+        "type": "skill_check",
+        "attribute": "agility",
+        "die": 12,
+        "bonus": 4,
+        "difficulty": 10,
+        "success": True,
+    }
+    attack_events = {
+        "none": [],
+        "hit": [
+            {"type": "enemy_attack", "enemy": "B2-e1", "die": 6, "damage": 3},
+            {"type": "health_loss", "source": "B2-e1", "amount": 3, "health": 17},
+        ],
+        "dodged": [{"type": "dodged", "defender": "player", "attacker": "B2-e1"}],
+    }[enemy_attack]
+    retreat_events = [
+        *attack_events,
+        skill_check,
+        {"type": "entered", "room": "A1"},
+    ]
+    observation = {
+        "previous": "B2",
+        "position": "A1",
+        "status": "active",
+        "actions_used": 4,
+        "character": {"health": 17 if enemy_attack == "hit" else 20, "mana": 6},
+        "map": {},
+    }
+    query = (
+        "SELECT action_id, room, event_type, summary FROM events WHERE action_id = 4 ORDER BY seq"
+    )
+    ledger = TrialLedger()
+    try:
+        ledger.start_episode(1, {"position": "B2"})
+        ledger.record_action(1, 4, {"action": "retreat"}, retreat_events, observation)
+        live_rows = ledger.query(query)["rows"]
+        by_type = {row[2]: row for row in live_rows}
+        expected_types = {"skill_check", "entered", *(event["type"] for event in attack_events)}
+        assert set(by_type) == expected_types
+        for event_type in expected_types - {"entered"}:
+            assert by_type[event_type][1] == "B2"
+        assert by_type["entered"][1] == "A1"
+        assert by_type["entered"][3] == "retreated from B2 to A1"
+        assert ledger.query("SELECT summary FROM events_fts WHERE events_fts MATCH 'retreated'")[
+            "rows"
+        ] == [["retreated from B2 to A1"]]
+    finally:
+        ledger.close()
+
+    frames = [
+        {"kind": "begin", "manifest": {"start_episode": 1}},
+        {"kind": "episode_start", "episode_id": "ep1"},
+        {
+            "kind": "intent",
+            "seq": 1,
+            "op": "action",
+            "context": {"episode_id": "ep1"},
+            "payload": {"action": "retreat"},
+        },
+        {
+            "kind": "commit",
+            "intent_seq": 1,
+            "op": "action",
+            "result": {"events": retreat_events, "observation": observation},
+        },
+    ]
+    rebuilt = TrialLedger.from_frames(frames)
+    try:
+        assert rebuilt.query(query)["rows"] == live_rows
+    finally:
+        rebuilt.close()

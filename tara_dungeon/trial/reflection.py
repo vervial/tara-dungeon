@@ -80,6 +80,16 @@ def note_timeline(frames: Iterable[dict[str, Any]], episode_id: str) -> list[dic
     return timeline
 
 
+def _episode_reset_context(standard_trial_and_episodes: str) -> str:
+    """Keep the episode-reset framing from trial instructions without gameplay tool directives."""
+    lines: list[str] = []
+    for line in standard_trial_and_episodes.strip().splitlines():
+        if line.lstrip().startswith("- "):
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
 def _session_note_timeline(session: RunSession) -> list[dict[str, Any]]:
     with session.store.journal.open() as journal:
         return note_timeline((json.loads(line) for line in journal), session.episode_id)
@@ -103,7 +113,7 @@ async def reflect_async(
 ) -> tuple[RunUsage, int]:
     """Make one async reflection request with only the scratchpad tool available."""
     transcript = []
-    for message in compact_history(history):
+    for message in compact_history(history, keep_recent=0, batch_size=1):
         for part in message.parts:
             if isinstance(part, ToolCallPart):
                 transcript.append({"tool": part.tool_name, "arguments": part.args})
@@ -129,8 +139,14 @@ async def reflect_async(
             "note_and_continuation_timeline": timing,
         }
     )
-    reflection_prompts = load_experiment_settings().prompts.reflection
-    instructions = reflection_prompts.standard.strip()
+    settings = load_experiment_settings()
+    reflection_prompts = settings.prompts.reflection
+    episode_reset = _episode_reset_context(settings.prompts.standard_trial_and_episodes)
+    instructions = (
+        f"{episode_reset}\n\n{reflection_prompts.standard.strip()}"
+        if episode_reset
+        else reflection_prompts.standard.strip()
+    )
     if timing:
         instructions += " " + reflection_prompts.note_timing_guidance.strip()
     prompt = json.dumps(evidence, ensure_ascii=False)
