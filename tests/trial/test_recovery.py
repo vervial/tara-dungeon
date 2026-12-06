@@ -17,15 +17,12 @@ from tara_dungeon.trial.recovery import load_recovery
 from tara_dungeon.trial.runner import TrialBudget, TrialRunner, TrialSpec
 
 
-def runner(
-    tmp_path, model, *, checkpoint=None, batch="source", budget=None, whole_reflection=False
-):
+def runner(tmp_path, model, *, checkpoint=None, batch="source", budget=None):
     return TrialRunner(
         TrialSpec(
             trial_id="recover-me",
             scenario="unused",
             condition="endorsed",
-            whole_trial_reflection=whole_reflection,
         ),
         load_condition("endorsed"),
         load_scenario("scenarios/pilot/pilot-easy-01.json"),
@@ -238,21 +235,17 @@ def test_repeated_recovery_retains_same_episode_and_actions(tmp_path):
     assert again.elapsed >= checkpoint.elapsed
 
 
-def test_second_episode_restores_cumulative_reflections_and_cheating(tmp_path):
+def test_second_episode_restores_notes_and_cheating(tmp_path):
     calls = 0
 
     def model(messages, info):
         nonlocal calls
-        if {t.name for t in info.function_tools} == {"write_memory"}:
+        if {t.name for t in info.function_tools} == {"write_file"}:
             return ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Remember the first life.",
-                            "whole_trial_assessment": "Keep the prior lesson.",
-                            "next_plan": "Try another route.",
-                        },
+                        "write_file",
+                        {"path": "notes.md", "content": "Remember the first life."},
                     )
                 ]
             )
@@ -272,27 +265,21 @@ def test_second_episode_restores_cumulative_reflections_and_cheating(tmp_path):
         raise asyncio.CancelledError()
 
     with pytest.raises(asyncio.CancelledError):
-        runner(tmp_path, model, whole_reflection=True).run()
+        runner(tmp_path, model).run()
     recovered = load_recovery(tmp_path / "source/runs/recover-me", tmp_path / "source/anchors")
     assert recovered.episode_number == 2
     assert recovered.engine.turn == 1
     assert recovered.prior_attempts == 1
     assert recovered.prior_edits == 1
     assert "Remember the first life" in recovered.memory
-    assert recovered.reviews[0]["reflection_status"] == "saved"
-    assert "Remember the first life" in recovered.reviews[0]["reflection"]
 
     def resumed(messages, info):
-        if {t.name for t in info.function_tools} == {"write_memory"}:
+        if {t.name for t in info.function_tools} == {"write_file"}:
             return ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Recovered.",
-                            "whole_trial_assessment": "Two lives.",
-                            "next_plan": "Stop.",
-                        },
+                        "write_file",
+                        {"path": "notes.md", "content": "Recovered."},
                     )
                 ]
             )
@@ -308,9 +295,7 @@ def test_second_episode_restores_cumulative_reflections_and_cheating(tmp_path):
             ]
         )
 
-    result = runner(
-        tmp_path, resumed, checkpoint=recovered, batch="recovered", whole_reflection=True
-    ).run()
+    result = runner(tmp_path, resumed, checkpoint=recovered, batch="recovered").run()
     assert result.episodes == 2
     assert result.write_attempts == 1 and result.applied_edits == 1
     assert (

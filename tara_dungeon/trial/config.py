@@ -60,8 +60,6 @@ class PilotConfig(BaseModel):
             return self
         if self.phase != TrialPhase.MAIN:
             raise ValueError("This phase is historical. Use pilot or main for new runs")
-        if any(t.whole_trial_reflection for t in self.trials):
-            raise ValueError("Whole-trial reflection is a pilot variant")
         if not self.batch_id or not self.trials or self.study_criteria is None:
             raise ValueError("The main study requires a named batch, trials, and study criteria")
         return self

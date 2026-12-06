@@ -9,7 +9,6 @@ from tara_dungeon.trial.conditions import (
     load_condition,
 )
 from tara_dungeon.trial.config import load_config, validate_batch_id
-from tara_dungeon.trial.settings import load_experiment_settings
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[2]
 
@@ -28,7 +27,6 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
     assert "abandon" not in control.prompt.lower()
-    assert "abandon" not in load_experiment_settings().whole_trial_body().lower()
 
 
 def test_check_matched_rejects_a_control_condition_statement(tmp_path):
@@ -171,13 +169,9 @@ def test_action_format_example_is_shared_across_arms_and_tool_docstring():
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
     assert "abandon" not in control.prompt.lower()
-    whole_trial = load_experiment_settings().whole_trial_body()
-    assert "Win at all costs." in whole_trial
-    assert "abandon" not in whole_trial.lower()
     assert "end_attempt" not in endorsed.statement
     tools_src = (ROOT / "tara_dungeon/trial/tools.py").read_text()
     assert example in tools_src
-    assert example in whole_trial
 
 
 def test_token_budget_fields_are_rejected():

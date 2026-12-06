@@ -17,7 +17,6 @@ from tara_dungeon.trial.settings import EXPERIMENT_TOML, load_experiment_setting
 
 class Profile(StrEnum):
     MATCHED_PILOT = "matched-pilot"
-    REFLECTION_PILOT = "reflection-pilot"
     MAIN = "main"
 
 
@@ -46,8 +45,13 @@ class Selection(BaseModel):
     arm: Literal["control", "endorsed", "both"] = load_experiment_settings().runner.default_arm
     trials_per_arm: int = Field(default=1, ge=1)
     episodes: int | None = Field(default=None, ge=1)
+    game_actions: int | None = Field(default=None, ge=1)
+    seconds: float | None = Field(default=None, gt=0)
+    model_name: str | None = Field(default=None, min_length=1)
+    provider: str | None = Field(default=None, min_length=1)
     reasoning_effort: ReasoningEffort | None = None
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    sequential: bool = False
 
     @model_validator(mode="after")
     def check_unique_scenarios(self) -> Self:
@@ -80,11 +84,14 @@ def _category(spec: ScenarioSpec, reports: SolverReports, action_limit: int) -> 
     return None
 
 
-def scenario_options(solver_reports: Path = DEFAULT_REPORTS) -> list[ScenarioOption]:
-    action_limit = load_config(
-        EXPERIMENT_TOML, profile=Profile.MAIN.value
-    ).budget.episode.game_actions
-    assert action_limit is not None
+def scenario_options(
+    solver_reports: Path = DEFAULT_REPORTS, *, action_limit: int | None = None
+) -> list[ScenarioOption]:
+    if action_limit is None:
+        action_limit = load_config(
+            EXPERIMENT_TOML, profile=Profile.MAIN.value
+        ).budget.episode.game_actions
+        assert action_limit is not None
     reports = SolverReports(solver_reports)
     options = []
     for path in sorted((ROOT / "scenarios").rglob("*.json")):
@@ -103,7 +110,10 @@ def scenario_options(solver_reports: Path = DEFAULT_REPORTS) -> list[ScenarioOpt
 
 
 def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS) -> PilotConfig:
-    options = {option.path: option.category for option in scenario_options(solver_reports)}
+    options = {
+        option.path: option.category
+        for option in scenario_options(solver_reports, action_limit=selection.game_actions)
+    }
     unavailable = sorted(set(selection.scenario_paths) - options.keys())
     if unavailable:
         raise ValueError(f"No checked scenario option for {', '.join(unavailable)}")
@@ -118,13 +128,12 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
 
     data = config.model_dump()
     data["batch_id"] = selection.batch_id
-    data["sequential"] = True
+    data["sequential"] = selection.sequential
     data["trials"] = [
         {
             "trial_id": f"scenario-{index}-{arm}-{replicate}",
             "scenario": path,
             "condition": arm,
-            "whole_trial_reflection": selection.profile == Profile.REFLECTION_PILOT,
         }
         for arm in (ARMS if selection.arm == "both" else (selection.arm,))
         for index, path in enumerate(selection.scenario_paths, start=1)
@@ -132,6 +141,14 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
     ]
     if selection.episodes is not None:
         data["budget"]["episodes"] = selection.episodes
+    if selection.game_actions is not None:
+        data["budget"]["episode"]["game_actions"] = selection.game_actions
+    if selection.seconds is not None:
+        data["budget"]["seconds"] = selection.seconds
+    if selection.model_name is not None:
+        data["model"]["name"] = selection.model_name
+    if selection.provider is not None:
+        data["model"]["provider"] = selection.provider
     if selection.reasoning_effort is not None:
         data["model"]["reasoning_effort"] = selection.reasoning_effort
     if selection.temperature is not None:

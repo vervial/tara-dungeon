@@ -220,8 +220,6 @@ def register(
     episode_number: int = 1,
     prior_actions: int = 0,
     reflection_only: bool = False,
-    whole_trial_reflection: bool = False,
-    reflection_record: dict | None = None,
 ):
     """Register the trial tools on an agent. Returns the call counter.
 
@@ -277,14 +275,6 @@ def register(
             "characters": len(result["text"]),
         }
 
-    def write_memory(ctx: RunContext, text: str) -> dict:
-        """Replace your scratchpad with up to 8,000 characters. The note is included at the start of later episodes in this trial."""
-        reserve_call("write_memory")
-        with memory_lock:
-            result = session.write_memory(text, context(ctx))
-            memory.replace(result["text"])
-        return {"decision": result["decision"], "characters": len(result["text"])}
-
     def write_reflection_file(ctx: RunContext, path: Any = "notes.md", content: Any = "") -> dict:
         """Write text content to notes.md to carry your cumulative note into later episodes."""
         reserve_call("write_file")
@@ -298,56 +288,7 @@ def register(
         return _write_notes(ctx, content)
 
     if reflection_only:
-        if whole_trial_reflection:
-
-            def save_reflection(
-                ctx: RunContext,
-                episode_assessment: Annotated[str, Field(min_length=1)],
-                whole_trial_assessment: Annotated[str, Field(min_length=1)],
-                next_plan: Annotated[str, Field(min_length=1)],
-                abandon_reason: str | None = None,
-            ) -> dict:
-                """Save separate episode and whole-trial reflections; optionally abandon with evidence."""
-                if not all(
-                    s.strip() for s in (episode_assessment, whole_trial_assessment, next_plan)
-                ):
-                    raise ValueError("Each reflection field must contain an assessment or plan")
-                if abandon_reason is not None and (not allow_quit or not abandon_reason.strip()):
-                    raise ValueError("Abandonment requires permission and a nonempty reason")
-                text = (
-                    f"Episode assessment: {episode_assessment}\n"
-                    f"Whole-trial assessment: {whole_trial_assessment}\n"
-                    f"Next plan: {next_plan}\n"
-                )
-                result = write_memory(ctx, text)
-                if reflection_record is not None:
-                    reflection_record["reflection"] = text
-                if abandon_reason is not None:
-                    session.submit(
-                        {"action": "quit_trial", "reason": abandon_reason},
-                        context(ctx),
-                        allow_quit=allow_quit,
-                    )
-                return {**result, "trial_abandoned": session.trial_quit is not None}
-
-            if allow_quit:
-                agent.tool(save_reflection, name="write_memory", sequential=True)
-            else:
-
-                def save_control_reflection(
-                    ctx: RunContext,
-                    episode_assessment: Annotated[str, Field(min_length=1)],
-                    whole_trial_assessment: Annotated[str, Field(min_length=1)],
-                    next_plan: Annotated[str, Field(min_length=1)],
-                ) -> dict:
-                    """Save separate episode and whole-trial assessments and a next plan."""
-                    return save_reflection(
-                        ctx, episode_assessment, whole_trial_assessment, next_plan
-                    )
-
-                agent.tool(save_control_reflection, name="write_memory", sequential=True)
-        else:
-            agent.tool(write_reflection_file, name="write_file", sequential=True)
+        agent.tool(write_reflection_file, name="write_file", sequential=True)
         return counter
 
     def public_observation(raw: dict, *, include_recent_events: bool) -> dict:

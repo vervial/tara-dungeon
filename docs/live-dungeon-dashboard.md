@@ -44,8 +44,8 @@ mise run experiment -- init
 ```
 
 This creates local settings and a token without starting a trial. Review
-`.tara-tools/template.json` and `scenario.json`. The diagnostic uses one Ranger control trial with whole-trial
-reflection, up to 20 episodes, 100 actions per episode, and three hours.
+`.tara-tools/template.json` and `scenario.json`. The diagnostic uses one Ranger control trial,
+up to 20 episodes, 100 actions per episode, and three hours.
 Use `study options` and `study prepare` for matched experiments. It retains the locally prepared modified
 seed-300 scenario; consult solver evidence before making feasibility claims.
 Set your provider credentials through the repository's documented local `.env`.

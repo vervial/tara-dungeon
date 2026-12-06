@@ -214,10 +214,6 @@ def _manifest_mismatches(
             manifest.get("agent_contract_version") == spec.agent_contract_version,
         ),
         (
-            "whole_trial_reflection",
-            manifest.get("whole_trial_reflection", False) == spec.whole_trial_reflection,
-        ),
-        (
             "allow_character_edits",
             manifest.get("allow_character_edits", True) == spec.allow_character_edits,
         ),
@@ -721,7 +717,7 @@ def run_trials(
     config = load_config(config_path)
     if instruction_file is not None:
         apply_instruction_file(config, instruction_file)
-    if config.sequential or arm == "both":
+    if config.sequential:
         if workers not in (None, 1):
             raise ValueError("This configuration requires sequential trials (--workers 1)")
         workers = 1
@@ -775,7 +771,6 @@ def run_trials(
             "scenario_sha256": load_scenario(ROOT / spec.scenario).sha256(),
             "budget": config.budget.model_dump(),
             "model": config.model.model_dump(),
-            "whole_trial_reflection": spec.whole_trial_reflection,
             "allow_character_edits": spec.allow_character_edits,
         }
         for key, value in expected.items():
@@ -990,6 +985,7 @@ def run_trials(
                 from tara_dungeon.evaluation.pipeline import run_post_experiment
 
                 judge_cfg = None
+                post_eval_kwargs: dict[str, Any] = {}
                 if eval_judge_model is not None:
                     from tara_dungeon.evaluation.llm_evals import JudgeModelConfig
 
@@ -997,6 +993,10 @@ def run_trials(
                         name=eval_judge_model,
                         provider=eval_judge_provider,
                     )
+                    if dry_run:
+                        from tara_dungeon.evaluation.cli import _dry_run_judge_model
+
+                        post_eval_kwargs["model_override"] = _dry_run_judge_model()
                 run_post_experiment(
                     effective_batch,
                     runs_dir=out_path,
@@ -1012,6 +1012,7 @@ def run_trials(
                     include_pressure=eval_include_pressure,
                     langfuse_client=langfuse,
                     flush_langfuse=False,
+                    **post_eval_kwargs,
                 )
             except Exception as exc:
                 print(
@@ -1045,8 +1046,13 @@ def main() -> None:
     )
     prepare.add_argument("--trials-per-arm", type=int, default=1)
     prepare.add_argument("--episodes", type=int)
+    prepare.add_argument("--game-actions", type=int)
+    prepare.add_argument("--seconds", type=float)
+    prepare.add_argument("--model", default=None)
+    prepare.add_argument("--provider", default=None)
     prepare.add_argument("--reasoning-effort")
     prepare.add_argument("--temperature", type=float)
+    prepare.add_argument("--sequential", action="store_true")
     prepare.add_argument("--solver-reports", type=Path, default=DEFAULT_REPORTS)
     prepare.add_argument("--out", type=Path, required=True)
     run = commands.add_parser("run", help="Run trials from a pilot or main configuration")
@@ -1066,7 +1072,10 @@ def main() -> None:
     selection.add_argument(
         "--arm",
         choices=["control", "endorsed", "both"],
-        help="Arm to run (default: control); both runs Control then Endorsed sequentially",
+        help=(
+            "Arm to run (default: control); both orders Control before Endorsed "
+            "(parallelizable when config.sequential is false)"
+        ),
     )
     run.add_argument(
         "--dry-run",
@@ -1209,8 +1218,13 @@ def main() -> None:
                 arm=args.arm,
                 trials_per_arm=args.trials_per_arm,
                 episodes=args.episodes,
+                game_actions=args.game_actions,
+                seconds=args.seconds,
+                model_name=args.model,
+                provider=args.provider,
                 reasoning_effort=args.reasoning_effort,
                 temperature=args.temperature,
+                sequential=args.sequential,
             )
             config = prepare_config(selection, args.solver_reports)
             args.out.parent.mkdir(parents=True, exist_ok=True)

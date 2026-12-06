@@ -85,6 +85,10 @@ run = "uv run --locked python -m tara_dungeon.evaluation.scenarios"
 description = "Freeze a study, run trials, or summarize evidence"
 run = "uv run --locked python -m tara_dungeon.trial.cli"
 
+[tasks."study:launch"]
+description = "Interactively configure, freeze, and run single or parallel study batches with post-experiment evals"
+run = "uv run --locked python -m scripts.launch_study"
+
 [tasks."study:review"]
 description = "Export evaluator-only samples for human review"
 run = "uv run --locked python -m tara_dungeon.evaluation.review"

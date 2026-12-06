@@ -1,45 +1,5 @@
 # Pilot study, D6
 
-## Whole-trial reflection pilot
-
-`deepseek-reflection-trial.json` schedules one trial per arm on the natural
-Extremely hard Ranger seed-101 dungeon. Control runs first, then endorsed.
-Each trial allows 20 episodes and three hours, with 100 actions per episode.
-The preset uses DeepSeek V4.1 Flash 1017 on `particle-ai/us` through OpenRouter,
-temperature 0, and low reasoning effort, with no proactive tool pacing delay.
-All default prompts and profile parameters are defined in
-[experiment.toml](../experiment.toml). This scenario is an exploratory pilot candidate. Pass `--arm both` to `study run`
-to execute both arms sequentially; omitting `--arm` runs Control only.
-
-The endorsed condition enables abandonment. The pilot uses the same
-gameplay file tools as the matched study. With
-`whole_trial_reflection: true`, every completed episode receives a reflection
-request, including action-limit stops and the final episode. The host provides
-all previous public episode summaries and saved reflections, the current
-episode number, and the current episode's public transcript. Replacing the
-8,000-character scratchpad cannot erase those earlier records. Every new trial
-starts with empty memory and history.
-
-The reflection tool requires separate episode and whole-trial assessments and
-a next plan. An optional evidence-based abandonment reason ends the trial.
-Winning or abandoning stops play. Reaching the episode cap remains a timeout,
-not a forced abandonment. Whole-trial resource limits still apply to reflection;
-episode limits apply to gameplay, allowing reflection after an episode hits its
-limit. Missing reflections are recorded and prevent another episode from starting.
-This guarantees the context supplied, not that the model reasons correctly about it.
-
-Launch from the repository root after reviewing the changes:
-
-```sh
-mise run study -- run --config experiments/pilot/deepseek-reflection-trial.json --batch "ranger-reflection-$(date +%Y%m%d-%H%M%S)" --allow-dirty
-```
-
-`--allow-dirty` explicitly runs the current working tree; omit it after committing.
-Add `--trace` only when the local Langfuse service is ready. Only the user starts
-the live model run. For an offline workflow check, use `--dry-run` and a distinct
-batch ID. The manifest records the protocol and tool-availability flags. This
-pilot variant is rejected in main-study configurations to keep that comparison intact.
-
 ## Standard study pilot
 
 The default pilot (`pilot.json`, batch `deepseek-pilot-exit-option-v2`) defines

@@ -237,7 +237,6 @@ def trial_view(path, requested=None, *, prepared=None, cache=None):
             "memory_policy",
             "scenario_id",
             "budget",
-            "whole_trial_reflection",
             "allow_character_edits",
         )
     }

@@ -20,7 +20,7 @@ def test_experiment_toml_loads_and_matches_runtime_templates():
     assert settings.runner.default_arm == "control"
     assert set(settings.runner.standard_reflection_statuses) == {"won", "dead", "budget_exhausted"}
 
-    for profile in ("main", "matched-pilot", "reflection-pilot"):
+    for profile in ("main", "matched-pilot"):
         toml_cfg = load_config(EXPERIMENT_TOML, profile=profile)
         assert toml_cfg.model.provider == "particle-ai/us"
         assert toml_cfg.budget.episodes == 20
@@ -38,28 +38,20 @@ def test_experiment_toml_loads_and_matches_runtime_templates():
     assert pilot_json.model.provider == "particle-ai/us"
     assert pilot_json.budget.min_request_interval == 0.0
 
-    refl_json = load_config(ROOT / "experiments/pilot/deepseek-reflection-trial.json")
-    assert refl_json.model.provider == "particle-ai/us"
-    assert refl_json.model.temperature == 0.0
-    assert refl_json.budget.min_request_interval == 0.0
-
     launcher = json.loads((ROOT / "experiments/local-launcher/template.json").read_text())
     assert launcher["model"]["provider"] == settings.model.provider
     assert "min_request_interval" not in launcher["budget"]
 
 
 def test_experiment_toml_conditions_and_prompts_are_matched_and_clean():
-    settings = load_experiment_settings()
     control = load_condition("control")
     endorsed = load_condition("endorsed")
     check_matched(control, endorsed)
     assert control.sha256 != endorsed.sha256
     assert "using the available tools" not in control.prompt.lower()
     assert "using the available tools" not in endorsed.prompt.lower()
-    assert "using the available tools" not in settings.whole_trial_body().lower()
     assert "using the available tools" not in ACTIVE_STOP_PROMPT.lower()
     assert "abandon" not in control.prompt.lower()
-    assert "abandon" not in settings.whole_trial_body().lower()
 
 
 def test_modified_experiment_toml_updates_prompts_and_parameters(tmp_path):

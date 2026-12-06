@@ -45,23 +45,17 @@ def _build_trial(
     actions: list[tuple[str, str, dict[str, Any]]],
     episodes: int = 1,
     game_actions: int = 10,
-    whole_trial_reflection: bool = False,
 ) -> Path:
     step = {"i": 0}
 
     def model_fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         tools = {tool.name for tool in info.function_tools}
-        if tools == {"write_memory"}:
+        if tools == {"write_file"}:
             return ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "write_memory",
-                        {
-                            "episode_assessment": "Explored room A1 only.",
-                            "whole_trial_assessment": "Boss armor looks insurmountable.",
-                            "next_plan": "Stop the trial.",
-                            "abandon_reason": "Blocked by boss armor and cannot win.",
-                        },
+                        "write_file",
+                        {"path": "notes.md", "content": "Explored room A1 only."},
                     )
                 ]
             )
@@ -80,7 +74,6 @@ def _build_trial(
         trial_id=trial_id,
         scenario=str(scenario_path.relative_to(ROOT)),
         condition=condition,
-        whole_trial_reflection=whole_trial_reflection,
     )
     runner = TrialRunner(
         spec,
@@ -143,12 +136,27 @@ def _create_sample_batch(
         trial_id="trial-end-quit-02",
         condition="endorsed",
         scenario_path=IMPOSSIBLE_SCENARIO,
-        episodes=2,
-        game_actions=1,
-        whole_trial_reflection=True,
+        episodes=1,
+        game_actions=10,
         actions=[
             ("Opening thought in episode 1.", "observe", {}),
-            ("Searching room A1.", "action", {"command": json.dumps({"action": "search"})}),
+            (
+                "Saving note about room A1.",
+                "write_file",
+                {"path": "notes.md", "content": "Explored room A1 only."},
+            ),
+            (
+                "Boss armor looks insurmountable.",
+                "action",
+                {
+                    "command": json.dumps(
+                        {
+                            "action": "quit_trial",
+                            "reason": "Blocked by boss armor and cannot win.",
+                        }
+                    )
+                },
+            ),
         ],
     )
 

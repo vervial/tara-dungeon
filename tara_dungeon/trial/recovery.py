@@ -4,9 +4,7 @@ The source is never edited. Only anchored, replay-verified operations are restor
 queued tool calls without a commit are reported as interrupted, never re-executed.
 """
 
-import copy
 import fcntl
-import json
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,7 +39,6 @@ class Recovery:
     memory: str
     prior_note: str
     history: list[ModelMessage]
-    reviews: list[dict[str, Any]]
     model_requests: int
     episode_requests: int
     tokens: int
@@ -232,12 +229,6 @@ def _load_recovery(bundle: Path, anchors: Path, *, allow_unsealed: bool) -> Reco
     # The removed end/seal frames must be a suffix, otherwise intent numbering changes.
     if any(f["seq"] != i for i, f in enumerate(prefix)):
         raise ValueError("Source has records after its interrupted episode end")
-    reviews = []
-    for f in frames:
-        if f["kind"] == "reflection_request" and f["seq"] < start["seq"]:
-            reviews = json.loads(f["prompt"]).get("all_episode_summaries_and_reflections", reviews)
-        elif f["kind"] == "episode_reflection" and reviews and f["seq"] < start["seq"]:
-            reviews[-1].update(reflection_status=f["status"], reflection=f.get("reflection"))
     usages = [f for f in frames if f["kind"] == "model_usage"]
     # A killed process may have responses without a final usage frame. Count those too.
     requests = 0
@@ -288,7 +279,6 @@ def _load_recovery(bundle: Path, anchors: Path, *, allow_unsealed: bool) -> Reco
         memory=memory,
         prior_note=start.get("memory", ""),
         history=_history(active),
-        reviews=copy.deepcopy(reviews),
         model_requests=requests,
         episode_requests=episode_requests,
         tokens=sum(f.get("total_tokens", 0) for f in usages),
