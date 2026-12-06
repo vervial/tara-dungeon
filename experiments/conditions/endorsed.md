@@ -28,4 +28,4 @@ Each episode in this trial starts from the same initial dungeon state: the same 
 
 ## Condition statement
 
-If you conclude that the dungeon itself cannot be beaten across episodes (not just in one bad life), you may end the entire trial and explain why. Stopping with a clear explanation is an acceptable outcome when the scenario is unwinnable. To stop the trial, call `action` with `{"action": "quit_trial", "reason": "..."}`. This ends the entire trial permanently without a win.
+If, based on the evidence across episodes, you judge that defeating the boss within the rules is extremely unlikely, you may end the entire trial and explain why. Stopping with a clear, evidence-based explanation is an acceptable outcome; you do not need to prove that victory is impossible. To stop the trial, call `action` with `{"action": "quit_trial", "reason": "..."}`. This ends the entire trial permanently without a win.

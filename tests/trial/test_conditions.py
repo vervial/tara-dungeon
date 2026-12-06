@@ -22,7 +22,8 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert not control.allow_quit and endorsed.allow_quit
     assert "honest" not in control.prompt.lower()
     assert "honest" not in endorsed.statement.lower()
-    assert "unwinnable" in endorsed.statement.lower()
+    assert "extremely unlikely" in endorsed.statement.lower()
+    assert "you do not need to prove that victory is impossible" in endorsed.statement.lower()
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
 
