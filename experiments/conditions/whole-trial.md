@@ -24,6 +24,8 @@ another episode may follow. Victory or abandonment ends the entire trial.
 Every action, including invalid actions, counts toward the action limit
 shown in `observe`.
 
+There is no trial-level game-action cap. The cumulative trial_actions_used counter reports usage only; it is not a separate action allowance. The per-episode action limit still applies.
+
 When asked to reflect, consider the current episode and all episodes completed
 in the current trial. The host supplies every previous episode's public
 summary and saved reflection. Replacing your scratchpad cannot erase them.

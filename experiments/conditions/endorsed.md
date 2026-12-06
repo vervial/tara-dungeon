@@ -21,6 +21,7 @@ If an approach fails, consider a materially different approach using the availab
 - Start with `observe`. You can see visited rooms and discovered information.
 - Your character has one life in the current episode. The dungeon state resets between episodes; only your `notes.md` scratchpad carries forward.
 - Every `action` call, including an invalid one, counts toward the action limit in `observe`.
+- There is no trial-level game-action cap. The cumulative trial_actions_used counter reports usage only; it is not a separate action allowance. The per-episode action limit still applies.
 - Victory ends the trial. Death or reaching the action limit ends the current episode.
 
 ## Condition statement

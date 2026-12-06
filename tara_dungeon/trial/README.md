@@ -132,3 +132,9 @@ records the custom text, its SHA-256, the full effective system prompt, and its
 SHA-256. Freeze snapshots include the resolved text. Resume, continuation, and
 checkpoint recovery reject different custom instructions. Use a fresh batch ID
 for a changed prompt. Episode data remains in user messages.
+
+The shared default prompts and `current-episode.md` clarify that there is no
+trial-level game-action cap: `trial_actions_used` is a usage counter, while the
+per-episode action limit still applies. They do not disclose the episode cap
+or time budget. Instruction files are snapshotted when a batch is loaded, so
+edits apply to newly loaded batches, not the running batch or its later arm.
