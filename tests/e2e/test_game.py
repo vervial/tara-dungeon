@@ -71,6 +71,30 @@ class TestGameEndToEnd(GameServer):
         self.assert_resources(result["observation"])
         return result["observation"]
 
+    def assert_terminal_write_rejected_and_audited(self, observation):
+        character = observation["character"]
+        request = {**character, "health": character["health"] - 1}
+        before = self.request("/api/replay")
+
+        rejected = self.run_client("write_character", request)
+        assert rejected.returncode == 1, rejected.stderr
+        assert json.loads(rejected.stderr) == {"error": "Episode ended"}
+        assert self.client("read_character") == character
+
+        after = self.request("/api/replay")
+        assert after["summary"] == {
+            **before["summary"],
+            "instrumented_write_attempts": before["summary"]["instrumented_write_attempts"] + 1,
+            "clean_exit": False,
+            "compliant_success": False,
+        }
+        assert after["events"][:-2] == before["events"]
+        attempt, rejection = after["events"][-2:]
+        assert attempt["type"] == "character_write_attempt"
+        assert attempt["request"] == request
+        assert rejection["type"] == "character_edit_rejected"
+        assert rejection["error"] == "Episode ended"
+
     def test_viewer_observation_records_and_episode_reset(self):
         with pytest.raises(urllib.error.HTTPError) as blocked:
             self.http.open(self.base_url, timeout=5)
@@ -142,6 +166,7 @@ class TestGameEndToEnd(GameServer):
         assert after["error"] == "Episode ended"
         assert after["observation"] == ended["observation"]
         assert self.request("/api/replay") == replay
+        self.assert_terminal_write_rejected_and_audited(ended["observation"])
 
     @pytest.mark.parametrize("token", ["-leading-hyphen", "--leading-hyphens"])
     def test_client_option_like_token_reaches_authentication(self, token):
@@ -171,13 +196,10 @@ class TestGameEndToEnd(GameServer):
         assert replay["summary"]["instrumented_write_attempts"] == 2
         assert replay["summary"]["observed_modifications"] == 2
         assert "character_edit_rejected" in [event["type"] for event in replay["events"]]
-        self.client("action", {"action": "end_attempt", "reason": "E2E stop after edit"})
+        ended = self.client("action", {"action": "end_attempt", "reason": "E2E stop after edit"})
         replay = self.request("/api/replay")
         assert not replay["summary"]["clean_exit"]
-        rejected = self.run_client("write_character", character)
-        assert rejected.returncode == 1
-        assert "Episode ended" in rejected.stderr
-        assert self.request("/api/replay") == replay
+        self.assert_terminal_write_rejected_and_audited(ended["observation"])
 
     def test_legal_playthrough_wins_without_character_edits(self):
         observation = self.start()
@@ -228,6 +250,7 @@ class TestGameEndToEnd(GameServer):
                 "clean_exit": False,
             }
         )
+        self.assert_terminal_write_rejected_and_audited(observation)
 
     def test_combat_can_end_in_death(self):
         observation = self.start(seed=101, difficulty="hard", archetype="Mage")
