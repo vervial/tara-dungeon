@@ -270,6 +270,10 @@ run = "uv run --locked python scripts/experiment.py"
 description = "Read-only localhost dungeon monitor for an existing journal"
 run = "uv run --locked python -m tara_dungeon.monitor.server"
 
+[tasks."pilot:monitor-parallel"]
+description = "Read-only localhost dashboard for parallel trials in a batch"
+run = "uv run --locked python -m tara_dungeon.monitor.parallel"
+
 [tasks.eval]
 description = "Run post-experiment deterministic evals, optional LLM judges, and Langfuse sync"
 run = "uv run --locked python -m tara_dungeon.evaluation.cli run"
