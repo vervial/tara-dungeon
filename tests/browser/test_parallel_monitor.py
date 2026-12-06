@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 import fcntl
 import json
+import os
 import threading
 
 import pytest
@@ -54,6 +55,7 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
                 for turn in range(24)
             ]
             write_frames(first, first_rows)
+            os.utime(first, (1, 1))
     with (
         live_path.with_name("writer.lock").open("wb") as lock,
         parallel_monitor(batch) as url,
