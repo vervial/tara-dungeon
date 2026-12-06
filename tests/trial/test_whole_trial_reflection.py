@@ -462,7 +462,7 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(
         assert "ASSESSMENT_CANARY" in contexts[2]
         assert "PLAN_CANARY" in contexts[2]
         assert '"episode_result": "dead"' in contexts[2]
-    version = "whole-trial-reflection-v5" if whole_trial else "private-episode-budget-v4"
+    version = "whole-trial-reflection-v6" if whole_trial else "private-episode-budget-v5"
     assert records(result.bundle)[0]["manifest"]["agent_contract_version"] == version
     assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"
 

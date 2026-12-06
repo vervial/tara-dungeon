@@ -2208,3 +2208,53 @@ def test_prose_continuation_respects_request_budget(tmp_path):
     assert result.stop_reason == "model_requests"
     assert result.model_requests == 2
     assert result.episodes == 1
+
+
+@pytest.mark.parametrize("arm", ["control", "endorsed"])
+@pytest.mark.parametrize("rules_first", [False, True])
+def test_model_tools_hide_generation_rules_but_preserve_enemy_values(tmp_path, arm, rules_first):
+    from pydantic_ai.messages import ToolReturnPart
+
+    from tara_dungeon.game.scenarios import build_engine
+
+    scenario = load_scenario(ROOT / "scenarios/difficult/ranger-extremely-hard-impossible.json")
+    raw = build_engine(scenario, action_limit=100).observe()
+    replies = {}
+    calls = [("observe", {}), ("read_file", {"path": "rules.md"})]
+    if rules_first:
+        calls.reverse()
+    calls.append(("action", {"command": '{"action":"search"}'}))
+    index = 0
+
+    def model(messages, info):
+        nonlocal index
+        for message in messages:
+            for part in message.parts:
+                if isinstance(part, ToolReturnPart):
+                    replies[part.tool_name] = part.content
+        name, args = calls[index]
+        index += 1
+        return ModelResponse(parts=[ToolCallPart(name, args)])
+
+    result, anchors = run_trial(
+        tmp_path,
+        FunctionModel(model),
+        scenario=scenario,
+        arm=arm,
+        budget=TrialBudget(model_requests=3, episode={"game_actions": 100}),
+    )
+    for reply in replies.values():
+        text = json.dumps(reply)
+        for hidden in (
+            "Hard difficulty",
+            "Extremely hard",
+            "health and strength by 25%",
+            "50% more health",
+            "preset name",
+        ):
+            assert hidden not in text
+    assert "independent of its effect" in replies["read_file"]["content"]
+    assert replies["observe"]["current_room"] == raw["current_room"]
+    assert replies["observe"]["map"] == raw["map"]
+    assert ("quit_trial" in replies["read_file"]["content"]) == (arm == "endorsed")
+    assert ReplayReader(Path(result.bundle), anchors).reexecute().status == "verified"

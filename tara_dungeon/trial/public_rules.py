@@ -22,6 +22,13 @@ def clarified_rules(rules: str = ENGINE_RULES) -> str:
     rules = "Defeat the boss." + rules.removeprefix(ENGINE_OBJECTIVE).removesuffix(
         f"\n{ENGINE_ENDORSEMENT}"
     )
+    # Preset construction belongs to the evaluator, not the player's rules.
+    # Keep raw engine payloads unchanged so historical journals still replay.
+    rules = "\n".join(
+        line
+        for line in rules.splitlines()
+        if not line.startswith(("Hard difficulty:", "Extremely hard difficulty uses"))
+    )
     for original, replacement in CLARIFICATIONS.items():
         if original not in rules:
             raise ValueError("Engine rules changed: review the model-facing clarifications")

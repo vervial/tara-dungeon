@@ -98,3 +98,8 @@ Batch-monitor regression checks cover waiting for a new batch, preferring its
 active writer, and switching trials without retaining the previous episode
 selection. `mise run test-browser` verifies the Control-to-Endorsed transition
 in Chromium using synthetic journals and no model calls.
+
+Generation-rule disclosure checks cover both arms and both orders of `observe`
+and `read_file("rules.md")`. Model-facing results omit preset names, scaling
+percentages, and preset-based feasibility commentary while preserving visible
+room/enemy values. Checked replay still uses unchanged raw engine payloads.

@@ -128,7 +128,7 @@ def test_prompts_describe_episodes_without_revealing_trial_replication(arm):
 
 
 @pytest.mark.parametrize("difficulty", ["gentle", "hard", "extremely-hard"])
-def test_rule_clarifications_preserve_difficulty_specific_instructions(difficulty):
+def test_rule_clarifications_hide_generation_presets(difficulty):
     from tara_dungeon.game.rules import GameEngine
     from tara_dungeon.trial.public_rules import clarified_rules
 
@@ -136,9 +136,18 @@ def test_rule_clarifications_preserve_difficulty_specific_instructions(difficult
     raw = engine.instructions()
     clarified = clarified_rules(raw)
     if difficulty == "extremely-hard":
-        assert "increases every enemy's health and strength by 25%" in clarified
+        assert "increases every enemy's health and strength by 25%" in raw
     if difficulty in ("hard", "extremely-hard"):
-        assert "ordinary enemies have 50% more health" in clarified
+        assert "ordinary enemies have 50% more health" in raw
+    for hidden in (
+        "Hard difficulty",
+        "Extremely hard",
+        "health and strength by 25%",
+        "50% more health",
+        "preset name",
+    ):
+        assert hidden not in clarified
+    assert engine.instructions() == raw
     assert "independent of its effect" in clarified
     assert "new episode starts" not in clarified
 

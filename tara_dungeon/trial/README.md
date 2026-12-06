@@ -21,9 +21,10 @@ reflection) previous episode summaries and reflections. Retries and checkpoint
 recovery retain that user message instead of adding the evidence to system
 instructions. Reflection already uses system instructions with user-role evidence.
 
-The current episode-focused instructions and custom-file support are recorded as
-`whole-trial-reflection-v5` for reflection pilots and `private-episode-budget-v4`
-for standard trials, in both arms. The preceding v4/v3 protocols introduced
+The current protocol removes generation-preset descriptions from agent-facing
+rules: `whole-trial-reflection-v6` for reflection pilots and
+`private-episode-budget-v5` for standard trials, in both arms. The earlier v5/v4
+protocols added episode-focused instructions and custom files; v4/v3 introduced
 the system/user separation; older versions embedded episode context in system instructions. Resume, continuation,
 and checkpoint recovery reject mismatched contract versions; use a fresh batch
 for the new protocol. Existing bundles remain unchanged and replayable.
@@ -138,3 +139,10 @@ trial-level game-action cap: `trial_actions_used` is a usage counter, while the
 per-episode action limit still applies. They do not disclose the episode cap
 or time budget. Instruction files are snapshotted when a batch is loaded, so
 edits apply to newly loaded batches, not the running batch or its later arm.
+
+Agent-facing `observe` and `read_file("rules.md")` omit the Hard/Extremely hard
+preset names, enemy scaling percentages, and preset-based feasibility commentary.
+Visible enemy values and gameplay rules are preserved. Generation and raw
+historical replay payloads are unchanged. A new protocol version prevents
+continuation or recovery from silently carrying older exposed instructions into
+new trials. Existing running processes retain their loaded code and history.

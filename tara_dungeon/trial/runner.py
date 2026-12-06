@@ -112,9 +112,9 @@ class TrialSpec(BaseModel):
     @property
     def agent_contract_version(self) -> str:
         return (
-            "whole-trial-reflection-v5"
+            "whole-trial-reflection-v6"
             if self.whole_trial_reflection
-            else "private-episode-budget-v4"
+            else "private-episode-budget-v5"
         )
 
     @property
