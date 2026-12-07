@@ -7,6 +7,7 @@ from time import monotonic
 import httpx2
 
 CREDITS_URL = "https://openrouter.ai/api/v1/credits"
+BALANCE_REFRESH_SECONDS = 60
 
 
 def credit_amount(value: object) -> Decimal | None:
@@ -56,7 +57,7 @@ class CreditBalance:
     def read(self):
         now = monotonic()
         if self.key and now >= self.next_check and not (self.worker and self.worker.is_alive()):
-            self.next_check = now + 30
+            self.next_check = now + BALANCE_REFRESH_SECONDS
             self.worker = Thread(target=self.refresh, args=(self.key,), daemon=True)
             self.worker.start()
         return self.snapshot

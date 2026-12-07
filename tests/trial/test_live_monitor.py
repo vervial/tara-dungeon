@@ -293,17 +293,23 @@ def test_openrouter_balance_uses_account_totals_and_preserves_last_value(monkeyp
         )
 
     monkeypatch.setattr(httpx2, "get", get)
+    now = 100.0
+    monkeypatch.setattr("tara_dungeon.monitor.openrouter.monotonic", lambda: now)
     balance = CreditBalance("example-management-key")
     balance.read()
     assert balance.worker is not None
-    balance.worker.join(1)
+    first_worker = balance.worker
+    first_worker.join(1)
     assert balance.read() == {"remaining": float(Decimal("20.1")), "status": "current"}
 
     def unavailable(key):
         raise httpx2.ConnectError("offline")
 
     monkeypatch.setattr("tara_dungeon.monitor.openrouter.fetch_balance", unavailable)
-    balance.next_check = 0
+    now += 59
+    assert balance.read() == {"remaining": 20.1, "status": "current"}
+    assert balance.worker is first_worker
+    now += 1
     balance.read()
     assert balance.worker is not None
     balance.worker.join(1)

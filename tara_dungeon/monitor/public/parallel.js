@@ -239,8 +239,13 @@ const dollars = new Intl.NumberFormat('en-US', {
 
 function updateCredits({ remaining, status, spent, priced, unpriced, incomplete }, loading) {
   const balance = $('credits-remaining');
+  const balanceLabels = {
+    loading: 'Checking balance…',
+    unconfigured: 'Balance needs a management key',
+    unavailable: 'Balance unavailable',
+  };
   balance.textContent = remaining === null
-    ? (status === 'loading' ? 'Checking balance…' : 'Balance unavailable')
+    ? balanceLabels[status]
     : `${dollars.format(remaining)} remaining${status === 'stale' ? ' (last seen)' : ''}`;
   balance.title = status === 'unconfigured'
     ? 'Set OPENROUTER_MANAGEMENT_API_KEY to show the account balance.'

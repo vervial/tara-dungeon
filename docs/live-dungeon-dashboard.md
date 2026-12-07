@@ -22,8 +22,8 @@ A death or unexpected stop appears as **Issue**.
 The header shows OpenRouter credits used by the trials in this run, including
 per-episode reflection. The total uses recorded response charges. A **≥** sign
 marks an incomplete total while journals load or when a response lacks a charge.
-Add `OPENROUTER_MANAGEMENT_API_KEY` to your local `.env` to enable the separately
-refreshed account balance. Both amounts are in USD.
+Add `OPENROUTER_MANAGEMENT_API_KEY` to your local `.env` to enable the account
+balance, which refreshes once a minute. Both amounts are in USD.
 
 ## Open an existing trial
 
