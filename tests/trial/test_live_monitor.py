@@ -3,6 +3,7 @@
 import fcntl
 import hashlib
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -196,3 +197,46 @@ def test_batch_waits_then_switches_and_clears_old_episode_selection(tmp_path):
     assert switched["episode"] == "endorsed-e01"
     assert len(switched["history"]) == 1
     assert source_view(source, cache=cache)["episode"] == "endorsed-e01"
+
+
+def test_parallel_monitor_indexes_large_journals_incrementally(tmp_path):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    path = batch_trial_fixture(tmp_path, "control")
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    rows.insert(
+        1,
+        {"kind": "model_turn", "elapsed_seconds": 15, "reasoning": ["x" * (2 * 1024 * 1024)]},
+    )
+    rows.insert(5, {"kind": "model_turn", "elapsed_seconds": 105, "reasoning": ["Second episode"]})
+    write_frames(path, rows)
+    journals, numbers = {}, {}
+    first = batch_view(tmp_path, journals, numbers)
+    assert first["trials"][0]["loading"]
+    assert first["trials"][0]["episode"] == 1
+    assert first["selected"] is None
+    final = batch_view(tmp_path, journals, numbers, selected="control", after=1)
+    assert not final["trials"][0]["loading"]
+    assert final["trials"][0]["episode"] == 2
+    assert final["selected"]["turns"] == [
+        {
+            "seq": 5,
+            "episode_id": "control-e02",
+            "elapsed_seconds": 105,
+            "reasoning": ["Second episode"],
+        }
+    ]
+
+
+def test_parallel_monitor_uses_recent_journal_writes_when_writer_lock_is_missing(tmp_path):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    path = batch_trial_fixture(tmp_path, "control", count=1)
+    first_frame = json.loads(path.read_bytes().splitlines()[0])
+    write_frames(path, [first_frame])
+    journals, numbers = {}, {}
+
+    assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "WIP"
+
+    os.utime(path, (1, 1))
+    assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "Issue"
