@@ -11,6 +11,15 @@ const cards = new Map();
 const pane = $('reasoning');
 const thumb = $('scroll-thumb');
 const empty = $('reasoning-empty');
+const effortLabels = new Map([
+  ['none', 'N'],
+  ['minimal', 'Min'],
+  ['low', 'L'],
+  ['medium', 'M'],
+  ['high', 'H'],
+  ['xhigh', 'XH'],
+  ['max', 'Max'],
+]);
 let selected = null;
 let after = -1;
 let paused = false;
@@ -39,21 +48,25 @@ function drawMap(board, observation, priorVisited = []) {
 function makeCard(trial) {
   const card = el('article', undefined, 'trial-card');
   const button = el('button', undefined, 'trial-select');
-  const label = el('strong');
+  const label = el('strong', `Trial ${trial.number}`);
+  const episode = el('span');
   const status = el('span', undefined, 'trial-status');
+  const summary = el('span', undefined, 'trial-summary');
+  const effort = el('abbr', undefined, 'trial-effort');
   const board = el('div', undefined, 'mini-dungeon navigation-map');
   board.id = 'dungeon-' + trial.number;
   board.setAttribute('aria-hidden', 'true');
   button.type = 'button';
   button.title = trial.id;
-  button.setAttribute('aria-controls', 'reasoning');
+  button.setAttribute('aria-controls', 'options reasoning');
   card.onclick = () => {
     if (selectTrial(trial)) refresh();
   };
-  button.append(label, status);
+  summary.append(episode, status);
+  button.append(label, summary, effort);
   card.append(button, board);
   $('trials').append(card);
-  return { card, button, label, status, board };
+  return { card, button, episode, status, effort, board };
 }
 
 function updateCards(trials) {
@@ -71,9 +84,14 @@ function updateCards(trials) {
       drawMap(view.board, trial.observation, trial.prior_visited);
       view.mapKey = mapKey;
     }
-    view.label.textContent = `Trial ${trial.number} · Ep ${trial.episode ?? '—'}`;
+    const episodeLimit = trial.episode_limit == null ? '' : `/${trial.episode_limit}`;
+    view.episode.textContent = `Ep ${trial.episode ?? '—'}${episodeLimit}`;
+    const effort = effortLabels.get(trial.reasoning_effort);
+    view.effort.hidden = !effort;
+    view.effort.textContent = effort ?? '';
+    if (effort) view.effort.title = `Reasoning effort: ${trial.reasoning_effort}`;
     view.status.textContent = trial.status;
-    view.status.dataset.status = trial.status;
+    view.card.dataset.status = trial.status;
     view.card.dataset.selected = String(trial.id === selected);
     view.button.setAttribute('aria-pressed', view.card.dataset.selected);
   }
@@ -216,6 +234,13 @@ async function refresh() {
       count ? countLabel : 'Waiting for trial journals…';
     if (loading) delay = 150;
     $('notice').classList.remove('error');
+    const average = $('average-episode-time');
+    const timing = data.episode_timing;
+    average.hidden = !count || !timing;
+    if (timing) {
+      average.textContent = timing.average_seconds === null ? 'Avg episode —' :
+        `Avg episode ${clock(timing.average_seconds)}${timing.incomplete ? ' (partial)' : ''}`;
+    }
     if (data.openrouter) updateCredits(data.openrouter, loading);
     const currentTrial = data.trials.find(trial => trial.id === selected);
     if (currentTrial) {

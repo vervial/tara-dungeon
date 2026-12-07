@@ -114,31 +114,45 @@ def batch_view(
             trials.append((number, trial | {"status": "Issue", "unavailable": True}))
             continue
         try:
+            options = trial_options(path)
+            budget = options["budget"]
+            trial["episode_limit"] = budget.get("episodes") if isinstance(budget, dict) else None
+            trial["reasoning_effort"] = options["model"]["reasoning_effort"]
             records = journal.episodes
             trial["loading"] = journal.reading or (journal.offset == 0 and path.stat().st_size > 0)
             current_id = journal.current_id
             if current_id is not None:
                 record = records[current_id]
                 _, _, episode_number = current_id.rpartition("-e")
+                episode = int(episode_number) if episode_number.isdecimal() else len(records)
                 _, outcome, _ = episode_outcome(record, journal.trial_result)
-                if outcome == "In progress":
+                stop_reason = (journal.trial_result or {}).get("stop_reason")
+                if (outcome in ("Death", "Issue") and stop_reason == "episode_limit") or (
+                    outcome == "Death"
+                    and stop_reason == "death"
+                    and episode == trial["episode_limit"]
+                ):
+                    outcome = "Lost"
+                elif outcome in ("In progress", "Death"):
+                    # An episode can end in death while the trial is still running.
                     # A live journal can keep growing even if its writer lock is unavailable.
                     recently_updated = time() - path.stat().st_mtime < RECENT_JOURNAL_WRITE_SECONDS
                     outcome = (
                         "WIP"
-                        if trial["loading"] or writer_active(path) or recently_updated
+                        if journal.trial_result is None
+                        and (trial["loading"] or writer_active(path) or recently_updated)
                         else "Issue"
                     )
                 trial.update(
-                    episode=int(episode_number) if episode_number.isdecimal() else len(records),
-                    status="Issue" if outcome == "Death" else outcome,
+                    episode=episode,
+                    status=outcome,
                     observation=map_observation(record["observation"]),
                     prior_visited=record["prior_visited"],
                 )
             if trial_id == selected:
                 detail = {
                     "id": trial_id,
-                    "options": trial_options(path),
+                    "options": options,
                     "turns": recorded_turns(path, journal.trial_turns or [], after),
                 }
         except (OSError, ValueError, KeyError, TypeError):
@@ -147,18 +161,24 @@ def batch_view(
             if trial_id == selected:
                 detail = {"id": trial_id, "options": {}, "turns": []}
         trials.append((number, trial))
+    incomplete = any(trial.get("loading") or trial.get("unavailable") for _, trial in trials)
+    timed_episodes = sum(journals[path].timed_episodes for path, _, _ in sources)
+    completed_episodes = sum(journals[path].completed_episodes for path, _, _ in sources)
+    total_episode_seconds = sum(journals[path].total_episode_seconds for path, _, _ in sources)
     return {
         "trials": [trial for _, trial in sorted(trials, key=lambda entry: entry[0])],
         "selected": detail,
+        "episode_timing": {
+            "average_seconds": total_episode_seconds / timed_episodes if timed_episodes else None,
+            "incomplete": incomplete or timed_episodes < completed_episodes,
+        },
         "openrouter": {
             "spent": float(
                 sum((journals[path].openrouter_spent for path, _, _ in sources), Decimal(0))
             ),
             "priced": sum(journals[path].openrouter_priced for path, _, _ in sources),
             "unpriced": sum(journals[path].openrouter_unpriced for path, _, _ in sources),
-            "incomplete": any(
-                trial.get("loading") or trial.get("unavailable") for _, trial in trials
-            ),
+            "incomplete": incomplete,
         },
     }
 

@@ -32,6 +32,9 @@ class Journal:
         self.openrouter_spent = Decimal(0)
         self.openrouter_priced = 0
         self.openrouter_unpriced = 0
+        self.completed_episodes = 0
+        self.timed_episodes = 0
+        self.total_episode_seconds = 0.0
         self.recovering = False
         self.reading = False
         self.offset = 0
@@ -108,10 +111,15 @@ class Journal:
                     self.episode_ended = False
                     self.episode_duration = None
                     self.model_seconds = None
+                elapsed = frame.get("elapsed_seconds")
                 if not self.episode_ended and self.episode_started is not None:
-                    elapsed = frame.get("elapsed_seconds")
                     if isinstance(elapsed, (int, float)):
                         self.episode_duration = max(0, elapsed - self.episode_started)
+                if kind == "episode_end" and not self.recovering:
+                    self.completed_episodes += 1
+                    if self.episode_duration is not None and isinstance(elapsed, (int, float)):
+                        self.timed_episodes += 1
+                        self.total_episode_seconds += self.episode_duration
                 if kind == "model_usage" and not self.episode_ended:
                     seconds = frame.get("wall_seconds")
                     if isinstance(seconds, (int, float)):

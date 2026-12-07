@@ -1,6 +1,6 @@
 .dashboard {
   display: grid;
-  grid-template-rows: auto auto minmax(120px, 1fr) auto;
+  grid-template-rows: auto minmax(0, auto) auto minmax(120px, 1fr);
   gap: 8px;
   height: 100dvh;
   padding: 8px 12px;
@@ -26,19 +26,23 @@
   gap: 2px 12px;
   margin-inline-start: auto;
 }
+#average-episode-time { font-variant-numeric: tabular-nums; }
 #openrouter-credits { color: var(--gold); font-variant-numeric: tabular-nums; }
 
 #trials {
-  --columns: 5;
-  --map-size: clamp(24px, calc((100dvh - 355px) / 4 - 38px), 140px);
+  --map-size: 160px;
+  --card-padding: 4px;
+  --card-width: calc(var(--map-size) + 2 * var(--card-padding) + 2px);
   display: grid;
   gap: 6px;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-width)), 1fr));
+  align-content: start;
+  overflow-y: auto;
 }
 
 .trial-card {
   min-width: 0;
-  padding: 4px;
+  padding: var(--card-padding);
   border: 1px solid var(--line);
   border-radius: 3px;
   background: #191e1a;
@@ -46,9 +50,15 @@
 }
 
 .trial-card[data-selected="true"] { border-color: var(--gold); background: #27291d; }
+.trial-card[data-status="Cheating"] { background: #421e25; }
+.trial-card[data-status="Issue"] { background: #4a2b17; }
+.trial-card[data-status="Victory"] { background: #192f4a; }
+.trial-card[data-status="Lost"] { background: #193625; }
 
 .trial-select {
+  position: relative;
   display: block;
+  width: 100%;
   min-height: 0;
   margin: 0 auto 3px;
   padding: 0;
@@ -61,13 +71,23 @@
 
 .trial-select:hover:not(:disabled) { background: transparent; }
 .trial-select:focus-visible { outline: none; }
-.trial-card:has(.trial-select:focus-visible) { outline: 2px solid var(--gold); outline-offset: 1px; }
-.trial-select strong, .trial-status { display: block; }
-.trial-status[data-status="Cheating"] { color: #fff1f2; background: #7f1d1d; border-radius: 2px; }
-.trial-status[data-status="Victory"] { color: #a9d6a2; }
-.trial-status[data-status="WIP"] { color: var(--teal); }
-.trial-status[data-status="Issue"] { color: var(--red); }
-.trial-status[data-status="Abandon"] { color: var(--gold); }
+.trial-card:has(.trial-select:focus-visible) { outline: 2px solid var(--gold); outline-offset: -3px; }
+.trial-select strong { display: block; padding-inline: 24px; }
+.trial-summary { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 6px; }
+.trial-effort {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.trial-card[data-status="Cheating"] .trial-status { color: #ffb6bf; }
+.trial-card[data-status="Issue"] .trial-status { color: #ffc38c; }
+.trial-card[data-status="Victory"] .trial-status { color: #abd4ff; }
+.trial-card[data-status="Lost"] .trial-status { color: #aed8b2; }
+.trial-card[data-status="WIP"] .trial-status { color: var(--teal); }
+.trial-card[data-status="Abandon"] .trial-status { color: var(--gold); }
 
 .mini-dungeon.navigation-map {
   display: grid;
@@ -83,13 +103,19 @@
 .mini-dungeon .map-room {
   min-height: 0;
   padding: 0;
-  font-size: min(9px, calc(var(--map-size) / 11));
+  font-size: calc(var(--map-size) / 11);
   line-height: 1;
 }
 
 .mini-dungeon .map-room > span { font-size: inherit; }
 .mini-dungeon .map-room.never-visited { background: #080b09; border: 1px dashed #364236; color: #778270; }
-.mini-dungeon .map-room.past-visited { background: #624831; border-color: #a68257; color: #f1d7aa; }
+.mini-dungeon .map-room.visited { background: #624831; border-color: #a68257; color: #f1d7aa; }
+.mini-dungeon .map-room.past-visited {
+  background: linear-gradient(#172316d9, #172316d9), var(--room-stone), #2b382b;
+  background-size: auto, 48px 48px;
+  color: #9aa78f;
+  image-rendering: pixelated;
+}
 .mini-dungeon .map-room.you { background: #2c3b2b; border: 1px solid #dabb74; }
 .mini-dungeon .portrait { width: 94%; height: 94%; }
 .mini-dungeon .doorway-east, .mini-dungeon .doorway-west { height: 2px; width: 4px; }
@@ -179,7 +205,6 @@
 
 @media (max-width: 640px) {
   .dashboard { padding: 6px; gap: 5px; }
-  #trials { --columns: 4; --map-size: clamp(24px, calc((100dvh - 390px) / 5 - 34px), 100px); gap: 3px; }
-  .trial-card { padding: 2px; }
+  #trials { --map-size: 112px; --card-padding: 2px; gap: 3px; }
   .trial-select { font-size: 10px; line-height: 12px; }
 }

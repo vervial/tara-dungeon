@@ -39,7 +39,14 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path, monkeypatc
     )
     batch = tmp_path / "batch"
     for number in range(1, 21):
-        path = batch_trial_fixture(batch, f"control-{number}", count=1)
+        episode_count = {6: 2, 8: 20}.get(number, 1)
+        path = batch_trial_fixture(batch, f"control-{number}", count=episode_count)
+        manifest = path.with_name("manifest.json")
+        if number < 20:
+            meta = json.loads(manifest.read_text())
+            meta["budget"] = {"episodes": 20}
+            meta["model"] = {"reasoning_effort": "medium" if number <= 8 else "high"}
+            manifest.write_text(json.dumps(meta))
         rows = [json.loads(line) for line in path.read_text().splitlines()]
         if number == 2:
             rows[1]["summary"]["status"] = "won"
@@ -50,6 +57,13 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path, monkeypatc
         elif number == 5:
             rows = rows[:1]
             live_path = path
+        elif number == 6:
+            rows[1]["snapshot"]["state"]["visited"] = ["A1", "B1"]
+            rows[4]["snapshot"]["state"]["visited"] = ["A1", "C1"]
+        elif number == 7:
+            rows[1]["summary"]["status"] = "budget_exhausted"
+        elif number == 8:
+            rows.append({"kind": "seal", "summary": {"stop_reason": "episode_limit"}})
         write_frames(path, rows)
         if number == 1:
             first = path
@@ -77,12 +91,39 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path, monkeypatc
         page.goto(url + "/#test-parallel-monitor")
         cards = page.locator(".trial-card")
         expect(cards).to_have_count(20)
+        board = cards.first.locator(".mini-dungeon")
+        expect(board).to_have_css("width", "160px")
+        expect(board).to_have_css("height", "160px")
+        assert cards.nth(7).evaluate("card => card.offsetTop") == cards.first.evaluate(
+            "card => card.offsetTop"
+        )
         expect(page.locator("#openrouter-credits")).to_contain_text("$12.34 remaining")
         expect(page.locator("#credits-used")).to_have_text("$0.24 used this run")
+        expect(page.locator("#average-episode-time")).to_have_text("Avg episode 00:01:05")
         expect(page.locator(".map-room")).to_have_count(500)
         statuses = page.locator(".trial-status")
-        for index, expected in enumerate(("Issue", "Victory", "Abandon", "Cheating", "WIP")):
+        for index, expected in enumerate(
+            ("Issue", "Victory", "Abandon", "Cheating", "WIP", "WIP", "Issue", "Lost")
+        ):
             expect(statuses.nth(index)).to_have_text(expected)
+        for index, color in (
+            (0, "74, 43, 23"),
+            (1, "25, 47, 74"),
+            (3, "66, 30, 37"),
+            (7, "25, 54, 37"),
+        ):
+            expect(cards.nth(index)).to_have_css("background-color", f"rgb({color})")
+        expect(cards.first.locator(".trial-effort")).to_have_text("M")
+        expect(cards.nth(8).locator(".trial-effort")).to_have_text("H")
+        expect(cards.last.locator(".trial-effort")).to_be_hidden()
+        expect(cards.nth(5)).to_contain_text("Ep 2/20")
+        expect(cards.nth(5).locator('[data-room="B1"]')).to_have_css("color", "rgb(154, 167, 143)")
+        expect(cards.nth(5).locator('[data-room="C1"]')).to_have_css(
+            "background-color", "rgb(98, 72, 49)"
+        )
+        assert page.locator(".dashboard > section").evaluate_all(
+            "sections => sections.map(section => section.id || section.className)"
+        ) == ["trials", "options-panel", "reasoning-panel"]
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
         expect(cards.first.get_by_role("button")).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#reasoning h3").first).to_have_text("Episode 1 · 00:00:15")
@@ -137,6 +178,10 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path, monkeypatc
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(board).to_have_css("width", "112px")
+        cards.last.scroll_into_view_if_needed()
+        expect(cards.last).to_be_in_viewport()
+        assert page.locator("#trials").evaluate("trials => trials.scrollTop") > 0
         batch_trial_fixture(batch, "control-21", count=1)
         expect(cards).to_have_count(21)
         expect(cards.last).to_contain_text("Trial 21")

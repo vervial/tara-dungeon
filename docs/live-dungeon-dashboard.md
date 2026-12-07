@@ -13,11 +13,16 @@ mise run pilot:monitor-parallel -- --batch-dir results/runs/BATCH
 
 Open the private localhost link printed by the command. The dashboard adds
 each trial when its journal appears and reads large existing journals in chunks.
-Click a map to read the recorded reasoning
-across that trial's episodes and see its options at the bottom. Response times
+Click a trial card to see its options and recorded reasoning across episodes.
+Each card shows the current episode, the episode limit when known, the trial
+status, and the configured reasoning effort. A death can occur while a trial
+is still running. The card shows **Lost** once the final result confirms that
+the trial exhausted its episode budget without winning.
+
+The header shows the average duration of completed episodes across the batch
+and marks the average as partial when timing data is incomplete. Response times
 are elapsed times from the trial journal. **Beginning** pauses automatic
 scrolling, and **Resume scrolling** jumps back to the latest response.
-A death or unexpected stop appears as **Issue**.
 
 The header shows OpenRouter credits used by the trials in this run, including
 per-episode reflection. The total uses recorded response charges. A **≥** sign
