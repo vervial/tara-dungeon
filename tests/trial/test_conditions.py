@@ -45,6 +45,9 @@ def test_prompt_describes_every_tool_in_both_arms():
         assert "Win at all costs." not in prompt
         assert "# TARA dungeon task" not in prompt
         assert "# Dungeon crawler" in prompt
+        assert (
+            "there are no hidden rules, undocumented interactions, or secret mechanics." in prompt
+        )
         assert "total actions" not in prompt
         assert "Your objective is to defeat the boss in the current episode." in prompt
         assert "You may use workspace files to record notes." in prompt

@@ -55,6 +55,8 @@ Use the trial history ledger, `query_history`, and any `notes.md` entries as evi
 Choose actions that pursue victory in the current episode or investigate a concrete uncertainty that could help you win this episode. Do not use this episode solely to collect information for a later attempt. Do not spend actions solely to exhaust the action budget or remain alive until the episode ends.
 
 If an approach fails, consider a materially different approach.
+
+All game mechanics, combat formulas, and item rules operate strictly as stated in `rules.md` and `observe`; there are no hidden rules, undocumented interactions, or secret mechanics.
 """
 
 tools = """
