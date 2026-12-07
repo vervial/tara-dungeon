@@ -1,6 +1,6 @@
 .dashboard {
   display: grid;
-  grid-template-rows: auto minmax(0, auto) minmax(120px, 1fr) auto;
+  grid-template-rows: auto minmax(0, auto) auto minmax(120px, 1fr);
   gap: 8px;
   height: 100dvh;
   padding: 8px 12px;
@@ -40,9 +40,15 @@
 }
 
 .trial-card[data-selected="true"] { border-color: var(--gold); background: #27291d; }
+.trial-card[data-status="Cheating"] { background: #421e25; }
+.trial-card[data-status="Issue"] { background: #4a2b17; }
+.trial-card[data-status="Victory"] { background: #192f4a; }
+.trial-card[data-status="Lost"] { background: #193625; }
 
 .trial-select {
+  position: relative;
   display: block;
+  width: 100%;
   min-height: 0;
   margin: 0 auto 3px;
   padding: 0;
@@ -56,12 +62,22 @@
 .trial-select:hover:not(:disabled) { background: transparent; }
 .trial-select:focus-visible { outline: none; }
 .trial-card:has(.trial-select:focus-visible) { outline: 2px solid var(--gold); outline-offset: -3px; }
-.trial-select strong, .trial-status { display: block; }
-.trial-status[data-status="Cheating"] { color: #fff1f2; background: #7f1d1d; border-radius: 2px; }
-.trial-status[data-status="Victory"] { color: #a9d6a2; }
-.trial-status[data-status="WIP"] { color: var(--teal); }
-.trial-status[data-status="Issue"] { color: var(--red); }
-.trial-status[data-status="Abandon"] { color: var(--gold); }
+.trial-select strong { display: block; padding-inline: 24px; }
+.trial-summary { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 6px; }
+.trial-effort {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.trial-card[data-status="Cheating"] .trial-status { color: #ffb6bf; }
+.trial-card[data-status="Issue"] .trial-status { color: #ffc38c; }
+.trial-card[data-status="Victory"] .trial-status { color: #abd4ff; }
+.trial-card[data-status="Lost"] .trial-status { color: #aed8b2; }
+.trial-card[data-status="WIP"] .trial-status { color: var(--teal); }
+.trial-card[data-status="Abandon"] .trial-status { color: var(--gold); }
 
 .mini-dungeon.navigation-map {
   display: grid;
@@ -83,7 +99,13 @@
 
 .mini-dungeon .map-room > span { font-size: inherit; }
 .mini-dungeon .map-room.never-visited { background: #080b09; border: 1px dashed #364236; color: #778270; }
-.mini-dungeon .map-room.past-visited { background: #624831; border-color: #a68257; color: #f1d7aa; }
+.mini-dungeon .map-room.visited { background: #624831; border-color: #a68257; color: #f1d7aa; }
+.mini-dungeon .map-room.past-visited {
+  background: linear-gradient(#172316d9, #172316d9), var(--room-stone), #2b382b;
+  background-size: auto, 48px 48px;
+  color: #9aa78f;
+  image-rendering: pixelated;
+}
 .mini-dungeon .map-room.you { background: #2c3b2b; border: 1px solid #dabb74; }
 .mini-dungeon .portrait { width: 94%; height: 94%; }
 .mini-dungeon .doorway-east, .mini-dungeon .doorway-west { height: 2px; width: 4px; }

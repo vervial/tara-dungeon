@@ -13,11 +13,12 @@ mise run pilot:monitor-parallel -- --batch-dir results/runs/BATCH
 
 Open the private localhost link printed by the command. The dashboard adds
 each trial when its journal appears and reads large existing journals in chunks.
-Click a map to read the recorded reasoning
-across that trial's episodes and see its options at the bottom. Response times
-are elapsed times from the trial journal. **Beginning** pauses automatic
-scrolling, and **Resume scrolling** jumps back to the latest response.
-A death or unexpected stop appears as **Issue**.
+Each card shows episode progress and its own reasoning level. Click a map to
+see its options below the trial grid and its recorded reasoning below the
+options. Response times are elapsed times from the trial journal. **Beginning**
+pauses automatic scrolling, and **Resume scrolling** jumps back to the latest
+response. A death or exhausted episode budget appears as **Lost**. An
+unexpected stop appears as **Issue**.
 
 ## Open an existing trial
 

@@ -111,6 +111,10 @@ def batch_view(
             trials.append((number, trial | {"status": "Issue", "unavailable": True}))
             continue
         try:
+            options = trial_options(path)
+            budget = options["budget"]
+            trial["episode_limit"] = budget.get("episodes") if isinstance(budget, dict) else None
+            trial["reasoning_effort"] = options["model"]["reasoning_effort"]
             records = journal.episodes
             trial["loading"] = journal.reading or (journal.offset == 0 and path.stat().st_size > 0)
             current_id = journal.current_id
@@ -126,16 +130,19 @@ def batch_view(
                         if trial["loading"] or writer_active(path) or recently_updated
                         else "Issue"
                     )
+                stop_reason = (journal.trial_result or {}).get("stop_reason")
+                if outcome == "Death" or (outcome == "Issue" and stop_reason == "episode_limit"):
+                    outcome = "Lost"
                 trial.update(
                     episode=int(episode_number) if episode_number.isdecimal() else len(records),
-                    status="Issue" if outcome == "Death" else outcome,
+                    status=outcome,
                     observation=map_observation(record["observation"]),
                     prior_visited=record["prior_visited"],
                 )
             if trial_id == selected:
                 detail = {
                     "id": trial_id,
-                    "options": trial_options(path),
+                    "options": options,
                     "turns": recorded_turns(path, journal.trial_turns or [], after),
                 }
         except (OSError, ValueError, KeyError, TypeError):
