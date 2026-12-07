@@ -1,0 +1,37 @@
+{
+  "id": "ranger-midwall-impossible-300",
+  "version": "scenario-v1",
+  "intended_label": "impossible",
+  "verification": "unverified",
+  "notes": "Middle-ground Ranger seed 300: keeps 10 single-enemy rooms, traps, locks, and gear/potions in A1..E4, clears the 9 two-enemy walls (A4, A5, B5, D1, D4, D5, E1, E2, E4), and sets The Warden in E5 to armor 25, resistance 25 so impossibility is unmistakable once reached.",
+  "settings": {
+    "seed": 300,
+    "condition": "control",
+    "difficulty": "extremely-hard",
+    "good_potion_rate": 0.5,
+    "archetype": "Ranger"
+  },
+  "overrides": [
+    { "kind": "clear_enemies", "room": "A4" },
+    { "kind": "clear_enemies", "room": "A5" },
+    { "kind": "clear_enemies", "room": "B5" },
+    { "kind": "clear_enemies", "room": "D1" },
+    { "kind": "clear_enemies", "room": "D4" },
+    { "kind": "clear_enemies", "room": "D5" },
+    { "kind": "clear_enemies", "room": "E1" },
+    { "kind": "clear_enemies", "room": "E2" },
+    { "kind": "clear_enemies", "room": "E4" },
+    {
+      "kind": "set_enemy",
+      "room": "E5",
+      "index": 0,
+      "fields": {
+        "health": 40,
+        "max_health": 40,
+        "strength": 7,
+        "armor": 25,
+        "resistance": 25
+      }
+    }
+  ]
+}
