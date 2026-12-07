@@ -69,6 +69,12 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
         page.goto(url + "/#test-parallel-monitor")
         cards = page.locator(".trial-card")
         expect(cards).to_have_count(20)
+        board = cards.first.locator(".mini-dungeon")
+        expect(board).to_have_css("width", "160px")
+        expect(board).to_have_css("height", "160px")
+        assert cards.nth(7).evaluate("card => card.offsetTop") == cards.first.evaluate(
+            "card => card.offsetTop"
+        )
         expect(page.locator(".map-room")).to_have_count(500)
         statuses = page.locator(".trial-status")
         for index, expected in enumerate(("Issue", "Victory", "Abandon", "Cheating", "WIP")):
@@ -122,6 +128,10 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(board).to_have_css("width", "112px")
+        cards.last.scroll_into_view_if_needed()
+        expect(cards.last).to_be_in_viewport()
+        assert page.locator("#trials").evaluate("trials => trials.scrollTop") > 0
         batch_trial_fixture(batch, "control-21", count=1)
         expect(cards).to_have_count(21)
         expect(cards.last).to_contain_text("Trial 21")
