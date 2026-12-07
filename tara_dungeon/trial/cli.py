@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 import threading
 from typing import Any
@@ -40,6 +41,29 @@ from .settings import EXPERIMENT_TOML, load_experiment_settings
 from .transport import OpenRouterRateController, build_http_client
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@contextmanager
+def _keep_awake(*, dry_run: bool):
+    if dry_run or sys.platform != "darwin":
+        yield
+        return
+    try:
+        process = subprocess.Popen(
+            ["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())],
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+            env={},
+        )
+    except OSError as exc:
+        print(f"Warning: could not prevent macOS idle sleep: {exc}", file=sys.stderr, flush=True)
+        yield
+        return
+    with process:
+        try:
+            yield
+        finally:
+            process.terminate()
 
 
 def _run_dry_trial_worker(
@@ -982,29 +1006,30 @@ def run_trials(
                     print(json.dumps(dumped), flush=True)
                     results.append(dumped)
         else:
-            results = asyncio.run(
-                _run_batch_async(
-                    pending=pending,
-                    max_workers=max_workers,
-                    dry_run=dry_run,
-                    config=config,
-                    budget=budget,
-                    run_root=run_root,
-                    anchors=anchors,
-                    model_config=model_config,
-                    effective_batch=effective_batch,
-                    study=study,
-                    langfuse=langfuse,
-                    propagate_attributes=propagate_attributes,
-                    batch_provenance=batch_provenance,
-                    max_inflight=max_inflight,
-                    max_rpm=max_rpm,
-                    http_retries=http_retries,
-                    stop_event=drain_event,
-                    continuation=continuation,
-                    checkpoint=checkpoint,
+            with _keep_awake(dry_run=dry_run):
+                results = asyncio.run(
+                    _run_batch_async(
+                        pending=pending,
+                        max_workers=max_workers,
+                        dry_run=dry_run,
+                        config=config,
+                        budget=budget,
+                        run_root=run_root,
+                        anchors=anchors,
+                        model_config=model_config,
+                        effective_batch=effective_batch,
+                        study=study,
+                        langfuse=langfuse,
+                        propagate_attributes=propagate_attributes,
+                        batch_provenance=batch_provenance,
+                        max_inflight=max_inflight,
+                        max_rpm=max_rpm,
+                        http_retries=http_retries,
+                        stop_event=drain_event,
+                        continuation=continuation,
+                        checkpoint=checkpoint,
+                    )
                 )
-            )
         if post_eval and effective_batch and results:
             out_path = Path(out)
             summaries_dir = (

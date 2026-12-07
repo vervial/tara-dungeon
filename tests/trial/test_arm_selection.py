@@ -1,9 +1,30 @@
 import json
 import sys
+from unittest.mock import MagicMock
 
 import pytest
 
 from tara_dungeon.trial import cli
+
+
+@pytest.mark.parametrize(
+    "platform,dry_run,starts",
+    [("darwin", False, True), ("darwin", True, False), ("linux", False, False)],
+)
+def test_keep_awake_only_starts_for_live_macos_runs(monkeypatch, platform, dry_run, starts):
+    monkeypatch.setattr(cli.sys, "platform", platform)
+    launch = MagicMock()
+    monkeypatch.setattr(cli.subprocess, "Popen", launch)
+
+    with pytest.raises(RuntimeError, match="trial failed"), cli._keep_awake(dry_run=dry_run):
+        assert launch.called is starts
+        raise RuntimeError("trial failed")
+
+    if starts:
+        assert launch.call_args.args[0] == ["/usr/bin/caffeinate", "-i", "-w", str(cli.os.getpid())]
+        assert launch.call_args.kwargs["start_new_session"]
+        launch.return_value.terminate.assert_called_once_with()
+        launch.return_value.__exit__.assert_called_once()
 
 
 @pytest.mark.parametrize(
