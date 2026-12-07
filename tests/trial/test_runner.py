@@ -2403,7 +2403,8 @@ def test_episode_countdown_exposes_remaining_episodes_only_when_enabled(tmp_path
     assert result.episodes == 2
     assert "Episode 1 of 2 (1 remaining after this episode)." in prompts_seen[0]
     assert "Episode 2 of 2 (0 remaining after this episode)." in prompts_seen[1]
-    assert "by the end of episode 2, the trial ends in permanent failure." in prompts_seen[0]
+    assert "After episode 2, the run ends." in prompts_seen[0]
+    assert "permanent failure" not in prompts_seen[0]
     assert all("remaining after this episode" not in instr for instr in instructions_seen)
     manifest = frames(Path(result.bundle))[0]["manifest"]
     assert manifest["episode_countdown"] is True
