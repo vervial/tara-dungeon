@@ -1096,7 +1096,13 @@ def main() -> None:
     prepare.add_argument("--seconds", type=float)
     prepare.add_argument("--model", default=None)
     prepare.add_argument("--provider", default=None)
-    prepare.add_argument("--reasoning-effort")
+    reasoning_group = prepare.add_mutually_exclusive_group()
+    reasoning_group.add_argument("--reasoning-effort")
+    reasoning_group.add_argument(
+        "--no-reasoning",
+        action="store_true",
+        help="Omit reasoning_effort for models that do not support reasoning parameters",
+    )
     prepare.add_argument("--temperature", type=float)
     prepare.add_argument("--sequential", action="store_true")
     prepare.add_argument(
@@ -1289,6 +1295,7 @@ def main() -> None:
                 model_name=args.model,
                 provider=args.provider,
                 reasoning_effort=args.reasoning_effort,
+                omit_reasoning=args.no_reasoning,
                 temperature=args.temperature,
                 sequential=args.sequential,
                 post_episode_reflection=not args.no_reflection,

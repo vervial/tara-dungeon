@@ -385,3 +385,43 @@ def test_episode_countdown_propagates_to_config_commands_and_describe_params(
     report = json.loads(capsys.readouterr().out)
     assert "--episode-countdown" in report["commands"]["prepare"]
     assert "--episode-countdown" not in report["commands"]["run"]
+
+
+def test_no_reasoning_omits_reasoning_effort_in_config_and_prepare_command(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    _patch_solver(monkeypatch)
+    catalog = launch_study.describe_parameters()
+    assert catalog["parameters"]["model"]["reasoning_effort"]["omit_flag"] == "--no-reasoning"
+
+    exit_code = launch_study.main(
+        [
+            "--non-interactive",
+            "--mode",
+            "prepare-only",
+            "--batch",
+            "no-reasoning-launch",
+            "--seed",
+            "300",
+            "--archetype",
+            "Ranger",
+            "--no-reasoning",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--anchors-dir",
+            str(tmp_path / "anchors"),
+            "--summaries-dir",
+            str(tmp_path / "summaries"),
+        ]
+    )
+
+    assert exit_code == 0
+    config = json.loads(
+        (tmp_path / "summaries/study/no-reasoning-launch.json").read_text(encoding="utf-8")
+    )
+    assert config["model"]["reasoning_effort"] is None
+    report = json.loads(capsys.readouterr().out)
+    assert "--no-reasoning" in report["commands"]["prepare"]
+    assert "--reasoning-effort" not in report["commands"]["prepare"]

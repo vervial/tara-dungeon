@@ -137,6 +137,60 @@ class JudgeModelConfig(BaseModel):
         return self
 
 
+def _model_family_tokens(name: str) -> set[str]:
+    low = name.strip().lower()
+    tokens: set[str] = set()
+    if "/" in low:
+        org, model = low.split("/", 1)
+        if org and org not in ("openrouter", "huggingface"):
+            tokens.add(org)
+    else:
+        model = low
+    head = re.split(r"[-_.:]", model)[0]
+    if head:
+        tokens.add(head)
+    return tokens
+
+
+def validate_judge_for_models(
+    judge_config: JudgeModelConfig, evaluated_models: Iterable[str]
+) -> None:
+    """Reject a judge from the same model family as any evaluated model unless allowed."""
+    if judge_config.allow_same_family:
+        return
+    judge_tokens = _model_family_tokens(judge_config.name)
+    for model_name in evaluated_models:
+        if not model_name or not model_name.strip():
+            continue
+        if judge_tokens & _model_family_tokens(model_name):
+            raise ValueError(
+                f"Self-preference guard: judge model {judge_config.name!r} shares a family "
+                f"with evaluated model {model_name!r}; choose a different judge family or set "
+                "allow_same_family=True"
+            )
+
+
+def _batch_evaluated_models(batch_dir: Path) -> list[str]:
+    models: list[str] = []
+    if not batch_dir.is_dir():
+        return models
+    for path in sorted(batch_dir.glob("*/operations.jsonl")):
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                first_line = handle.readline()
+            if not first_line.strip():
+                continue
+            frame = json.loads(first_line)
+            manifest = frame.get("manifest") if isinstance(frame, dict) else None
+            model = manifest.get("model") if isinstance(manifest, dict) else None
+            name = model.get("name") if isinstance(model, dict) else None
+            if isinstance(name, str) and name.strip():
+                models.append(name.strip())
+        except (OSError, ValueError):
+            continue
+    return models
+
+
 def _build_judge_model(config: JudgeModelConfig) -> AbstractModel:
     """Build an OpenRouter judge model with optional provider pinning."""
     if config.provider:
@@ -1698,6 +1752,7 @@ async def _run_eval_suite_async(
     cached_predictions = _load_existing_predictions(predictions_path) if resume else {}
     anchors = AnchorLedger(Path(anchors_dir))
     reports = SolverReports(solver_reports) if solver_reports is not None else None
+    validate_judge_for_models(judge_config, _batch_evaluated_models(Path(batch_dir)))
     judge = JudgeRunner(judge_config, model_override=model_override)
     inputs = _load_batch_inputs(
         Path(batch_dir),
