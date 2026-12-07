@@ -240,3 +240,31 @@ def test_parallel_monitor_uses_recent_journal_writes_when_writer_lock_is_missing
 
     os.utime(path, (1, 1))
     assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "Issue"
+
+
+@pytest.mark.parametrize(
+    ("count", "stop_reason", "finished_status"),
+    [(3, "seconds", "Issue"), (20, "episode_limit", "Lost"), (20, "death", "Lost")],
+)
+def test_parallel_monitor_waits_for_trial_result_after_death(
+    tmp_path, count, stop_reason, finished_status
+):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    path = batch_trial_fixture(tmp_path, "control", count=count)
+    path.with_name("manifest.json").write_text(json.dumps({"budget": {"episodes": 20}}))
+    journals, numbers = {}, {}
+    trial = batch_view(tmp_path, journals, numbers)["trials"][0]
+    assert trial["episode"] == count
+    assert trial["status"] == "WIP"
+
+    frames = path.read_bytes().splitlines()
+    seal = {
+        "kind": "seal",
+        "seq": len(frames),
+        "prev_sha256": hashlib.sha256(frames[-1]).hexdigest(),
+        "summary": {"stop_reason": stop_reason},
+    }
+    with path.open("ab") as stream:
+        stream.write(canonical(seal) + b"\n")
+    assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == finished_status

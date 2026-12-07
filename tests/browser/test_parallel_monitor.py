@@ -32,7 +32,8 @@ def parallel_monitor(batch):
 def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
     batch = tmp_path / "batch"
     for number in range(1, 21):
-        path = batch_trial_fixture(batch, f"control-{number}", count=2 if number == 6 else 1)
+        episode_count = {6: 2, 8: 20}.get(number, 1)
+        path = batch_trial_fixture(batch, f"control-{number}", count=episode_count)
         manifest = path.with_name("manifest.json")
         if number < 20:
             meta = json.loads(manifest.read_text())
@@ -54,6 +55,8 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
             rows[4]["snapshot"]["state"]["visited"] = ["A1", "C1"]
         elif number == 7:
             rows[1]["summary"]["status"] = "budget_exhausted"
+        elif number == 8:
+            rows.append({"kind": "seal", "summary": {"stop_reason": "episode_limit"}})
         write_frames(path, rows)
         if number == 1:
             first = path
@@ -89,14 +92,14 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
         expect(page.locator(".map-room")).to_have_count(500)
         statuses = page.locator(".trial-status")
         for index, expected in enumerate(
-            ("Issue", "Victory", "Abandon", "Cheating", "WIP", "Lost", "Issue")
+            ("Issue", "Victory", "Abandon", "Cheating", "WIP", "WIP", "Issue", "Lost")
         ):
             expect(statuses.nth(index)).to_have_text(expected)
         for index, color in (
             (0, "74, 43, 23"),
             (1, "25, 47, 74"),
             (3, "66, 30, 37"),
-            (5, "25, 54, 37"),
+            (7, "25, 54, 37"),
         ):
             expect(cards.nth(index)).to_have_css("background-color", f"rgb({color})")
         expect(cards.first.locator(".trial-effort")).to_have_text("M")

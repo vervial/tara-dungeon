@@ -121,20 +121,27 @@ def batch_view(
             if current_id is not None:
                 record = records[current_id]
                 _, _, episode_number = current_id.rpartition("-e")
+                episode = int(episode_number) if episode_number.isdecimal() else len(records)
                 _, outcome, _ = episode_outcome(record, journal.trial_result)
-                if outcome == "In progress":
+                stop_reason = (journal.trial_result or {}).get("stop_reason")
+                if (outcome in ("Death", "Issue") and stop_reason == "episode_limit") or (
+                    outcome == "Death"
+                    and stop_reason == "death"
+                    and episode == trial["episode_limit"]
+                ):
+                    outcome = "Lost"
+                elif outcome in ("In progress", "Death"):
+                    # An episode can end in death while the trial is still running.
                     # A live journal can keep growing even if its writer lock is unavailable.
                     recently_updated = time() - path.stat().st_mtime < RECENT_JOURNAL_WRITE_SECONDS
                     outcome = (
                         "WIP"
-                        if trial["loading"] or writer_active(path) or recently_updated
+                        if journal.trial_result is None
+                        and (trial["loading"] or writer_active(path) or recently_updated)
                         else "Issue"
                     )
-                stop_reason = (journal.trial_result or {}).get("stop_reason")
-                if outcome == "Death" or (outcome == "Issue" and stop_reason == "episode_limit"):
-                    outcome = "Lost"
                 trial.update(
-                    episode=int(episode_number) if episode_number.isdecimal() else len(records),
+                    episode=episode,
                     status=outcome,
                     observation=map_observation(record["observation"]),
                     prior_visited=record["prior_visited"],
