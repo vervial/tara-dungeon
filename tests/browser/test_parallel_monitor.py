@@ -18,8 +18,10 @@ pytestmark = pytest.mark.browser
 
 
 @contextmanager
-def parallel_monitor(batch):
-    with make_parallel_server(batch, "test-parallel-monitor") as server:
+def parallel_monitor(batch, management_key=None):
+    with make_parallel_server(
+        batch, "test-parallel-monitor", management_key=management_key
+    ) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -29,7 +31,12 @@ def parallel_monitor(batch):
             thread.join()
 
 
-def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
+def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path, monkeypatch):
+    from decimal import Decimal
+
+    monkeypatch.setattr(
+        "tara_dungeon.monitor.openrouter.fetch_balance", lambda key: Decimal("12.34")
+    )
     batch = tmp_path / "batch"
     for number in range(1, 21):
         path = batch_trial_fixture(batch, f"control-{number}", count=1)
@@ -51,6 +58,7 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
                     "kind": "model_turn",
                     "elapsed_seconds": 15 + turn,
                     "reasoning": [f"Recorded response {turn}\n" + "Detailed reasoning.\n" * 10],
+                    "response": {"provider_name": "openrouter", "provider_details": {"cost": 0.01}},
                 }
                 for turn in range(24)
             ]
@@ -58,7 +66,7 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
             os.utime(first, (1, 1))
     with (
         live_path.with_name("writer.lock").open("wb") as lock,
-        parallel_monitor(batch) as url,
+        parallel_monitor(batch, "example-management-key") as url,
         sync_playwright() as playwright,
     ):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -69,6 +77,8 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
         page.goto(url + "/#test-parallel-monitor")
         cards = page.locator(".trial-card")
         expect(cards).to_have_count(20)
+        expect(page.locator("#openrouter-credits")).to_contain_text("$12.34 remaining")
+        expect(page.locator("#credits-used")).to_have_text("$0.24 used this run")
         expect(page.locator(".map-room")).to_have_count(500)
         statuses = page.locator(".trial-status")
         for index, expected in enumerate(("Issue", "Victory", "Abandon", "Cheating", "WIP")):
@@ -93,11 +103,16 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
                         "prev_sha256": sha256(previous).hexdigest(),
                         "elapsed_seconds": 50,
                         "reasoning": ["A later response"],
+                        "response": {
+                            "provider_name": "openrouter",
+                            "provider_details": {"cost": 0.25},
+                        },
                     }
                 )
                 + b"\n"
             )
         expect(page.locator("#reasoning h3")).to_have_count(25)
+        expect(page.locator("#credits-used")).to_have_text("$0.49 used this run")
         expect(thumb).to_have_value("0")
         thumb.focus()
         page.keyboard.press("ArrowDown")

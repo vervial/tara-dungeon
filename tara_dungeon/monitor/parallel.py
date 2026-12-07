@@ -2,14 +2,17 @@
 
 import argparse
 import json
+import os
 import re
 import secrets
 from bisect import bisect_right
+from decimal import Decimal
 from hashlib import sha256
 from http.server import HTTPServer
 from pathlib import Path
 from time import monotonic, time
 
+from tara_dungeon.monitor.openrouter import CreditBalance
 from tara_dungeon.monitor.server import (
     Handler,
     Journal,
@@ -147,6 +150,16 @@ def batch_view(
     return {
         "trials": [trial for _, trial in sorted(trials, key=lambda entry: entry[0])],
         "selected": detail,
+        "openrouter": {
+            "spent": float(
+                sum((journals[path].openrouter_spent for path, _, _ in sources), Decimal(0))
+            ),
+            "priced": sum(journals[path].openrouter_priced for path, _, _ in sources),
+            "unpriced": sum(journals[path].openrouter_unpriced for path, _, _ in sources),
+            "incomplete": any(
+                trial.get("loading") or trial.get("unavailable") for _, trial in trials
+            ),
+        },
     }
 
 
@@ -156,14 +169,19 @@ class ParallelHandler(Handler):
     session_cookie = "tara_parallel_monitor"
     batch_dir: Path
     numbers: dict
+    balance: CreditBalance
 
     def read_view(self, query):
         selected = query.get("trial", [None])[0]
         after = int(query.get("after", ["-1"])[0])
-        return batch_view(self.batch_dir, self.journals, self.numbers, selected, after)
+        data = batch_view(self.batch_dir, self.journals, self.numbers, selected, after)
+        data["openrouter"].update(self.balance.read())
+        return data
 
 
-def make_parallel_server(batch_dir: Path, token: str, port: int = 0):
+def make_parallel_server(
+    batch_dir: Path, token: str, port: int = 0, *, management_key: str | None = None
+):
     if not token:
         raise ValueError("Monitor authentication token is required")
 
@@ -174,6 +192,7 @@ def make_parallel_server(batch_dir: Path, token: str, port: int = 0):
     ConfiguredHandler.token = token
     ConfiguredHandler.journals = {}
     ConfiguredHandler.numbers = {}
+    ConfiguredHandler.balance = CreditBalance(management_key)
     return HTTPServer(("127.0.0.1", port), ConfiguredHandler)
 
 
@@ -183,7 +202,9 @@ def main():
     parser.add_argument("--port", type=int, default=0, help="Default: an available localhost port")
     args = parser.parse_args()
     token = secrets.token_urlsafe(32)
-    with make_parallel_server(args.batch_dir, token, args.port) as server:
+    with make_parallel_server(
+        args.batch_dir, token, args.port, management_key=os.getenv("OPENROUTER_MANAGEMENT_API_KEY")
+    ) as server:
         print(f"Private monitor: http://127.0.0.1:{server.server_address[1]}/#{token}", flush=True)
         try:
             server.serve_forever()

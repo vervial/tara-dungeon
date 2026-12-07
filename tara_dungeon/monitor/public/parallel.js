@@ -216,6 +216,7 @@ async function refresh() {
       count ? countLabel : 'Waiting for trial journals…';
     if (loading) delay = 150;
     $('notice').classList.remove('error');
+    if (data.openrouter) updateCredits(data.openrouter, loading);
     const currentTrial = data.trials.find(trial => trial.id === selected);
     if (currentTrial) {
       showOptions(data.selected?.options ?? {});
@@ -230,6 +231,27 @@ async function refresh() {
   } finally {
     if (request === controller) timer = setTimeout(refresh, delay);
   }
+}
+
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', maximumFractionDigits: 4,
+});
+
+function updateCredits({ remaining, status, spent, priced, unpriced, incomplete }, loading) {
+  const balance = $('credits-remaining');
+  balance.textContent = remaining === null
+    ? (status === 'loading' ? 'Checking balance…' : 'Balance unavailable')
+    : `${dollars.format(remaining)} remaining${status === 'stale' ? ' (last seen)' : ''}`;
+  balance.title = status === 'unconfigured'
+    ? 'Set OPENROUTER_MANAGEMENT_API_KEY to show the account balance.'
+    : 'OpenRouter account balance';
+
+  const used = $('credits-used');
+  if (loading && !priced) used.textContent = 'Run cost loading…';
+  else if ((unpriced || incomplete) && !priced) used.textContent = 'Run cost unavailable';
+  else used.textContent = `${incomplete || unpriced ? '≥ ' : ''}${dollars.format(spent)} used this run`;
+  used.title = 'Recorded OpenRouter charges across the trials in this run.';
+  $('openrouter-credits').hidden = false;
 }
 
 showOptions({});

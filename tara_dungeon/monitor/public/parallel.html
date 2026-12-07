@@ -12,7 +12,12 @@
     <main class="dashboard">
       <header class="dashboard-header">
         <h1>TARA <span>Parallel trials</span></h1>
-        <p id="notice" role="status">Connecting…</p>
+        <div class="run-summary">
+          <p id="notice" role="status">Connecting…</p>
+          <p id="openrouter-credits" hidden>
+            OpenRouter · <span id="credits-remaining"></span> · <span id="credits-used"></span>
+          </p>
+        </div>
       </header>
       <section id="trials" aria-label="Trial dungeons"></section>
       <section class="reasoning-panel" aria-labelledby="reasoning-title">

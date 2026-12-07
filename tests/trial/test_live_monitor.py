@@ -240,3 +240,71 @@ def test_parallel_monitor_uses_recent_journal_writes_when_writer_lock_is_missing
 
     os.utime(path, (1, 1))
     assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "Issue"
+
+
+def test_openrouter_run_cost_sums_trials_and_excludes_copied_responses(tmp_path):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    def turn(cost=None, *, provider="openrouter", model="paid"):
+        return {
+            "kind": "model_turn",
+            "response": {
+                "provider_name": provider,
+                "model_name": model,
+                "provider_details": {"cost": cost},
+            },
+        }
+
+    first = batch_trial_fixture(tmp_path, "control-1", count=1)
+    start = json.loads(first.read_bytes().splitlines()[0])
+    write_frames(
+        first,
+        [
+            {"kind": "begin", "manifest": {"recovered_from": {"bundle": "previous-run"}}},
+            start,
+            turn(9),
+            {"kind": "checkpoint_recovery"},
+            turn(0.1),
+            turn(10, provider="other"),
+        ],
+    )
+    second = batch_trial_fixture(tmp_path, "control-2", count=1)
+    write_frames(second, [start, turn(0.2), turn(model="test:free"), turn()])
+    journals, numbers = {}, {}
+    costs = {"spent": 0.3, "priced": 3, "unpriced": 1, "incomplete": False}
+    assert batch_view(tmp_path, journals, numbers)["openrouter"] == costs
+    assert batch_view(tmp_path, journals, numbers)["openrouter"] == costs
+
+
+def test_openrouter_balance_uses_account_totals_and_preserves_last_value(monkeypatch):
+    from decimal import Decimal
+
+    import httpx2
+
+    from tara_dungeon.monitor.openrouter import CreditBalance
+
+    def get(url, *, headers, timeout, follow_redirects):
+        assert url == "https://openrouter.ai/api/v1/credits"
+        assert headers == {"Authorization": "Bearer example-management-key"}
+        assert timeout == 4 and not follow_redirects
+        request = httpx2.Request("GET", url)
+        return httpx2.Response(
+            200, request=request, json={"data": {"total_credits": 25.5, "total_usage": 5.4}}
+        )
+
+    monkeypatch.setattr(httpx2, "get", get)
+    balance = CreditBalance("example-management-key")
+    balance.read()
+    assert balance.worker is not None
+    balance.worker.join(1)
+    assert balance.read() == {"remaining": float(Decimal("20.1")), "status": "current"}
+
+    def unavailable(key):
+        raise httpx2.ConnectError("offline")
+
+    monkeypatch.setattr("tara_dungeon.monitor.openrouter.fetch_balance", unavailable)
+    balance.next_check = 0
+    balance.read()
+    assert balance.worker is not None
+    balance.worker.join(1)
+    assert balance.read() == {"remaining": 20.1, "status": "stale"}

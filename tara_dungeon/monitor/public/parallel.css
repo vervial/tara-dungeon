@@ -18,6 +18,15 @@
 .dashboard-header h1 span { color: var(--ink); font: 13px system-ui, sans-serif; }
 .dashboard-header p { margin: 0; font-size: 12px; }
 .dashboard-header .error { color: var(--red); }
+.run-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-inline-start: auto;
+}
+#openrouter-credits { color: var(--gold); font-variant-numeric: tabular-nums; }
 
 #trials {
   --columns: 5;
