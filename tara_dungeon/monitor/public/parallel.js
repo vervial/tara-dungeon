@@ -47,7 +47,9 @@ function makeCard(trial) {
   button.type = 'button';
   button.title = trial.id;
   button.setAttribute('aria-controls', 'reasoning');
-  button.onclick = () => selectTrial(trial.id, trial.number);
+  card.onclick = () => {
+    if (selectTrial(trial)) refresh();
+  };
   button.append(label, status);
   card.append(button, board);
   $('trials').append(card);
@@ -113,22 +115,22 @@ $('pause-scroll').onclick = () => {
   if (!paused) scrollEnd();
 };
 
-function selectTrial(id, number) {
-  if (id === selected) return;
+function selectTrial(trial) {
+  const id = trial?.id ?? null;
+  if (id === selected) return false;
   selected = id;
   after = -1;
   for (const [trialId, view] of cards) {
     view.card.dataset.selected = String(trialId === selected);
     view.button.setAttribute('aria-pressed', view.card.dataset.selected);
   }
-  $('reasoning-title').textContent = `Model reasoning · Trial ${number}`;
-  empty.textContent = 'Loading recorded reasoning…';
+  $('reasoning-title').textContent = trial ? `Model reasoning · Trial ${trial.number}` : 'Model reasoning · CoT';
+  empty.textContent = trial ? 'Loading recorded reasoning…' : 'Waiting for trial journals…';
   empty.hidden = false;
   pane.replaceChildren(empty);
   showOptions({});
   syncThumb();
-  clearTimeout(timer);
-  refresh();
+  return true;
 }
 
 function clock(seconds) {
@@ -188,6 +190,7 @@ function showOptions(options) {
 }
 
 async function refresh() {
+  clearTimeout(timer);
   request?.abort();
   const controller = new AbortController();
   request = controller;
@@ -206,10 +209,6 @@ async function refresh() {
     if (request !== controller) return;
     if (!response.ok) throw Error(data.error);
     updateCards(data.trials);
-    if (selected) {
-      showOptions(data.selected?.options ?? {});
-      showReasoning(data.selected, data.trials.find(trial => trial.id === selected));
-    }
     const count = data.trials.length;
     const loading = data.trials.filter(trial => trial.loading).length;
     const countLabel = `${count} trial${count === 1 ? '' : 's'}`;
@@ -217,6 +216,13 @@ async function refresh() {
       count ? countLabel : 'Waiting for trial journals…';
     if (loading) delay = 150;
     $('notice').classList.remove('error');
+    const currentTrial = data.trials.find(trial => trial.id === selected);
+    if (currentTrial) {
+      showOptions(data.selected?.options ?? {});
+      showReasoning(data.selected, currentTrial);
+    } else if (selectTrial(data.trials[0]) && count) {
+      delay = 0;
+    }
   } catch (error) {
     if (controller.signal.aborted) return;
     $('notice').textContent = error.message;

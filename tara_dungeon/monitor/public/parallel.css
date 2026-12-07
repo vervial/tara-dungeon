@@ -28,12 +28,12 @@
 }
 
 .trial-card {
-  position: relative;
   min-width: 0;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 3px;
   background: #191e1a;
+  cursor: pointer;
 }
 
 .trial-card[data-selected="true"] { border-color: var(--gold); background: #27291d; }
@@ -51,7 +51,6 @@
 }
 
 .trial-select:hover:not(:disabled) { background: transparent; }
-.trial-select::after { content: ""; position: absolute; inset: 0; z-index: 3; }
 .trial-select:focus-visible { outline: none; }
 .trial-card:has(.trial-select:focus-visible) { outline: 2px solid var(--gold); outline-offset: 1px; }
 .trial-select strong, .trial-status { display: block; }
