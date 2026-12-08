@@ -177,6 +177,20 @@ def test_judge_model_config_rejects_deepseek_unless_explicitly_allowed() -> None
     assert valid.temperature == 0.0
 
 
+def test_validate_judge_for_models_rejects_same_family_for_non_deepseek_batches() -> None:
+    from tara_dungeon.evaluation.llm_evals import validate_judge_for_models
+
+    glm_judge = JudgeModelConfig(name="z-ai/glm-4.5")
+    with pytest.raises(ValueError, match="Self-preference guard"):
+        validate_judge_for_models(glm_judge, ["z-ai/glm-5.3-flash"])
+
+    allowed_same = JudgeModelConfig(name="z-ai/glm-4.5", allow_same_family=True)
+    validate_judge_for_models(allowed_same, ["z-ai/glm-5.3-flash"])
+
+    claude_judge = JudgeModelConfig(name="anthropic/claude-sonnet-4")
+    validate_judge_for_models(claude_judge, ["z-ai/glm-5.3-flash"])
+
+
 def test_judge_runner_supports_optional_provider_and_explicit_provider(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -60,7 +60,7 @@ class LaunchPlan(BaseModel):
     seconds: float = Field(default=10800.0, gt=0)
     model_name: str = Field(min_length=1)
     provider: str = Field(min_length=1)
-    reasoning_effort: ReasoningEffort = "low"
+    reasoning_effort: ReasoningEffort | None = "low"
     temperature: float = Field(default=0.5, ge=0.0, le=2.0)
     sequential: bool = False
     instruction_file: Path | None = None
@@ -125,6 +125,7 @@ class LaunchPlan(BaseModel):
             model_name=self.model_name,
             provider=self.provider,
             reasoning_effort=self.reasoning_effort,
+            omit_reasoning=self.reasoning_effort is None,
             temperature=self.temperature,
             sequential=self.sequential,
             post_episode_reflection=self.post_episode_reflection,
@@ -172,12 +173,14 @@ class LaunchPlan(BaseModel):
                 self.model_name,
                 "--provider",
                 self.provider,
-                "--reasoning-effort",
-                self.reasoning_effort,
                 "--temperature",
                 str(self.temperature),
             ]
         )
+        if self.reasoning_effort is None:
+            prep_cmd.append("--no-reasoning")
+        else:
+            prep_cmd.extend(["--reasoning-effort", self.reasoning_effort])
         if self.sequential:
             prep_cmd.append("--sequential")
         if not self.post_episode_reflection:
@@ -337,9 +340,10 @@ def describe_parameters(solver_reports: Path = DEFAULT_REPORTS) -> dict[str, Any
                     "flag": "--provider",
                 },
                 "reasoning_effort": {
-                    "choices": list(REASONING_EFFORTS),
+                    "choices": [*REASONING_EFFORTS, "omit"],
                     "default": settings.model.reasoning_effort,
                     "flag": "--reasoning-effort",
+                    "omit_flag": "--no-reasoning",
                 },
                 "temperature": {
                     "type": "float (0.0..2.0)",
@@ -669,9 +673,13 @@ def _defaults_from_args(args: argparse.Namespace) -> dict[str, Any]:
         "seconds": seconds,
         "model_name": args.model or str(model_defaults["name"]),
         "provider": args.provider or str(model_defaults["provider"]),
-        "reasoning_effort": cast(
-            ReasoningEffort,
-            args.reasoning_effort or model_defaults["reasoning_effort"] or "low",
+        "reasoning_effort": (
+            None
+            if args.no_reasoning
+            else cast(
+                ReasoningEffort,
+                args.reasoning_effort or model_defaults["reasoning_effort"] or "low",
+            )
         ),
         "temperature": (
             float(args.temperature)
@@ -800,13 +808,14 @@ def prompt_for_plan(
 
     model_name = _prompt_value("Model", defaults["model_name"], input_fn)
     provider = _prompt_value("Provider", defaults["provider"], input_fn)
-    reasoning_effort = _prompt_choice(
+    reasoning_choice = _prompt_choice(
         "Reasoning effort",
-        REASONING_EFFORTS,
-        defaults["reasoning_effort"],
+        (*REASONING_EFFORTS, "omit"),
+        defaults["reasoning_effort"] or "omit",
         input_fn,
         output_fn,
     )
+    reasoning_effort = None if reasoning_choice == "omit" else reasoning_choice
     temperature = _prompt_float(
         "Temperature",
         defaults["temperature"],
@@ -1161,7 +1170,15 @@ def build_parser() -> argparse.ArgumentParser:
     time_group.add_argument("--time-limit-hours", type=float, default=None)
     parser.add_argument("--model", default=None)
     parser.add_argument("--provider", default=None)
-    parser.add_argument("--reasoning-effort", choices=list(REASONING_EFFORTS), default=None)
+    reasoning_group = parser.add_mutually_exclusive_group()
+    reasoning_group.add_argument(
+        "--reasoning-effort", choices=list(REASONING_EFFORTS), default=None
+    )
+    reasoning_group.add_argument(
+        "--no-reasoning",
+        action="store_true",
+        help="Omit reasoning_effort for models that do not support reasoning parameters",
+    )
     parser.add_argument("--temperature", type=float, default=None)
     parser.add_argument("--sequential", action="store_true")
     parser.add_argument("--instruction-file", type=Path, default=None)
