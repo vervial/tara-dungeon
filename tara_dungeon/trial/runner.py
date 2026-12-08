@@ -241,8 +241,7 @@ class TrialRunner:
             progress = (
                 f"\nEpisode {episode_number} of {self.episode_limit} "
                 f"({remaining_episodes} remaining after this episode). "
-                "If the boss is not defeated by the end of episode "
-                f"{self.episode_limit}, the trial ends in permanent failure. "
+                f"After episode {self.episode_limit}, the run ends. "
                 f"Actions used across earlier episodes: {prior_actions}.\n"
             )
         else:

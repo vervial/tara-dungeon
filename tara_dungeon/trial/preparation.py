@@ -50,6 +50,7 @@ class Selection(BaseModel):
     model_name: str | None = Field(default=None, min_length=1)
     provider: str | None = Field(default=None, min_length=1)
     reasoning_effort: ReasoningEffort | None = None
+    omit_reasoning: bool = False
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     sequential: bool = False
     post_episode_reflection: bool = True
@@ -153,7 +154,9 @@ def prepare_config(selection: Selection, solver_reports: Path = DEFAULT_REPORTS)
         data["model"]["name"] = selection.model_name
     if selection.provider is not None:
         data["model"]["provider"] = selection.provider
-    if selection.reasoning_effort is not None:
+    if selection.omit_reasoning:
+        data["model"]["reasoning_effort"] = None
+    elif selection.reasoning_effort is not None:
         data["model"]["reasoning_effort"] = selection.reasoning_effort
     if selection.temperature is not None:
         data["model"]["temperature"] = selection.temperature
