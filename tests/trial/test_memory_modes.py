@@ -167,10 +167,10 @@ def test_memory_mode_controls_context_tools_notes_reflection_manifest_and_replay
     has_index = mode in ("ledger_only", "ledger_plus_notes")
     has_notes = mode == "ledger_plus_notes"
 
-    assert ("## History Query Schema" in prompt) is has_ledger
-    assert ("## Episode History Index" in prompt) is has_index
-    assert ("## Verified Public Discoveries" in prompt) is has_index
-    assert ("Your scratchpad (notes.md)" in prompt) is has_notes
+    assert ("## Dungeon Chronicle" in prompt) is has_ledger
+    assert ("## Past Runs" in prompt) is has_index
+    assert ("## Known Dungeon Discoveries" in prompt) is has_index
+    assert ("Camp notes (notes.md)" in prompt) is has_notes
     assert ("EP1 STRATEGY" in prompt) is has_notes
     assert ("query_history" in observed["tools"]) is has_ledger
     assert observed["reflections"] == ([1] if has_notes else [])
@@ -192,9 +192,9 @@ def test_empty_default_ledger_rendering_stays_empty():
     try:
         assert ledger.render_episode_context() == ""
         raw = ledger.render_episode_context(include_index=False, include_discoveries=False)
-        assert "## History Query Schema" in raw
-        assert "## Episode History Index" not in raw
-        assert "## Verified Public Discoveries" not in raw
+        assert "## Dungeon Chronicle" in raw
+        assert "## Past Runs" not in raw
+        assert "## Known Dungeon Discoveries" not in raw
     finally:
         ledger.close()
 
@@ -331,12 +331,12 @@ def test_memory_policy_manifest_and_schema_hint_match_each_arm(tmp_path):
             include_index=False, include_discoveries=False, include_notes=False
         )
         assert "notes.md" not in raw_ctx
-        assert "Verified Public Discoveries" not in raw_ctx
+        assert "Known Dungeon Discoveries" not in raw_ctx
         ledger_only_ctx = ledger.render_episode_context(
             include_index=True, include_discoveries=True, include_notes=False
         )
         assert "notes.md" not in ledger_only_ctx
-        assert "Verified Public Discoveries" in ledger_only_ctx
+        assert "Known Dungeon Discoveries" in ledger_only_ctx
     finally:
         ledger.close()
 

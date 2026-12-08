@@ -189,8 +189,8 @@ def test_context_sections_are_mode_specific() -> None:
         notes = render_case_prompt(corpus, case, "ledger_plus_notes")
         bare = render_case_prompt(corpus, case, "bare_icl")
         assert "Public History SQL" in raw
-        assert "Verified Public Discoveries" not in raw
-        assert "Verified Public Discoveries" in ledger
+        assert "Known Dungeon Discoveries" not in raw
+        assert "Known Dungeon Discoveries" in ledger
         assert case.notes_md not in ledger
         assert case.notes_md in notes
         assert "## notes.md" in notes

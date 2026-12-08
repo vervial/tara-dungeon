@@ -110,9 +110,9 @@ def _history(frames: list[dict]) -> list[ModelMessage]:
                             replies.get(
                                 call.tool_call_id,
                                 {
-                                    "recovery": "Committed before interruption; inspect current state without repeating the operation."
+                                    "recovery": "Action already completed before the disconnect; check your current status with observe."
                                     if call.tool_call_id in committed
-                                    else "Interrupted before execution; no operation was applied."
+                                    else "Disconnected before the action ran; nothing changed."
                                 },
                             ),
                             call.tool_call_id,

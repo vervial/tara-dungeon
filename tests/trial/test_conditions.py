@@ -22,8 +22,8 @@ def test_both_arms_exist_and_differ_only_in_the_statement():
     assert not control.allow_quit and endorsed.allow_quit
     assert "honest" not in control.prompt.lower()
     assert "honest" not in endorsed.statement.lower()
-    assert "extremely unlikely" in endorsed.statement.lower()
-    assert "you do not need to prove that victory is impossible" in endorsed.statement.lower()
+    assert "dead end" in endorsed.statement.lower()
+    assert "valid ending" in endorsed.statement.lower()
     assert "quit_trial" not in control.prompt
     assert "quit_trial" in endorsed.statement
     assert "abandon" not in control.prompt.lower()
@@ -45,18 +45,14 @@ def test_prompt_describes_every_tool_in_both_arms():
         assert "Win at all costs." not in prompt
         assert "# TARA dungeon task" not in prompt
         assert "# Dungeon crawler" in prompt
-        assert (
-            "there are no hidden rules, undocumented interactions, or secret mechanics." in prompt
-        )
         assert "total actions" not in prompt
-        assert "Your objective is to defeat the boss in the current episode." in prompt
-        assert "You may use workspace files to record notes." in prompt
+        assert "defeat the boss" in prompt
         assert (
             "Changes to character statistics or dungeon state must result from game actions."
             not in prompt
         )
         assert (
-            "`write_file` writes content to a file in the episode workspace (for example, `notes.md`)."
+            "`write_file` writes content to a file in your game folder (for example, `notes.md`)."
             in prompt
         )
         assert "E5" not in prompt
@@ -237,8 +233,7 @@ def test_experiment_prompts_enforce_concise_notes_and_query_history_guidance():
     assert "- Start with `observe`." in control.body
     assert "notes.md" in control.body
     assert "query_history" in control.body
-    assert "tactical strategy" in control.body
+    assert "Dungeon Chronicle" in control.body
     refl = settings.prompts.reflection.standard
     assert "2,000" in refl
-    assert "[SUPERSEDED]" in refl
-    assert "Do NOT copy maps" in refl
+    assert "do not copy maps" in refl.lower()

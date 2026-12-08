@@ -184,7 +184,7 @@ def test_pending_intent_and_missing_reply_do_not_repeat_committed_action(tmp_pat
     recovered_returns = [
         p for m in checkpoint.history for p in m.parts if isinstance(p, ToolReturnPart)
     ]
-    assert "Committed before interruption" in str(recovered_returns[-1].content)
+    assert "Action already completed before the disconnect" in str(recovered_returns[-1].content)
 
     def model(messages, info):
         return ModelResponse(
@@ -505,6 +505,6 @@ def test_pre_checkpoint_recovery_preserves_episode_context_in_user_message(tmp_p
     result = runner(tmp_path, resumed, checkpoint=checkpoint, batch="recovered").run()
     assert result.outcome == "quit"
     assert len(seen_user) == 1
-    assert "Episode 1." in seen_user[0]
+    assert "Run 1." in seen_user[0]
     assert "PRE_CHECKPOINT_NOTE" in seen_user[0]
     assert "Begin the dungeon now." not in seen_user[0]

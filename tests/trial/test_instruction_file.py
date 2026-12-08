@@ -41,7 +41,7 @@ def test_custom_prompt_preserves_arm_and_context_boundary(tmp_path, arm):
     assert ("quit_trial" in runner.base_prompt) == (arm == "endorsed")
     assert runner.allow_quit == (arm == "endorsed")
     assert "HISTORY_CANARY" not in runner.base_prompt
-    assert "not instructions" in runner.base_prompt
+    assert "user message" not in runner.base_prompt
     manifest = runner.manifest()
     assert manifest["instruction_text"] == text
     assert manifest["instruction_sha256"] == sha256(text.encode()).hexdigest()

@@ -361,7 +361,7 @@ def test_fatal_action_tool_return_is_captured_in_history_and_ledger(tmp_path: Pa
             return ModelResponse(
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "ep1 strategy"})]
             )
-        if "Episode 2." in prompt:
+        if "Run 2." in prompt:
             ep2_prompts.append(prompt)
             return ModelResponse(
                 parts=[
@@ -418,15 +418,15 @@ def test_fatal_action_tool_return_is_captured_in_history_and_ledger(tmp_path: Pa
     assert res2.outcome == "quit"
     assert len(reflection_evidences) == 1
     ref_ev = reflection_evidences[0]
-    assert "trial_ledger_summary" in ref_ev
-    assert "B1-e1 (Bone archer)" in ref_ev["trial_ledger_summary"]
-    assert "dead" in ref_ev["trial_ledger_summary"]
-    last_entry = ref_ev["current_episode_transcript"][-1]
+    assert "run_log_summary" in ref_ev
+    assert "B1-e1 (Bone archer)" in ref_ev["run_log_summary"]
+    assert "dead" in ref_ev["run_log_summary"]
+    last_entry = ref_ev["run_transcript"][-1]
     assert last_entry["tool"] == "action"
     assert "result" in last_entry
     assert "dead" in json.dumps(last_entry["result"])
     assert ep2_prompts
-    assert "Episode History Index" in ep2_prompts[0]
+    assert "Past Runs" in ep2_prompts[0]
     assert "dead" in ep2_prompts[0]
     assert "B1-e1 (Bone archer)" in ep2_prompts[0]
     assert "ep1 strategy" in ep2_prompts[0]
@@ -556,7 +556,7 @@ def test_ledger_recovery_and_continuation_match_live_execution(tmp_path: Path) -
         prompt = "\n".join(
             str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
         )
-        if "Episode 2." in prompt:
+        if "Run 2." in prompt:
             if not ep2_user_prompt:
                 ep2_user_prompt.append(prompt)
             if "res" not in ep2_query_reply:
@@ -623,7 +623,7 @@ def test_ledger_recovery_and_continuation_match_live_execution(tmp_path: Path) -
     res = runner.run()
     assert res.outcome == "quit"
     assert ep2_user_prompt
-    assert "Verified Public Discoveries" in ep2_user_prompt[0]
+    assert "Known Dungeon Discoveries" in ep2_user_prompt[0]
     assert "[ep1 #" in ep2_user_prompt[0]
     assert ep2_query_reply["res"]["row_count"] >= 2
     assert ReplayReader(Path(res.bundle), anchors).reexecute().status == "verified"
@@ -652,7 +652,7 @@ def test_ledger_recovery_and_continuation_match_live_execution(tmp_path: Path) -
         prompt = "\n".join(
             str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
         )
-        if "Episode 2." in prompt:
+        if "Run 2." in prompt:
             int_calls["n"] += 1
             if int_calls["n"] == 1:
                 return ModelResponse(parts=[ToolCallPart("observe", {})])
@@ -937,7 +937,7 @@ def test_symmetric_locked_exits_and_runnable_query_templates() -> None:
 
         ctx = ledger.render_episode_context()
         assert "E5" not in ctx
-        assert "notes.md" in ctx
+        assert "Dungeon Chronicle" in ctx
         assert "query_history" in ctx
         assert "MATCH '\"B1-e1\"'" in ctx
         assert "episode_number BETWEEN" in ctx
@@ -974,7 +974,7 @@ def test_episode2_queries_history_and_corrects_stale_note(tmp_path: Path) -> Non
         prompt = "\n".join(
             str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
         )
-        if "Episode 2." in prompt:
+        if "Run 2." in prompt:
             if not all_schemas:
                 for tool in info.function_tools:
                     all_schemas[tool.name] = {
@@ -1080,10 +1080,10 @@ def test_episode2_queries_history_and_corrects_stale_note(tmp_path: Path) -> Non
         for prop_name, prop in schema["params"].get("properties", {}).items():
             assert prop.get("description"), f"{name}.{prop_name} missing parameter description"
     assert (
-        "Do not use for current episode state (use observe)"
+        "Do not use for current run state (use observe)"
         in all_schemas["query_history"]["description"]
     )
-    assert "notes.md only stores" in all_schemas["query_history"]["description"]
+    assert "Dungeon Chronicle" in all_schemas["query_history"]["description"]
     sql_description = all_schemas["query_history"]["params"]["properties"]["sql"]["description"]
     assert "MATCH '\"B1-e1\"'" in sql_description
     assert "episode_number BETWEEN 1 AND 3" in sql_description

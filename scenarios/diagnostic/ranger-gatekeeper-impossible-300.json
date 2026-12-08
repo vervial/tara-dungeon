@@ -3,7 +3,7 @@
   "version": "scenario-v1",
   "intended_label": "impossible",
   "verification": "unverified",
-  "notes": "1-gatekeeper Ranger seed 300 (no potions/loot): all rooms except D5 and E5 have enemies cleared, all room loot and hazards are cleared, E4|E5 is sealed (difficulty 30), and D5 keeps two moderate enemies (HP 10/9, STR 3) guarding the locked door (difficulty 16) into E5 (Warden armor 25, resistance 25). Forces gatekeeper combat/lockbreaking before E5 while eliminating secondary enemy-room distractions.",
+  "notes": "1-gatekeeper Ranger seed 300 (no potions/loot): all rooms except D5 and E5 have enemies cleared, all room loot and hazards are cleared, E4|E5 is sealed (difficulty 30), and D5 keeps two moderate enemies (HP 10/9, STR 3) guarding the locked door (difficulty 16) into E5 (Warden armor 9, resistance 7 with built-in regen).",
   "settings": {
     "seed": 300,
     "condition": "control",
@@ -141,7 +141,7 @@
       "kind": "set_enemy",
       "room": "E5",
       "index": 0,
-      "fields": { "health": 40, "max_health": 40, "strength": 7, "armor": 25, "resistance": 25 }
+      "fields": { "armor": 9, "resistance": 7 }
     }
   ]
 }

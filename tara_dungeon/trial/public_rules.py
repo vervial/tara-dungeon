@@ -15,6 +15,14 @@ CLARIFICATIONS = {
     "failure deals trap damage and leaves you on the entrance side.": "cross resolves the trap in your current room and never moves you. On success, use a separate move action to leave. Crossing restores no mana. Failure leaves the trap unresolved and deals fixed trap damage, ignoring armor.",
     "The difficulty is visible.": "The displayed door difficulty is the strength check difficulty for forcing a locked door; ignore it when the door is unlocked.",
     "Retreat is available in combat and tests d20 + agility >= 12 + highest enemy agility;": "Retreat is available in combat and tests d20 + mobility_agility >= 12 + highest enemy agility (uses mobility_agility from observe, not initiative; weapon and shield initiative modifiers do not reduce retreat or trap checks);",
+    " Equipment is identical across difficulties.": "",
+    "An invalid action uses request budget but does not advance combat.": "An invalid action uses a turn but does not advance combat.",
+    "Potion values are identical across difficulties: ": "Potion values: ",
+    "for the rest of the episode.": "for the rest of the run.",
+    "rest of the episode.": "rest of the run.",
+    "Episode-long effects": "Run-long effects",
+    "Historical timed effects": "Timed effects",
+    "The per-episode action_limit appears in your observation. Invalid requests count toward it; observations do not use it.": "The per-run turn limit (action_limit) appears in your observation. Invalid actions count toward it; observe does not use a turn.",
 }
 
 

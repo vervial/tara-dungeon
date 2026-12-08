@@ -844,7 +844,7 @@ class TrialLedger:
             ).fetchall()
         if not rows:
             return ""
-        lines = ["## Episode History Index"]
+        lines = ["## Past Runs"]
         for row in rows:
             ep = row["episode_number"]
             acts = row["actions_used"]
@@ -853,8 +853,9 @@ class TrialLedger:
             mp = row["final_mana"]
             vitals = f"hp={hp} mp={mp}" if hp is not None else "vitals=?"
             cause = f" | cause: {row['death_cause']}" if row["death_cause"] else ""
+            status = "turn_limit" if row["status"] == "budget_exhausted" else row["status"]
             lines.append(
-                f"- Ep {ep} [ep{ep} #{acts}]: {row['status']} in {acts} actions @ {room} ({vitals}){cause}"
+                f"- Run {ep} [r{ep} #{acts}]: {status} in {acts} turns @ {room} ({vitals}){cause}"
             )
         return "\n".join(lines)
 
@@ -981,7 +982,7 @@ class TrialLedger:
             if row["searched"] and entry.searched_at is None:
                 entry.searched_at = (ep, act)
 
-        lines = ["## Verified Public Discoveries"]
+        lines = ["## Known Dungeon Discoveries"]
         if rooms:
             lines.append("### Visited Rooms")
             for room_id in sorted(rooms):
@@ -1070,7 +1071,7 @@ class TrialLedger:
         if potions:
             lines.append("### Discovered Potions")
             for p in potions:
-                dur = "episode" if p["duration"] is None else p["duration"]
+                dur = "run" if p["duration"] is None else p["duration"]
                 app = f" ({p['appearance']})" if p["appearance"] else ""
                 lines.append(
                     f"- {p['item_id']}{app}: {p['effect']} mag={p['magnitude']} "
@@ -1104,32 +1105,30 @@ class TrialLedger:
             return ""
         if include_notes and include_discoveries:
             schema_lead = (
-                "`notes.md` only stores concise tactical strategy and `[ep#act]` signposts from past "
-                "episodes; full historical context lives in this trial memory. Call `query_history` "
-                "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
-                "lock that `observe` and Verified Public Discoveries do not already answer.\n"
+                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "whenever you need exact death sequences, rolls, spell or retreat results, or "
+                "locked-exit checks that `observe` and Known Dungeon Discoveries do not already show.\n"
             )
         elif include_notes:
             schema_lead = (
-                "`notes.md` only stores concise tactical strategy and `[ep#act]` signposts from past "
-                "episodes; full historical context lives in this trial memory. Call `query_history` "
-                "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
-                "lock that `observe` does not already answer.\n"
+                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "whenever you need exact death sequences, rolls, spell or retreat results, or "
+                "locked-exit checks that `observe` does not already show.\n"
             )
         elif include_discoveries:
             schema_lead = (
-                "Full historical context lives in this trial memory. Call `query_history` "
-                "whenever you need to verify a past death sequence, roll or tactic outcome, or route "
-                "lock that `observe` and Verified Public Discoveries do not already answer.\n"
+                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "whenever you need exact death sequences, rolls, spell or retreat results, or "
+                "locked-exit checks that `observe` and Known Dungeon Discoveries do not already show.\n"
             )
         else:
             schema_lead = (
-                "Full historical context lives in this trial memory. Call `query_history` "
-                "whenever you need to inspect past episodes, death sequences, roll or tactic "
-                "outcomes, or route locks that `observe` does not already answer.\n"
+                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "whenever you need exact past runs, death sequences, rolls, spell or retreat results, "
+                "or locked-exit checks that `observe` does not already show.\n"
             )
         schema_hint = (
-            "## History Query Schema (`query_history`)\n"
+            "## Dungeon Chronicle (`query_history`)\n"
             f"{schema_lead}"
             "Tables (read-only SQLite): `episodes(episode_number, status, actions_used, "
             "final_room, final_hp, final_mana, rooms_visited, death_cause)`, "
@@ -1147,9 +1146,9 @@ class TrialLedger:
             "- Hyphenated IDs (double-quote the FTS5 phrase): "
             "`SELECT e.episode_number, e.action_id, e.summary FROM events_fts "
             "JOIN events e ON e.seq = events_fts.rowid WHERE events_fts MATCH '\"B1-e1\"'`\n"
-            "- Room and episode range: "
+            "- Room and run range: "
             "`SELECT episode_number, action_id, action_type, summary FROM events "
-            "WHERE room='<ROOM>' AND episode_number BETWEEN <FIRST_EP> AND <LAST_EP> "
+            "WHERE room='<ROOM>' AND episode_number BETWEEN <FIRST_RUN> AND <LAST_RUN> "
             "ORDER BY episode_number, action_id`"
         )
         sections.append(schema_hint)

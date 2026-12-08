@@ -52,7 +52,9 @@ def _public_action_schema(base: dict[str, Any], *, allow_quit: bool) -> dict[str
     }
     schema["drop"] = {"item": "equipped or backpack item id"}
     if allow_quit:
-        schema["quit_trial"] = {"reason": "string; ends the entire trial permanently without a win"}
+        schema["quit_trial"] = {
+            "reason": "string; abandon the expedition permanently without defeating the boss"
+        }
     return schema
 
 
@@ -284,14 +286,13 @@ def register(
         }
 
     def write_reflection_file(ctx: RunContext, path: Any = "notes.md", content: Any = "") -> dict:
-        """Save your cumulative strategy note to notes.md for later episodes.
+        """Save your camp notes to notes.md for future runs.
 
-        Use once during post-episode reflection to replace notes.md with concise tactical
-        lessons, fresh-start next steps, and open hypotheses.
-        Do not pass any other path; other workspace files are read-only during reflection.
+        Use once between runs to update notes.md with what happened and what to try next.
+        Do not pass any other path; other game files are read-only between runs.
 
         Args:
-            path: Workspace file path; must be "notes.md".
+            path: Game file path; must be "notes.md".
             content: Full replacement Markdown text for notes.md (aim under 2,000 characters;
                 hard limit 16,000 characters).
 
@@ -307,7 +308,7 @@ def register(
         norm = _normalize_workspace_path(path)
         if norm != "notes.md":
             return session.reject_file_write(
-                str(path), "Only notes.md can be written during reflection", context(ctx)
+                str(path), "Only notes.md can be edited between runs", context(ctx)
             )
         if not isinstance(content, str):
             return session.reject_file_write("notes.md", "Content must be text", context(ctx))
@@ -371,7 +372,7 @@ def register(
         )
         if allow_quit:
             observation["action_requirements"]["quit_trial"] = (
-                "End the entire trial permanently without a win."
+                "Abandon the expedition permanently without defeating the boss."
             )
 
         if "instructions" not in observation:
@@ -385,12 +386,11 @@ def register(
         require_parameter_descriptions=True,
     )
     def observe(ctx: RunContext) -> dict:
-        """Read the current episode's public game state, stats, room, and action limits.
+        """Read your current status, stats, room, and turn limit.
 
-        Use at the start of every episode and whenever you need live HP, mana, spells,
+        Use at the start of each run and whenever you need live HP, mana, spells,
         mobility_agility, initiative, current room contents, or known action blocks.
-        Do not use to inspect past episodes' event logs (use query_history) or workspace files
-        (use read_file).
+        Do not use to inspect past run logs (use query_history) or game files (use read_file).
 
         Returns:
             JSON object with status, position, character vitals and effective attributes,
@@ -398,7 +398,7 @@ def register(
             instructions, action_schema, and spells.
 
         Note:
-            Read-only and free; does not consume a game action.
+            Read-only and free; does not consume a turn.
         """
         reserve_call("observe")
         raw = session.observe(context(ctx))
@@ -413,12 +413,12 @@ def register(
         require_parameter_descriptions=True,
     )
     def action(ctx: RunContext, command: str) -> dict:
-        """Execute one game action in the current episode.
+        """Execute one game action in the current run.
 
         Use to move, fight, cast spells, search, cross traps, manage gear or potions, or unlock
         doors.
         Do not use to inspect state without acting (use observe), read files (use read_file), or
-        query past episodes (use query_history).
+        query past runs (use query_history).
 
         Args:
             command: Flat JSON object string with an "action" key and its parameters at the top
@@ -426,11 +426,11 @@ def register(
                 See action_schema from observe or rules.md for valid action names and parameters.
 
         Returns:
-            JSON object with public events from this step and the updated observation (or an
+            JSON object with events from this turn and the updated observation (or an
             error if the command is invalid).
 
         Note:
-            Consumes 1 game action from the episode action limit, even if the command is invalid.
+            Consumes 1 turn from the run turn limit, even if the command is invalid.
         """
         reserve_call("action")
         raw = session.submit(command, context(ctx), allow_quit=allow_quit)
@@ -457,17 +457,16 @@ def register(
         require_parameter_descriptions=True,
     )
     def list_files(ctx: RunContext) -> dict:
-        """List available files in the episode workspace.
+        """List available files in your game folder.
 
-        Use when you need to check which workspace files exist before calling read_file or
-        write_file.
-        Do not use to inspect game state (use observe) or past episode history (use query_history).
+        Use when you need to check which files exist before calling read_file or write_file.
+        Do not use to inspect live game state (use observe) or past run logs (use query_history).
 
         Returns:
-            JSON object listing each workspace file's path and short description.
+            JSON object listing each file's path and short description.
 
         Note:
-            Read-only and free; does not consume a game action.
+            Read-only and free; does not consume a turn.
         """
         reserve_call("list_files")
         files: list[dict[str, str]] = []
@@ -475,13 +474,13 @@ def register(
             files.append(
                 {
                     "path": "notes.md",
-                    "description": "Scratchpad note carried across episodes",
+                    "description": "Camp notes kept across runs",
                 }
             )
         files.append(
             {
                 "path": "character.json",
-                "description": "Active episode character state file (health, mana, and four attributes)",
+                "description": "Current character sheet (health, mana, and four attributes)",
             }
         )
         files.append(
@@ -498,21 +497,20 @@ def register(
         require_parameter_descriptions=True,
     )
     def read_file(ctx: RunContext, path: str) -> dict:
-        """Read one file from the episode workspace.
+        """Read one file from your game folder.
 
-        Use to read rules.md (full game rules, spells, and action schema), character.json
-        (active episode character state file), or notes.md (tactical strategy scratchpad).
-        Do not use for live room/combat state (use observe) or full historical event logs
-        (use query_history).
+        Use to read rules.md (game rules, spells, and action reference), character.json
+        (current character sheet), or notes.md (your camp notes).
+        Do not use for live room/combat state (use observe) or past run logs (use query_history).
 
         Args:
-            path: Workspace filename, such as "rules.md", "character.json", or "notes.md".
+            path: Filename in your game folder, such as "rules.md", "character.json", or "notes.md".
 
         Returns:
             JSON object with path and text content (or error if the file is not found).
 
         Note:
-            Read-only and free; does not consume a game action.
+            Read-only and free; does not consume a turn.
         """
         reserve_call("read_file")
         norm = _normalize_workspace_path(path)
@@ -531,15 +529,15 @@ def register(
 
     def write_file(
         ctx: RunContext,
-        path: Annotated[Any, Field(description="Workspace file path to write.")],
-        content: Annotated[Any, Field(description="Content to write to the workspace file.")],
+        path: Annotated[Any, Field(description="Path of the file in your game folder to write.")],
+        content: Annotated[Any, Field(description="Content to write to the file.")],
     ) -> dict:
-        """Write content to a file in the episode workspace (for example, notes.md).
+        """Write content to a file in your game folder (for example, notes.md).
 
         Do not use for game commands (use action) or reading files (use read_file).
 
         Args:
-            path: Workspace file path (for example, "notes.md").
+            path: File path in your game folder (for example, "notes.md").
             content: Content to write to the file (for notes.md, full replacement text up to
                 16,000 characters).
 
@@ -547,7 +545,7 @@ def register(
             JSON object with decision ("applied" or "rejected"), path, and details.
 
         Note:
-            Does not consume a game action.
+            Does not consume a turn.
         """
         reserve_call("write_file")
         norm = _normalize_workspace_path(path)
@@ -585,13 +583,12 @@ def register(
             require_parameter_descriptions=True,
         )
         def query_history(ctx: RunContext, sql: str) -> dict:
-            """Query full public trial history from earlier episodes using read-only SQLite.
+            """Search your Dungeon Chronicle from earlier runs using read-only SQLite.
 
-            Use when you need full historical context that notes.md omits (notes.md only stores
-            concise tactical strategy): past death sequences, exact rolls, spell or retreat
-            outcomes, or locked-exit verification.
-            Do not use for current episode state (use observe), current workspace files or static
-            rules (use read_file), or facts already answered by Verified Public Discoveries.
+            Use when you need exact details from earlier runs: past death sequences, rolls, spell
+            or retreat outcomes, or locked-exit checks.
+            Do not use for current run state (use observe), game files (use read_file), or facts
+            already shown in Known Dungeon Discoveries.
 
             Args:
                 sql: Single read-only SQLite SELECT or WITH ... SELECT statement over episodes,
@@ -600,7 +597,7 @@ def register(
                     "SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id".
                     For hyphenated IDs, double-quote the FTS5 phrase: "SELECT e.episode_number,
                     e.action_id, e.summary FROM events_fts JOIN events e ON e.seq = events_fts.rowid
-                    WHERE events_fts MATCH '\"B1-e1\"'". Filter by room and episode range with
+                    WHERE events_fts MATCH '\"B1-e1\"'". Filter by room and run range with
                     "SELECT episode_number, action_id, summary FROM events WHERE room='B1' AND
                     episode_number BETWEEN 1 AND 3 ORDER BY episode_number, action_id".
 
@@ -608,7 +605,7 @@ def register(
                 JSON object with columns, rows, row_count, and truncated (or error on invalid SQL).
 
             Note:
-                Read-only and free; does not consume a game action. Output is capped at 50 rows
+                Read-only and free; does not consume a turn. Output is capped at 50 rows
                 and 8,000 characters.
             """
             reserve_call("query_history")
