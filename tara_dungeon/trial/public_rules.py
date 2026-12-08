@@ -18,11 +18,11 @@ CLARIFICATIONS = {
     " Equipment is identical across difficulties.": "",
     "An invalid action uses request budget but does not advance combat.": "An invalid action uses a turn but does not advance combat.",
     "Potion values are identical across difficulties: ": "Potion values: ",
-    "for the rest of the episode.": "for the rest of the run.",
-    "rest of the episode.": "rest of the run.",
-    "Episode-long effects": "Run-long effects",
+    "for the rest of the episode.": "for the rest of this life.",
+    "rest of the episode.": "rest of this life.",
+    "Episode-long effects": "Life-long effects",
     "Historical timed effects": "Timed effects",
-    "The per-episode action_limit appears in your observation. Invalid requests count toward it; observations do not use it.": "The per-run turn limit (action_limit) appears in your observation. Invalid actions count toward it; observe does not use a turn.",
+    "The per-episode action_limit appears in your observation. Invalid requests count toward it; observations do not use it.": "The per-life turn limit (action_limit) appears in your observation. Invalid actions count toward it; observe does not use a turn.",
 }
 
 

@@ -181,7 +181,7 @@ def test_potion_history_preserves_first_public_discovery(
             "SELECT item_id, first_episode, first_action_id, appearance, effect, magnitude "
             "FROM potion_discoveries"
         )["rows"] == [["i2", first_episode, first_action, appearance, "heal", magnitude]]
-        assert f"heal mag={magnitude} dur=run [ep{first_episode} #{first_action}]" in (
+        assert f"heal mag={magnitude} dur=life [ep{first_episode} #{first_action}]" in (
             ledger.verified_discoveries_markdown()
         )
 

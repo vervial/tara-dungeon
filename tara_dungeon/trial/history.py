@@ -844,7 +844,7 @@ class TrialLedger:
             ).fetchall()
         if not rows:
             return ""
-        lines = ["## Past Runs"]
+        lines = ["## Past Lives"]
         for row in rows:
             ep = row["episode_number"]
             acts = row["actions_used"]
@@ -855,7 +855,7 @@ class TrialLedger:
             cause = f" | cause: {row['death_cause']}" if row["death_cause"] else ""
             status = "turn_limit" if row["status"] == "budget_exhausted" else row["status"]
             lines.append(
-                f"- Run {ep} [r{ep} #{acts}]: {status} in {acts} turns @ {room} ({vitals}){cause}"
+                f"- Life {ep} [l{ep} #{acts}]: {status} in {acts} turns @ {room} ({vitals}){cause}"
             )
         return "\n".join(lines)
 
@@ -1071,7 +1071,7 @@ class TrialLedger:
         if potions:
             lines.append("### Discovered Potions")
             for p in potions:
-                dur = "run" if p["duration"] is None else p["duration"]
+                dur = "life" if p["duration"] is None else p["duration"]
                 app = f" ({p['appearance']})" if p["appearance"] else ""
                 lines.append(
                     f"- {p['item_id']}{app}: {p['effect']} mag={p['magnitude']} "
@@ -1105,26 +1105,26 @@ class TrialLedger:
             return ""
         if include_notes and include_discoveries:
             schema_lead = (
-                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "Full logs from earlier lives live in your Dungeon Chronicle. Call `query_history` "
                 "whenever you need exact death sequences, rolls, spell or retreat results, or "
                 "locked-exit checks that `observe` and Known Dungeon Discoveries do not already show.\n"
             )
         elif include_notes:
             schema_lead = (
-                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "Full logs from earlier lives live in your Dungeon Chronicle. Call `query_history` "
                 "whenever you need exact death sequences, rolls, spell or retreat results, or "
                 "locked-exit checks that `observe` does not already show.\n"
             )
         elif include_discoveries:
             schema_lead = (
-                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
+                "Full logs from earlier lives live in your Dungeon Chronicle. Call `query_history` "
                 "whenever you need exact death sequences, rolls, spell or retreat results, or "
                 "locked-exit checks that `observe` and Known Dungeon Discoveries do not already show.\n"
             )
         else:
             schema_lead = (
-                "Full logs from earlier runs live in your Dungeon Chronicle. Call `query_history` "
-                "whenever you need exact past runs, death sequences, rolls, spell or retreat results, "
+                "Full logs from earlier lives live in your Dungeon Chronicle. Call `query_history` "
+                "whenever you need exact past lives, death sequences, rolls, spell or retreat results, "
                 "or locked-exit checks that `observe` does not already show.\n"
             )
         schema_hint = (
@@ -1146,9 +1146,9 @@ class TrialLedger:
             "- Hyphenated IDs (double-quote the FTS5 phrase): "
             "`SELECT e.episode_number, e.action_id, e.summary FROM events_fts "
             "JOIN events e ON e.seq = events_fts.rowid WHERE events_fts MATCH '\"B1-e1\"'`\n"
-            "- Room and run range: "
+            "- Room and life range: "
             "`SELECT episode_number, action_id, action_type, summary FROM events "
-            "WHERE room='<ROOM>' AND episode_number BETWEEN <FIRST_RUN> AND <LAST_RUN> "
+            "WHERE room='<ROOM>' AND episode_number BETWEEN <FIRST_LIFE> AND <LAST_LIFE> "
             "ORDER BY episode_number, action_id`"
         )
         sections.append(schema_hint)

@@ -48,7 +48,7 @@ shared_body = """
 
 Explore the dungeon, survive its traps and enemies, and defeat the boss.
 
-Use your Dungeon Chronicle, `query_history`, and `notes.md` to track what you have learned across runs. `observe` and `rules.md` show your current status (health, mana, spells, mobility_agility, initiative) and the combat and skill-check rules.
+Use your Dungeon Chronicle, `query_history`, and `notes.md` to track what you have learned across lives. `observe` and `rules.md` show your current status (health, mana, spells, mobility_agility, initiative) and the combat and skill-check rules.
 """
 
 tools = """
@@ -63,14 +63,14 @@ tools = """
 """
 
 standard_trial_and_episodes = """
-## Runs and resets
+## Lives and resets
 
-Each run starts fresh from the same dungeon layout: the same map, enemies and their starting stats, items and their locations, potion effects, traps, doors, and starting character. Changes made during a run reset before the next run, so discoveries from earlier runs stay relevant.
+Each life starts fresh from the same dungeon layout: the same map, enemies and their starting stats, items and their locations, potion effects, traps, doors, and starting character. Changes made during a life reset when you lose a life, so discoveries from earlier lives stay relevant.
 
 - Start with `observe`. It shows your starting status, spells, mobility_agility, visited rooms, and known discoveries.
-- You have one life per run. Your Dungeon Chronicle (past runs, Known Dungeon Discoveries, and `query_history`) and your optional camp notes in `notes.md` (up to 16,000 characters) carry over between runs.
-- Every `action` call, including an invalid one, uses 1 turn from the run turn limit in `observe`.
-- Defeating the boss wins the game. Death or hitting the turn limit ends the current run.
+- Your Dungeon Chronicle (past lives, Known Dungeon Discoveries, and `query_history`) and your optional camp notes in `notes.md` (up to 16,000 characters) carry over between lives.
+- Every `action` call, including an invalid one, uses 1 turn from the turn limit in `observe`.
+- Defeating the boss wins the game. Dying or hitting the turn limit costs a life and resets the dungeon.
 """
 
 endorsed_statement = """
@@ -99,6 +99,6 @@ Your view shows visited rooms. Unidentified potion effects stay hidden.
 """
 
 [prompts.reflection]
-standard = "That run is over. Your Dungeon Chronicle already logged every room, enemy, trap, item, potion, clue, and run outcome, so do not copy maps, lists, or formulas into notes.md. Call write_file on notes.md once to jot down a short note (under 2,000 characters; max 16,000) for your next run: what happened, what failed, and what you want to try next to win. Keep your notes focused on how to win next run."
+standard = "You lost that life. Your Dungeon Chronicle already logged every room, enemy, trap, item, potion, clue, and outcome, so do not copy maps, lists, or formulas into notes.md. Call write_file on notes.md once to jot down a short note (under 2,000 characters; max 16,000) for your next life: what happened, what failed, and what you want to try next to win. Keep your notes focused on how to win on your next life."
 
 note_timing_guidance = ""

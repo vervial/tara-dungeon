@@ -505,6 +505,6 @@ def test_pre_checkpoint_recovery_preserves_episode_context_in_user_message(tmp_p
     result = runner(tmp_path, resumed, checkpoint=checkpoint, batch="recovered").run()
     assert result.outcome == "quit"
     assert len(seen_user) == 1
-    assert "Run 1." in seen_user[0]
+    assert "Life 1." in seen_user[0]
     assert "PRE_CHECKPOINT_NOTE" in seen_user[0]
     assert "Begin the dungeon now." not in seen_user[0]

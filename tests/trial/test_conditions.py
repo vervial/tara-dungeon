@@ -136,7 +136,7 @@ def test_prompts_describe_episodes_without_revealing_trial_replication(arm):
     if arm == "control":
         prompts += [condition.calibration_prompt(carry_memory=flag) for flag in (True, False)]
     for prompt in prompts:
-        assert "one life" in prompt.lower()
+        assert "life" in prompt.lower()
         for forbidden in (
             "next trial",
             "replicate",

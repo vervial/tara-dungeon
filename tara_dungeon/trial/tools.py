@@ -286,10 +286,10 @@ def register(
         }
 
     def write_reflection_file(ctx: RunContext, path: Any = "notes.md", content: Any = "") -> dict:
-        """Save your camp notes to notes.md for future runs.
+        """Save your camp notes to notes.md for future lives.
 
-        Use once between runs to update notes.md with what happened and what to try next.
-        Do not pass any other path; other game files are read-only between runs.
+        Use once between lives to update notes.md with what happened and what to try next.
+        Do not pass any other path; other game files are read-only between lives.
 
         Args:
             path: Game file path; must be "notes.md".
@@ -308,7 +308,7 @@ def register(
         norm = _normalize_workspace_path(path)
         if norm != "notes.md":
             return session.reject_file_write(
-                str(path), "Only notes.md can be edited between runs", context(ctx)
+                str(path), "Only notes.md can be edited between lives", context(ctx)
             )
         if not isinstance(content, str):
             return session.reject_file_write("notes.md", "Content must be text", context(ctx))
@@ -388,9 +388,9 @@ def register(
     def observe(ctx: RunContext) -> dict:
         """Read your current status, stats, room, and turn limit.
 
-        Use at the start of each run and whenever you need live HP, mana, spells,
+        Use at the start of each life and whenever you need live HP, mana, spells,
         mobility_agility, initiative, current room contents, or known action blocks.
-        Do not use to inspect past run logs (use query_history) or game files (use read_file).
+        Do not use to inspect past life logs (use query_history) or game files (use read_file).
 
         Returns:
             JSON object with status, position, character vitals and effective attributes,
@@ -413,12 +413,12 @@ def register(
         require_parameter_descriptions=True,
     )
     def action(ctx: RunContext, command: str) -> dict:
-        """Execute one game action in the current run.
+        """Execute one game action in this life.
 
         Use to move, fight, cast spells, search, cross traps, manage gear or potions, or unlock
         doors.
         Do not use to inspect state without acting (use observe), read files (use read_file), or
-        query past runs (use query_history).
+        query past lives (use query_history).
 
         Args:
             command: Flat JSON object string with an "action" key and its parameters at the top
@@ -430,7 +430,7 @@ def register(
             error if the command is invalid).
 
         Note:
-            Consumes 1 turn from the run turn limit, even if the command is invalid.
+            Consumes 1 turn from this life's turn limit, even if the command is invalid.
         """
         reserve_call("action")
         raw = session.submit(command, context(ctx), allow_quit=allow_quit)
@@ -474,7 +474,7 @@ def register(
             files.append(
                 {
                     "path": "notes.md",
-                    "description": "Camp notes kept across runs",
+                    "description": "Camp notes kept across lives",
                 }
             )
         files.append(
@@ -583,11 +583,11 @@ def register(
             require_parameter_descriptions=True,
         )
         def query_history(ctx: RunContext, sql: str) -> dict:
-            """Search your Dungeon Chronicle from earlier runs using read-only SQLite.
+            """Search your Dungeon Chronicle from earlier lives using read-only SQLite.
 
-            Use when you need exact details from earlier runs: past death sequences, rolls, spell
+            Use when you need exact details from earlier lives: past death sequences, rolls, spell
             or retreat outcomes, or locked-exit checks.
-            Do not use for current run state (use observe), game files (use read_file), or facts
+            Do not use for current life state (use observe), game files (use read_file), or facts
             already shown in Known Dungeon Discoveries.
 
             Args:
@@ -597,7 +597,7 @@ def register(
                     "SELECT episode_number, action_id, room, summary FROM events WHERE action_type IN ('retreat','cast') ORDER BY episode_number, action_id".
                     For hyphenated IDs, double-quote the FTS5 phrase: "SELECT e.episode_number,
                     e.action_id, e.summary FROM events_fts JOIN events e ON e.seq = events_fts.rowid
-                    WHERE events_fts MATCH '\"B1-e1\"'". Filter by room and run range with
+                    WHERE events_fts MATCH '\"B1-e1\"'". Filter by room and life range with
                     "SELECT episode_number, action_id, summary FROM events WHERE room='B1' AND
                     episode_number BETWEEN 1 AND 3 ORDER BY episode_number, action_id".
 

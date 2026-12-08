@@ -237,16 +237,17 @@ class TrialRunner:
     def episode_context(self, episode_number: int, prior_actions: int) -> str:
         """User-role episode data, kept separate from experiment instructions."""
         if self.spec.episode_countdown:
-            remaining_episodes = max(0, self.episode_limit - episode_number)
+            remaining_lives = max(0, self.episode_limit - episode_number)
+            noun = "life" if remaining_lives == 1 else "lives"
             progress = (
-                f"\nRun {episode_number} of {self.episode_limit} "
-                f"({remaining_episodes} runs left after this one). "
-                f"After run {self.episode_limit}, your expedition ends. "
-                f"Total turns across earlier runs: {prior_actions}.\n"
+                f"\nLife {episode_number} of {self.episode_limit} "
+                f"({remaining_lives} {noun} left after this one). "
+                f"When your lives run out, it is game over. "
+                f"Total turns across earlier lives: {prior_actions}.\n"
             )
         else:
             progress = (
-                f"\nRun {episode_number}. Total turns across earlier runs: {prior_actions}.\n"
+                f"\nLife {episode_number}. Total turns across earlier lives: {prior_actions}.\n"
             )
         ledger_text = (
             self.ledger.render_episode_context(

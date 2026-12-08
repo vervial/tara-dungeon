@@ -213,8 +213,8 @@ def test_trial_enforces_private_episode_limit(tmp_path, episode_limit):
             context = "\n".join(
                 str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
             )
-            assert f"Run {len(views) + 1}." in context
-            assert f"Run {len(views) + 1}." not in instructions
+            assert f"Life {len(views) + 1}." in context
+            assert f"Life {len(views) + 1}." not in instructions
             assert "ceiling" not in instructions + context
             assert f"of {episode_limit}" not in instructions + context
             assert "persist this note" not in instructions
@@ -320,7 +320,7 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
         tmp_path, "reflection", TrialPhase.MAIN, "sample", EASY, FunctionModel(model), TrialBudget()
     )
     assert (result.outcome, result.episodes) == ("win", 3)
-    assert [data["run_result"] for data in reflected] == ["dead", "dead", "won"]
+    assert [data["life_result"] for data in reflected] == ["dead", "dead", "won"]
     assert [data["previous_notes"] for data in reflected] == [
         "",
         "|lesson 1",
@@ -328,7 +328,7 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
     ]
     assert "|lesson 1|lesson 2" in (starts[-1] or "")
     assert reflected[1]["current_notes"] == "episode two scratch"
-    assert any(entry.get("tool") == "action" for entry in reflected[-1]["run_transcript"])
+    assert any(entry.get("tool") == "action" for entry in reflected[-1]["life_transcript"])
     anchors = AnchorLedger(tmp_path / "anchors/reflection")
     bundle = Path(result.bundle)
     frames = ReplayReader(bundle, anchors).frames

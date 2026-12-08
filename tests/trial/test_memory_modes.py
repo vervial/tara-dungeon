@@ -168,7 +168,7 @@ def test_memory_mode_controls_context_tools_notes_reflection_manifest_and_replay
     has_notes = mode == "ledger_plus_notes"
 
     assert ("## Dungeon Chronicle" in prompt) is has_ledger
-    assert ("## Past Runs" in prompt) is has_index
+    assert ("## Past Lives" in prompt) is has_index
     assert ("## Known Dungeon Discoveries" in prompt) is has_index
     assert ("Camp notes (notes.md)" in prompt) is has_notes
     assert ("EP1 STRATEGY" in prompt) is has_notes
@@ -193,7 +193,7 @@ def test_empty_default_ledger_rendering_stays_empty():
         assert ledger.render_episode_context() == ""
         raw = ledger.render_episode_context(include_index=False, include_discoveries=False)
         assert "## Dungeon Chronicle" in raw
-        assert "## Past Runs" not in raw
+        assert "## Past Lives" not in raw
         assert "## Known Dungeon Discoveries" not in raw
     finally:
         ledger.close()

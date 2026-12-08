@@ -67,7 +67,7 @@ def note_timeline(frames: Iterable[dict[str, Any]], episode_id: str) -> list[dic
             )
             if frame.get("continuation") is True:
                 timeline[-1]["system_reminder"] = frame.get("prompt") or (
-                    "A reminder to take the next turn was sent while the run was active."
+                    "A reminder to take the next turn was sent while this life was active."
                 )
     for index, event in enumerate(timeline):
         event["event_number"] = index + 1
@@ -124,17 +124,17 @@ async def reflect_async(
                 transcript.append({"assistant_text": part.content})
     timing = await asyncio.to_thread(_session_note_timeline, session)
     evidence: dict[str, Any] = {
-        "run_number": episode_number,
-        "run_result": "turn_limit" if session.status == "budget_exhausted" else session.status,
+        "life_number": episode_number,
+        "life_result": "turn_limit" if session.status == "budget_exhausted" else session.status,
         "turns_taken": session.engine.turn,
     }
     if trial_ledger_summary:
-        evidence["run_log_summary"] = trial_ledger_summary
+        evidence["chronicle_summary"] = trial_ledger_summary
     evidence.update(
         {
             "previous_notes": prior_note,
             "current_notes": memory.text,
-            "run_transcript": transcript,
+            "life_transcript": transcript,
             "note_timeline": timing,
         }
     )

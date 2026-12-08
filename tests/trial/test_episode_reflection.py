@@ -242,8 +242,8 @@ def test_episode_data_stays_in_user_messages_across_episodes_and_retries(tmp_pat
     assert len(gameplay_instructions) == 3
     assert len(set(gameplay_instructions)) == 1
     assert contexts[0] == contexts[1]
-    assert "Run 2." in contexts[2]
-    assert "Total turns across earlier runs: 0." in contexts[2]
+    assert "Life 2." in contexts[2]
+    assert "Total turns across earlier lives: 0." in contexts[2]
     assert records(result.bundle)[0]["manifest"]["agent_contract_version"] == ("trial-ledger-v9")
     assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"
 
@@ -356,7 +356,7 @@ def test_openrouter_wire_roles_keep_episode_evidence_out_of_system(tmp_path, arm
         assert system and user
         assert "CANARY" not in system
         assert "CANARY" in user
-    assert "Run 2." in str(requests[2]["messages"])
+    assert "Life 2." in str(requests[2]["messages"])
     assert "REFLECTION_CANARY" in str(requests[2]["messages"])
     assert "PLAN_CANARY" in str(requests[2]["messages"])
 
@@ -398,7 +398,7 @@ def test_reflection_compacts_full_transcript_and_restates_episode_reset(tmp_path
 
     assert result.episodes == 1
     instructions = reflected["instructions"]
-    assert "Each run starts fresh from the same dungeon layout" in instructions
+    assert "Each life starts fresh from the same dungeon layout" in instructions
     for term in ("starting character", "enemies", "traps", "doors", "items and their locations"):
         assert term in instructions
     assert "MEMORY_CANARY" not in instructions
@@ -406,7 +406,7 @@ def test_reflection_compacts_full_transcript_and_restates_episode_reset(tmp_path
     assert "Every `action` call" not in instructions
     assert "Call `query_history`" not in instructions
 
-    transcript = reflected["evidence"]["run_transcript"]
+    transcript = reflected["evidence"]["life_transcript"]
     returns = [
         entry["result"]
         for entry in transcript
@@ -422,7 +422,7 @@ def test_reflection_compacts_full_transcript_and_restates_episode_reset(tmp_path
         assert set(compacted["character"]) == {"health", "mana"}
     assert "events" in returns[-1]
     assert returns[-1]["status"] == "budget_exhausted"
-    assert reflected["evidence"]["run_result"] == "turn_limit"
+    assert reflected["evidence"]["life_result"] == "turn_limit"
 
 
 def test_post_episode_reflection_false_preserves_other_cross_episode_memory(tmp_path):
@@ -436,7 +436,7 @@ def test_post_episode_reflection_false_preserves_other_cross_episode_memory(tmp_
             for part in message.parts
             if isinstance(part, UserPromptPart)
         )
-        episode_number = 2 if "Run 2." in prompt else 1
+        episode_number = 2 if "Life 2." in prompt else 1
         episode_calls[episode_number] += 1
         if episode_number == 1 and episode_calls[episode_number] == 1:
             return ModelResponse(
@@ -444,7 +444,7 @@ def test_post_episode_reflection_false_preserves_other_cross_episode_memory(tmp_
             )
         if episode_number == 2 and episode_calls[episode_number] == 1:
             assert "GAMEPLAY_NOTE" in prompt
-            assert "Past Runs" in prompt
+            assert "Past Lives" in prompt
             return ModelResponse(
                 parts=[
                     ToolCallPart(

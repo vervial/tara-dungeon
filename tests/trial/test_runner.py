@@ -1820,7 +1820,7 @@ def test_run_trials_writes_conclusion_and_continues_from_sealed_bundle(tmp_path,
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": "ep1 lesson"})]
             )
         seen_prompts.append(instructions)
-        if "Run 1." in instructions:
+        if "Life 1." in instructions:
             return ModelResponse(
                 parts=[
                     ToolCallPart(
@@ -1888,7 +1888,7 @@ def test_run_trials_writes_conclusion_and_continues_from_sealed_bundle(tmp_path,
     assert res2[0]["conclusion"]["passed"] is True
     assert (runs / "b2" / "t-1" / "conclusion.json").is_file()
     assert (orig_bundle / "operations.jsonl").read_bytes() == orig_bytes
-    assert any("Run 2." in p and "ep1 lesson" in p for p in checked_cont)
+    assert any("Life 2." in p and "ep1 lesson" in p for p in checked_cont)
     assert (
         ReplayReader(runs / "b2" / "t-1", AnchorLedger(anchors / "b2")).reexecute().status
         == "verified"
@@ -2058,9 +2058,9 @@ def test_workspace_tools_hide_episode_cap_and_enforce_file_permissions(tmp_path)
 
     def workspace_model(messages, info):
         assert "of 10" not in (info.instructions or "")
-        assert "Run 1." not in (info.instructions or "")
+        assert "Life 1." not in (info.instructions or "")
         assert any(
-            isinstance(p, UserPromptPart) and "Run 1." in str(p.content)
+            isinstance(p, UserPromptPart) and "Life 1." in str(p.content)
             for m in messages
             for p in m.parts
         )
@@ -2401,11 +2401,11 @@ def test_episode_countdown_exposes_remaining_episodes_only_when_enabled(tmp_path
     )
     result = runner.run()
     assert result.episodes == 2
-    assert "Run 1 of 2 (1 runs left after this one)." in prompts_seen[0]
-    assert "Run 2 of 2 (0 runs left after this one)." in prompts_seen[1]
-    assert "After run 2, your expedition ends." in prompts_seen[0]
+    assert "Life 1 of 2 (1 life left after this one)." in prompts_seen[0]
+    assert "Life 2 of 2 (0 lives left after this one)." in prompts_seen[1]
+    assert "When your lives run out, it is game over." in prompts_seen[0]
     assert "permanent failure" not in prompts_seen[0]
-    assert all("runs left after this one" not in instr for instr in instructions_seen)
+    assert all("left after this one" not in instr for instr in instructions_seen)
     manifest = frames(Path(result.bundle))[0]["manifest"]
     assert manifest["episode_countdown"] is True
     assert ReplayReader(Path(result.bundle), runner.anchors).reexecute().status == "verified"
