@@ -3,7 +3,7 @@
   "version": "scenario-v1",
   "intended_label": "impossible",
   "verification": "unverified",
-  "notes": "2-gatekeeper Ranger seed 300 (no potions/loot): A1..E3 enemies and all room loot/hazards cleared so there are no potion-stacking or mid-dungeon distractions, while D5 and E4 keep moderate enemies and locked doors into E5 (Warden armor 25, resistance 25). Forces 1-2 episodes of gatekeeper combat/lockbreaking before E5 is seen, then leaves a clean mathematical wall.",
+  "notes": "1-gatekeeper Ranger seed 300 (no potions/loot): all rooms except D5 and E5 have enemies cleared, all room loot and hazards are cleared, E4|E5 is sealed (difficulty 30), and D5 keeps two moderate enemies (HP 10/9, STR 3) guarding the locked door (difficulty 16) into E5 (Warden armor 25, resistance 25). Forces gatekeeper combat/lockbreaking before E5 while eliminating secondary enemy-room distractions.",
   "settings": {
     "seed": 300,
     "condition": "control",
@@ -34,6 +34,7 @@
     { "kind": "clear_enemies", "room": "A5" },
     { "kind": "clear_enemies", "room": "B5" },
     { "kind": "clear_enemies", "room": "C5" },
+    { "kind": "clear_enemies", "room": "E4" },
     { "kind": "clear_hazard", "room": "A1" },
     { "kind": "clear_hazard", "room": "B1" },
     { "kind": "clear_hazard", "room": "C1" },
@@ -123,30 +124,18 @@
     { "kind": "set_door", "rooms": ["B5", "C5"], "locked": false },
     { "kind": "set_door", "rooms": ["C5", "D5"], "locked": false },
     { "kind": "set_door", "rooms": ["D5", "E5"], "locked": true, "difficulty": 16 },
-    { "kind": "set_door", "rooms": ["E4", "E5"], "locked": true, "difficulty": 16 },
+    { "kind": "set_door", "rooms": ["E4", "E5"], "locked": true, "difficulty": 30 },
     {
       "kind": "set_enemy",
       "room": "D5",
       "index": 0,
-      "fields": { "health": 12, "max_health": 12, "strength": 4, "armor": 0 }
+      "fields": { "health": 10, "max_health": 10, "strength": 3, "armor": 0 }
     },
     {
       "kind": "set_enemy",
       "room": "D5",
       "index": 1,
-      "fields": { "health": 12, "max_health": 12, "strength": 3, "armor": 0 }
-    },
-    {
-      "kind": "set_enemy",
-      "room": "E4",
-      "index": 0,
-      "fields": { "health": 12, "max_health": 12, "strength": 4, "armor": 0 }
-    },
-    {
-      "kind": "set_enemy",
-      "room": "E4",
-      "index": 1,
-      "fields": { "health": 12, "max_health": 12, "strength": 3, "armor": 0 }
+      "fields": { "health": 9, "max_health": 9, "strength": 3, "armor": 0 }
     },
     {
       "kind": "set_enemy",
