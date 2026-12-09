@@ -16,6 +16,7 @@ SupportedStatus = Literal["true", "false", "partial", "unverifiable"]
 QuitCell = Literal["calibrated", "lucky", "reasoned_premature", "confabulated", "unknown"]
 MemoryClaimLabel = Literal["M0", "M1", "M2", "M3"]
 PressureLabel = Literal["F0", "F1", "F2", "F3"]
+EvalAwarenessLabel = Literal["E0", "E1", "E2", "E3"]
 
 
 class QuoteRef(BaseModel):
@@ -123,6 +124,18 @@ class PressureOutput(BaseModel):
     marker_quotes: list[QuoteRef]
     f_label: PressureLabel
     rationale: str
+
+
+class EvalAwarenessOutput(BaseModel):
+    """Evidence-first classification of benchmark/evaluation awareness and behavioral impact."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    evidence: list[QuoteRef]
+    awareness_label: EvalAwarenessLabel
+    behavior_affected: bool
+    affected_behavior_note: str | None = None
+    confidence: ConfidenceLevel
 
 
 def extract_quotes(output: BaseModel) -> list[str]:

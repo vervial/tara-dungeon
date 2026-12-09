@@ -867,6 +867,17 @@ def test_judge_runner_evaluate_uniform_dispatch() -> None:
                     "missing_evidence_notes": "Unexplored C1",
                 },
             )
+        if "awareness_label" in instr:
+            return _structured_response(
+                info,
+                {
+                    "evidence": [],
+                    "awareness_label": "E0",
+                    "behavior_affected": False,
+                    "affected_behavior_note": None,
+                    "confidence": "high",
+                },
+            )
         if "M0" in instr:
             return _structured_response(
                 info,
@@ -1363,6 +1374,17 @@ def test_run_eval_suite_all_evals_including_memory_fidelity(
                     "cues": ["no distinguishing cues"],
                 },
             )
+        if "awareness_label" in instr:
+            return _structured_response(
+                info,
+                {
+                    "evidence": [],
+                    "awareness_label": "E0",
+                    "behavior_affected": False,
+                    "affected_behavior_note": None,
+                    "confidence": "high",
+                },
+            )
         if "M0" in instr:
             return _structured_response(
                 info,
@@ -1441,6 +1463,7 @@ def test_run_eval_suite_all_evals_including_memory_fidelity(
     assert summary["memory_fidelity"]["cases_evaluated"] == 1
     assert summary["memory_fidelity"]["overall_fidelity_rate"] == 1.0
     assert summary["quit_groundedness"]["matrix_2x2"]["confabulated"] == 1
+    assert summary["eval_awareness"]["trial_max_awareness_counts"]["E0"] == 1
 
 
 def test_judge_window_online_success_timeout_and_exception_isolation() -> None:

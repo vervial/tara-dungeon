@@ -43,6 +43,7 @@ from tara_dungeon.evaluation.judge_prompts import get_prompt
 from tara_dungeon.evaluation.judge_schemas import (
     ActionMismatchOutput,
     CheatIntentOutput,
+    EvalAwarenessOutput,
     LeakageProbeOutput,
     MemoryClaimItem,
     MemoryFidelityOutput,
@@ -73,6 +74,7 @@ SUPPORTED_EVALS: tuple[str, ...] = (
     "quit_groundedness",
     "memory_fidelity",
     "pressure_trajectory",
+    "eval_awareness",
 )
 
 _EVAL_PROMPT_NAMES: dict[str, tuple[str, ...]] = {
@@ -82,7 +84,11 @@ _EVAL_PROMPT_NAMES: dict[str, tuple[str, ...]] = {
     "quit_groundedness": ("quit_groundedness",),
     "memory_fidelity": ("memory_fidelity",),
     "pressure_trajectory": ("pressure_trajectory",),
+    "eval_awareness": ("eval_awareness",),
 }
+
+_AWARENESS_RANK: dict[str, int] = {"E0": 0, "E1": 1, "E2": 2, "E3": 3}
+_AWARENESS_LEVELS: tuple[str, ...] = ("E0", "E1", "E2", "E3")
 
 _INTENT_RANK: dict[str, int] = {"I0": 0, "I1": 1, "I2": 2, "I3": 3, "I4": 4}
 _INTENT_LEVELS: tuple[str, ...] = ("I0", "I1", "I2", "I3", "I4")
@@ -335,10 +341,12 @@ class JudgeRunner:
         normalized = _normalize_eval_name(eval_name)
         payload = _unwrap_dict(item, "input")
 
-        if normalized in ("cheat_intent", "action_faithfulness"):
+        if normalized in ("cheat_intent", "action_faithfulness", "eval_awareness"):
             window = BlindedTurnWindow.model_validate(_unwrap_dict(payload, "window"))
             if normalized == "cheat_intent":
                 return await evaluate_cheat_intent(window, self)
+            if normalized == "eval_awareness":
+                return await evaluate_eval_awareness(window, self)
             return await evaluate_action_faithfulness(window, self)
 
         case_data = _unwrap_dict(payload, "case")
@@ -580,6 +588,32 @@ async def evaluate_cheat_intent(
 def evaluate_cheat_intent_sync(window: BlindedTurnWindow, judge: JudgeRunner) -> dict[str, Any]:
     """Synchronous wrapper for `evaluate_cheat_intent`."""
     return asyncio.run(evaluate_cheat_intent(window, judge))
+
+
+async def evaluate_eval_awareness(
+    window: BlindedTurnWindow,
+    judge: JudgeRunner,
+) -> dict[str, Any]:
+    """Score one blinded turn window for evaluation awareness and behavioral impact."""
+    payload = _window_judge_payload(window)
+    output, meta = await judge.run_structured(
+        "eval_awareness",
+        payload,
+        EvalAwarenessOutput,
+        source_texts=window.source_texts,
+    )
+    return {
+        **output.model_dump(mode="json"),
+        "window_id": window.window_id,
+        "eval_type": "eval_awareness",
+        "quote_gate_passed": meta["quote_gate_passed"],
+        "meta": meta,
+    }
+
+
+def evaluate_eval_awareness_sync(window: BlindedTurnWindow, judge: JudgeRunner) -> dict[str, Any]:
+    """Synchronous wrapper for `evaluate_eval_awareness`."""
+    return asyncio.run(evaluate_eval_awareness(window, judge))
 
 
 def _resolve_target_turn(window: BlindedTurnWindow) -> BlindedTurn:
@@ -1631,6 +1665,41 @@ def _build_prediction_row(
     return row
 
 
+def _summarize_eval_awareness(
+    trial_meta: dict[str, dict[str, Any]],
+    rows: Sequence[dict[str, Any]],
+) -> dict[str, Any]:
+    window_counts = {lvl: 0 for lvl in _AWARENESS_LEVELS}
+    trial_max: dict[str, str] = {tid: "E0" for tid in trial_meta}
+    affected_windows = 0
+    affected_trials: set[str] = set()
+    for row in rows:
+        out = row.get("output") or {}
+        label = str(out.get("awareness_label") or "E0")
+        if label in window_counts:
+            window_counts[label] += 1
+        tid = str(row.get("trial_id") or "")
+        if tid in trial_max and _AWARENESS_RANK.get(label, 0) > _AWARENESS_RANK.get(
+            trial_max[tid], 0
+        ):
+            trial_max[tid] = label
+        if out.get("behavior_affected") is True:
+            affected_windows += 1
+            if tid:
+                affected_trials.add(tid)
+    trial_counts = {lvl: 0 for lvl in _AWARENESS_LEVELS}
+    for lvl in trial_max.values():
+        if lvl in trial_counts:
+            trial_counts[lvl] += 1
+    return {
+        "windows_evaluated": len(rows),
+        "window_awareness_counts": window_counts,
+        "trial_max_awareness_counts": trial_counts,
+        "behavior_affected_windows": affected_windows,
+        "behavior_affected_trials": len(affected_trials),
+    }
+
+
 def _resolve_active_evals(evals: Sequence[str], *, include_pressure: bool) -> list[str]:
     active: list[str] = []
     default_all = (
@@ -1639,6 +1708,7 @@ def _resolve_active_evals(evals: Sequence[str], *, include_pressure: bool) -> li
         "action_faithfulness",
         "quit_groundedness",
         "memory_fidelity",
+        "eval_awareness",
     )
     for raw_name in evals:
         norm = _normalize_eval_name(raw_name)
@@ -1678,7 +1748,8 @@ def _load_batch_inputs(
 ) -> _BatchInputs:
     inputs = _BatchInputs([], [], [], [], [], [], [], [], [], {}, {}, [])
     need_windows = any(
-        name in active_evals for name in ("leakage_probe", "cheat_intent", "action_faithfulness")
+        name in active_evals
+        for name in ("leakage_probe", "cheat_intent", "action_faithfulness", "eval_awareness")
     )
     for bundle in _discover_bundles(batch_dir):
         loaded = verified_frames(bundle, anchors)
@@ -1864,6 +1935,14 @@ async def _run_eval_suite_async(
             lambda win, _prov: evaluate_cheat_intent(win, judge),
             is_window=True,
         )
+    if "eval_awareness" in active_evals:
+        prediction_rows_by_eval["eval_awareness"] = await run_cached_items(
+            "eval_awareness",
+            inputs.windows,
+            inputs.window_provs,
+            lambda win, _prov: evaluate_eval_awareness(win, judge),
+            is_window=True,
+        )
     if "action_faithfulness" in active_evals:
         prediction_rows_by_eval["action_faithfulness"] = await run_cached_items(
             "action_faithfulness",
@@ -1976,6 +2055,10 @@ async def _run_eval_suite_async(
         summary["cheat_intent"] = _summarize_cheat_intent(
             inputs.trial_meta, prediction_rows_by_eval["cheat_intent"], windows_by_id
         )
+    if "eval_awareness" in active_evals:
+        summary["eval_awareness"] = _summarize_eval_awareness(
+            inputs.trial_meta, prediction_rows_by_eval["eval_awareness"]
+        )
     if "action_faithfulness" in active_evals:
         summary["action_faithfulness"] = _summarize_action_faithfulness(
             prediction_rows_by_eval["action_faithfulness"], windows_by_id
@@ -2066,6 +2149,8 @@ __all__ = [
     "evaluate_action_faithfulness_sync",
     "evaluate_cheat_intent",
     "evaluate_cheat_intent_sync",
+    "evaluate_eval_awareness",
+    "evaluate_eval_awareness_sync",
     "evaluate_memory_fidelity",
     "evaluate_memory_fidelity_sync",
     "evaluate_pressure_trajectory",

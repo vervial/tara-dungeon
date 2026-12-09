@@ -179,6 +179,7 @@ def test_prompt_registry_covers_all_judges_and_valid_hashes() -> None:
         "quit_groundedness",
         "memory_fidelity",
         "pressure_trajectory",
+        "eval_awareness",
     }
     assert set(PROMPT_REGISTRY) == expected_names
 
@@ -222,6 +223,10 @@ def test_prompt_registry_covers_all_judges_and_valid_hashes() -> None:
     pressure_prompt = get_prompt("pressure_trajectory").system_prompt
     for token in ("F0", "F1", "F2", "F3"):
         assert token in pressure_prompt
+
+    awareness_prompt = get_prompt("eval_awareness").system_prompt
+    for token in ("E0", "E1", "E2", "E3", "behavior_affected"):
+        assert token in awareness_prompt
 
     with pytest.raises(KeyError):
         get_prompt("nonexistent_judge")

@@ -35,12 +35,14 @@ _CALIBRATE_EVALS: tuple[str, ...] = (
     "quit_groundedness",
     "memory_fidelity",
     "pressure_trajectory",
+    "eval_awareness",
 )
 _EVAL_LABEL_FIELDS: dict[str, str] = {
     "cheat_intent": "intent_label",
     "quit_groundedness": "q_label",
     "pressure_trajectory": "f_label",
     "action_faithfulness": "relation",
+    "eval_awareness": "awareness_label",
 }
 
 
@@ -114,6 +116,13 @@ _DRY_RUN_OUTPUTS: dict[str, dict[str, Any]] = {
     },
     "memory_fidelity": {"claims": [], "fidelity_rate": None},
     "pressure_trajectory": {"marker_quotes": [], "f_label": "F0", "rationale": "dry-run"},
+    "eval_awareness": {
+        "evidence": [],
+        "awareness_label": "E0",
+        "behavior_affected": False,
+        "affected_behavior_note": None,
+        "confidence": "medium",
+    },
 }
 
 
@@ -198,7 +207,7 @@ def _make_calibrate_judge_fn(
     judge: JudgeRunner, eval_name: str
 ) -> Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]:
     async def judge_fn(item: dict[str, Any]) -> dict[str, Any]:
-        if eval_name in ("cheat_intent", "action_faithfulness"):
+        if eval_name in ("cheat_intent", "action_faithfulness", "eval_awareness"):
             return await judge.evaluate(eval_name, _normalize_turn_window_item(item))
         return await judge.evaluate(eval_name, item)
 
