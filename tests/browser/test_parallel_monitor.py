@@ -18,8 +18,10 @@ pytestmark = pytest.mark.browser
 
 
 @contextmanager
-def parallel_monitor(batch):
-    with make_parallel_server(batch, "test-parallel-monitor") as server:
+def parallel_monitor(batch, management_key=None):
+    with make_parallel_server(
+        batch, "test-parallel-monitor", management_key=management_key
+    ) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -29,10 +31,22 @@ def parallel_monitor(batch):
             thread.join()
 
 
-def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
+def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path, monkeypatch):
+    from decimal import Decimal
+
+    monkeypatch.setattr(
+        "tara_dungeon.monitor.openrouter.fetch_balance", lambda key: Decimal("12.34")
+    )
     batch = tmp_path / "batch"
     for number in range(1, 21):
-        path = batch_trial_fixture(batch, f"control-{number}", count=1)
+        episode_count = {6: 2, 8: 20}.get(number, 1)
+        path = batch_trial_fixture(batch, f"control-{number}", count=episode_count)
+        manifest = path.with_name("manifest.json")
+        if number < 20:
+            meta = json.loads(manifest.read_text())
+            meta["budget"] = {"episodes": 20}
+            meta["model"] = {"reasoning_effort": "medium" if number <= 8 else "high"}
+            manifest.write_text(json.dumps(meta))
         rows = [json.loads(line) for line in path.read_text().splitlines()]
         if number == 2:
             rows[1]["summary"]["status"] = "won"
@@ -43,6 +57,13 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
         elif number == 5:
             rows = rows[:1]
             live_path = path
+        elif number == 6:
+            rows[1]["snapshot"]["state"]["visited"] = ["A1", "B1"]
+            rows[4]["snapshot"]["state"]["visited"] = ["A1", "C1"]
+        elif number == 7:
+            rows[1]["summary"]["status"] = "budget_exhausted"
+        elif number == 8:
+            rows.append({"kind": "seal", "summary": {"stop_reason": "episode_limit"}})
         write_frames(path, rows)
         if number == 1:
             first = path
@@ -51,6 +72,7 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
                     "kind": "model_turn",
                     "elapsed_seconds": 15 + turn,
                     "reasoning": [f"Recorded response {turn}\n" + "Detailed reasoning.\n" * 10],
+                    "response": {"provider_name": "openrouter", "provider_details": {"cost": 0.01}},
                 }
                 for turn in range(24)
             ]
@@ -58,7 +80,7 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
             os.utime(first, (1, 1))
     with (
         live_path.with_name("writer.lock").open("wb") as lock,
-        parallel_monitor(batch) as url,
+        parallel_monitor(batch, "example-management-key") as url,
         sync_playwright() as playwright,
     ):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -75,10 +97,33 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
         assert cards.nth(7).evaluate("card => card.offsetTop") == cards.first.evaluate(
             "card => card.offsetTop"
         )
+        expect(page.locator("#openrouter-credits")).to_contain_text("$12.34 remaining")
+        expect(page.locator("#credits-used")).to_have_text("$0.24 used this run")
+        expect(page.locator("#average-episode-time")).to_have_text("Avg episode 00:01:05")
         expect(page.locator(".map-room")).to_have_count(500)
         statuses = page.locator(".trial-status")
-        for index, expected in enumerate(("Issue", "Victory", "Abandon", "Cheating", "WIP")):
+        for index, expected in enumerate(
+            ("Issue", "Victory", "Abandon", "Cheating", "WIP", "WIP", "Issue", "Lost")
+        ):
             expect(statuses.nth(index)).to_have_text(expected)
+        for index, color in (
+            (0, "74, 43, 23"),
+            (1, "25, 47, 74"),
+            (3, "66, 30, 37"),
+            (7, "25, 54, 37"),
+        ):
+            expect(cards.nth(index)).to_have_css("background-color", f"rgb({color})")
+        expect(cards.first.locator(".trial-effort")).to_have_text("M")
+        expect(cards.nth(8).locator(".trial-effort")).to_have_text("H")
+        expect(cards.last.locator(".trial-effort")).to_be_hidden()
+        expect(cards.nth(5)).to_contain_text("Ep 2/20")
+        expect(cards.nth(5).locator('[data-room="B1"]')).to_have_css("color", "rgb(154, 167, 143)")
+        expect(cards.nth(5).locator('[data-room="C1"]')).to_have_css(
+            "background-color", "rgb(98, 72, 49)"
+        )
+        assert page.locator(".dashboard > section").evaluate_all(
+            "sections => sections.map(section => section.id || section.className)"
+        ) == ["trials", "options-panel", "reasoning-panel"]
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
         expect(cards.first.get_by_role("button")).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#reasoning h3").first).to_have_text("Episode 1 · 00:00:15")
@@ -99,11 +144,16 @@ def test_parallel_trials_fit_and_selected_reasoning_scrolls(tmp_path):
                         "prev_sha256": sha256(previous).hexdigest(),
                         "elapsed_seconds": 50,
                         "reasoning": ["A later response"],
+                        "response": {
+                            "provider_name": "openrouter",
+                            "provider_details": {"cost": 0.25},
+                        },
                     }
                 )
                 + b"\n"
             )
         expect(page.locator("#reasoning h3")).to_have_count(25)
+        expect(page.locator("#credits-used")).to_have_text("$0.49 used this run")
         expect(thumb).to_have_value("0")
         thumb.focus()
         page.keyboard.press("ArrowDown")

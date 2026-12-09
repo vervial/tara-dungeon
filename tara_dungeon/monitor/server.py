@@ -9,12 +9,14 @@ import mimetypes
 import copy
 import argparse
 import secrets
+from decimal import Decimal
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from tara_dungeon.game.replay_library import _initial_observation, _trim_observation
+from tara_dungeon.monitor.openrouter import response_cost
 from tara_dungeon.sandbox.store import canonical
 
 BASE = Path(__file__).resolve().parent / "public"
@@ -27,6 +29,13 @@ class Journal:
         self.current_id = None
         self.trial_result = None
         self.trial_turns = [] if record_trial_turns else None
+        self.openrouter_spent = Decimal(0)
+        self.openrouter_priced = 0
+        self.openrouter_unpriced = 0
+        self.completed_episodes = 0
+        self.timed_episodes = 0
+        self.total_episode_seconds = 0.0
+        self.recovering = False
         self.reading = False
         self.offset = 0
         self.tail = "0" * 64
@@ -73,6 +82,10 @@ class Journal:
                 ):
                     raise ValueError("Journal chain mismatch; refresh stopped.")
                 kind = frame["kind"]
+                if kind == "begin":
+                    self.recovering = bool(frame.get("manifest", {}).get("recovered_from"))
+                elif kind == "checkpoint_recovery":
+                    self.recovering = False
                 if kind == "episode_start" and self.current_id:
                     self.episodes[self.current_id] = copy.deepcopy(self.view(path))
                 self.seq = frame["seq"]
@@ -98,10 +111,15 @@ class Journal:
                     self.episode_ended = False
                     self.episode_duration = None
                     self.model_seconds = None
+                elapsed = frame.get("elapsed_seconds")
                 if not self.episode_ended and self.episode_started is not None:
-                    elapsed = frame.get("elapsed_seconds")
                     if isinstance(elapsed, (int, float)):
                         self.episode_duration = max(0, elapsed - self.episode_started)
+                if kind == "episode_end" and not self.recovering:
+                    self.completed_episodes += 1
+                    if self.episode_duration is not None and isinstance(elapsed, (int, float)):
+                        self.timed_episodes += 1
+                        self.total_episode_seconds += self.episode_duration
                 if kind == "model_usage" and not self.episode_ended:
                     seconds = frame.get("wall_seconds")
                     if isinstance(seconds, (int, float)):
@@ -115,6 +133,19 @@ class Journal:
                 if kind == "episode_end":
                     self.summary = frame.get("summary", {})
                 if kind == "model_turn":
+                    response = frame.get("response") or {}
+                    if (
+                        self.trial_turns is not None
+                        and not self.recovering
+                        and isinstance(response, dict)
+                        and response.get("provider_name") == "openrouter"
+                    ):
+                        cost = response_cost(response)
+                        if cost is None:
+                            self.openrouter_unpriced += 1
+                        else:
+                            self.openrouter_spent += cost
+                            self.openrouter_priced += 1
                     for call in frame.get("tool_calls", []):
                         args = call.get("args", {})
                         if isinstance(args, str):

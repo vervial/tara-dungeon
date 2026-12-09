@@ -12,9 +12,19 @@
     <main class="dashboard">
       <header class="dashboard-header">
         <h1>TARA <span>Parallel trials</span></h1>
-        <p id="notice" role="status">Connecting…</p>
+        <div class="run-summary">
+          <p id="notice" role="status">Connecting…</p>
+          <p id="average-episode-time" title="Average elapsed time across completed episodes in this run" hidden></p>
+          <p id="openrouter-credits" hidden>
+            OpenRouter · <span id="credits-remaining"></span> · <span id="credits-used"></span>
+          </p>
+        </div>
       </header>
       <section id="trials" aria-label="Trial dungeons"></section>
+      <section class="options-panel" aria-labelledby="options-title">
+        <h2 id="options-title">Current trial options</h2>
+        <dl id="options"></dl>
+      </section>
       <section class="reasoning-panel" aria-labelledby="reasoning-title">
         <div class="reasoning-header">
           <h2 id="reasoning-title">Model reasoning · CoT</h2>
@@ -31,10 +41,6 @@
           <input id="scroll-thumb" type="range" min="0" max="1000" value="0"
                  aria-label="Reasoning scroll position" aria-controls="reasoning" />
         </div>
-      </section>
-      <section class="options-panel" aria-labelledby="options-title">
-        <h2 id="options-title">Current trial options</h2>
-        <dl id="options"></dl>
       </section>
     </main>
   </body>

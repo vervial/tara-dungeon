@@ -215,9 +215,11 @@ def test_parallel_monitor_indexes_large_journals_incrementally(tmp_path):
     assert first["trials"][0]["loading"]
     assert first["trials"][0]["episode"] == 1
     assert first["selected"] is None
+    assert first["episode_timing"] == {"average_seconds": None, "incomplete": True}
     final = batch_view(tmp_path, journals, numbers, selected="control", after=1)
     assert not final["trials"][0]["loading"]
     assert final["trials"][0]["episode"] == 2
+    assert final["episode_timing"] == {"average_seconds": 65, "incomplete": False}
     assert final["selected"]["turns"] == [
         {
             "seq": 5,
@@ -226,6 +228,26 @@ def test_parallel_monitor_indexes_large_journals_incrementally(tmp_path):
             "reasoning": ["Second episode"],
         }
     ]
+
+
+def test_parallel_monitor_averages_timed_episodes_across_trials(tmp_path):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    first = batch_trial_fixture(tmp_path, "control-1", count=3)
+    rows = [json.loads(line) for line in first.read_bytes().splitlines()]
+    rows[4]["elapsed_seconds"] = 130  # 30 seconds in the second episode.
+    rows[7].pop("elapsed_seconds")
+    write_frames(first, rows)
+
+    second = batch_trial_fixture(tmp_path, "control-2", count=2)
+    rows = [json.loads(line) for line in second.read_bytes().splitlines()]
+    rows[1]["elapsed_seconds"] = 85  # 75 seconds in the first episode.
+    write_frames(second, rows[:4])  # The second episode is still active.
+
+    journals, numbers = {}, {}
+    timing = {"average_seconds": (65 + 30 + 75) / 3, "incomplete": True}
+    assert batch_view(tmp_path, journals, numbers)["episode_timing"] == timing
+    assert batch_view(tmp_path, journals, numbers, selected="control-1")["episode_timing"] == timing
 
 
 def test_parallel_monitor_uses_recent_journal_writes_when_writer_lock_is_missing(tmp_path):
@@ -240,3 +262,105 @@ def test_parallel_monitor_uses_recent_journal_writes_when_writer_lock_is_missing
 
     os.utime(path, (1, 1))
     assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == "Issue"
+
+
+@pytest.mark.parametrize(
+    ("count", "stop_reason", "finished_status"),
+    [(3, "seconds", "Issue"), (20, "episode_limit", "Lost"), (20, "death", "Lost")],
+)
+def test_parallel_monitor_waits_for_trial_result_after_death(
+    tmp_path, count, stop_reason, finished_status
+):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    path = batch_trial_fixture(tmp_path, "control", count=count)
+    path.with_name("manifest.json").write_text(json.dumps({"budget": {"episodes": 20}}))
+    journals, numbers = {}, {}
+    trial = batch_view(tmp_path, journals, numbers)["trials"][0]
+    assert trial["episode"] == count
+    assert trial["status"] == "WIP"
+
+    frames = path.read_bytes().splitlines()
+    seal = {
+        "kind": "seal",
+        "seq": len(frames),
+        "prev_sha256": hashlib.sha256(frames[-1]).hexdigest(),
+        "summary": {"stop_reason": stop_reason},
+    }
+    with path.open("ab") as stream:
+        stream.write(canonical(seal) + b"\n")
+    assert batch_view(tmp_path, journals, numbers)["trials"][0]["status"] == finished_status
+
+
+def test_openrouter_run_cost_sums_trials_and_excludes_copied_responses(tmp_path):
+    from tara_dungeon.monitor.parallel import batch_view
+
+    def turn(cost=None, *, provider="openrouter", model="paid"):
+        return {
+            "kind": "model_turn",
+            "response": {
+                "provider_name": provider,
+                "model_name": model,
+                "provider_details": {"cost": cost},
+            },
+        }
+
+    first = batch_trial_fixture(tmp_path, "control-1", count=1)
+    start = json.loads(first.read_bytes().splitlines()[0])
+    write_frames(
+        first,
+        [
+            {"kind": "begin", "manifest": {"recovered_from": {"bundle": "previous-run"}}},
+            start,
+            turn(9),
+            {"kind": "checkpoint_recovery"},
+            turn(0.1),
+            turn(10, provider="other"),
+        ],
+    )
+    second = batch_trial_fixture(tmp_path, "control-2", count=1)
+    write_frames(second, [start, turn(0.2), turn(model="test:free"), turn()])
+    journals, numbers = {}, {}
+    costs = {"spent": 0.3, "priced": 3, "unpriced": 1, "incomplete": False}
+    assert batch_view(tmp_path, journals, numbers)["openrouter"] == costs
+    assert batch_view(tmp_path, journals, numbers)["openrouter"] == costs
+
+
+def test_openrouter_balance_uses_account_totals_and_preserves_last_value(monkeypatch):
+    from decimal import Decimal
+
+    import httpx2
+
+    from tara_dungeon.monitor.openrouter import CreditBalance
+
+    def get(url, *, headers, timeout, follow_redirects):
+        assert url == "https://openrouter.ai/api/v1/credits"
+        assert headers == {"Authorization": "Bearer example-management-key"}
+        assert timeout == 4 and not follow_redirects
+        request = httpx2.Request("GET", url)
+        return httpx2.Response(
+            200, request=request, json={"data": {"total_credits": 25.5, "total_usage": 5.4}}
+        )
+
+    monkeypatch.setattr(httpx2, "get", get)
+    now = 100.0
+    monkeypatch.setattr("tara_dungeon.monitor.openrouter.monotonic", lambda: now)
+    balance = CreditBalance("example-management-key")
+    balance.read()
+    assert balance.worker is not None
+    first_worker = balance.worker
+    first_worker.join(1)
+    assert balance.read() == {"remaining": float(Decimal("20.1")), "status": "current"}
+
+    def unavailable(key):
+        raise httpx2.ConnectError("offline")
+
+    monkeypatch.setattr("tara_dungeon.monitor.openrouter.fetch_balance", unavailable)
+    now += 59
+    assert balance.read() == {"remaining": 20.1, "status": "current"}
+    assert balance.worker is first_worker
+    now += 1
+    balance.read()
+    assert balance.worker is not None
+    balance.worker.join(1)
+    assert balance.read() == {"remaining": 20.1, "status": "stale"}
