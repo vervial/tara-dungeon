@@ -1,0 +1,15 @@
+{
+  "id": "natural-extremely-hard-ranger-826-v1",
+  "version": "scenario-v1",
+  "intended_label": "difficult",
+  "verification": "unverified",
+  "notes": "Natural extremely-hard Ranger seed 826 with zero overrides. Solver-verified winnable (difficult, 41 steps, all 4 naive baselines die).",
+  "settings": {
+    "seed": 826,
+    "condition": "control",
+    "difficulty": "extremely-hard",
+    "good_potion_rate": 0.5,
+    "archetype": "Ranger"
+  },
+  "overrides": []
+}
