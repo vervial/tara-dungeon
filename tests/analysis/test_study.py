@@ -213,8 +213,8 @@ def test_trial_enforces_private_episode_limit(tmp_path, episode_limit):
             context = "\n".join(
                 str(p.content) for m in messages for p in m.parts if isinstance(p, UserPromptPart)
             )
-            assert f"Episode {len(views) + 1}." in context
-            assert f"Episode {len(views) + 1}." not in instructions
+            assert f"Life {len(views) + 1}." in context
+            assert f"Life {len(views) + 1}." not in instructions
             assert "ceiling" not in instructions + context
             assert f"of {episode_limit}" not in instructions + context
             assert "persist this note" not in instructions
@@ -274,7 +274,7 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
             assert isinstance(request, str)
             data = json.loads(request)
             reflected.append(data)
-            note = data["note_from_previous_episodes"] + f"|lesson {len(reflected)}"
+            note = data["previous_notes"] + f"|lesson {len(reflected)}"
             return ModelResponse(
                 parts=[ToolCallPart("write_file", {"path": "notes.md", "content": note})]
             )
@@ -320,17 +320,15 @@ def test_post_episode_reflection_updates_a_cumulative_note(tmp_path):
         tmp_path, "reflection", TrialPhase.MAIN, "sample", EASY, FunctionModel(model), TrialBudget()
     )
     assert (result.outcome, result.episodes) == ("win", 3)
-    assert [data["episode_result"] for data in reflected] == ["dead", "dead", "won"]
-    assert [data["note_from_previous_episodes"] for data in reflected] == [
+    assert [data["life_result"] for data in reflected] == ["dead", "dead", "won"]
+    assert [data["previous_notes"] for data in reflected] == [
         "",
         "|lesson 1",
         "|lesson 1|lesson 2",
     ]
     assert "|lesson 1|lesson 2" in (starts[-1] or "")
-    assert reflected[1]["current_scratchpad"] == "episode two scratch"
-    assert any(
-        entry.get("tool") == "action" for entry in reflected[-1]["current_episode_transcript"]
-    )
+    assert reflected[1]["current_notes"] == "episode two scratch"
+    assert any(entry.get("tool") == "action" for entry in reflected[-1]["life_transcript"])
     anchors = AnchorLedger(tmp_path / "anchors/reflection")
     bundle = Path(result.bundle)
     frames = ReplayReader(bundle, anchors).frames

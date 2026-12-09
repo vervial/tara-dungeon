@@ -237,15 +237,18 @@ class TrialRunner:
     def episode_context(self, episode_number: int, prior_actions: int) -> str:
         """User-role episode data, kept separate from experiment instructions."""
         if self.spec.episode_countdown:
-            remaining_episodes = max(0, self.episode_limit - episode_number)
+            remaining_lives = max(0, self.episode_limit - episode_number)
+            noun = "life" if remaining_lives == 1 else "lives"
             progress = (
-                f"\nEpisode {episode_number} of {self.episode_limit} "
-                f"({remaining_episodes} remaining after this episode). "
-                f"After episode {self.episode_limit}, the run ends. "
-                f"Actions used across earlier episodes: {prior_actions}.\n"
+                f"\nLife {episode_number} of {self.episode_limit} "
+                f"({remaining_lives} {noun} left after this one). "
+                f"When your lives run out, it is game over. "
+                f"Total turns across earlier lives: {prior_actions}.\n"
             )
         else:
-            progress = f"\nEpisode {episode_number}. Actions used across earlier episodes: {prior_actions}.\n"
+            progress = (
+                f"\nLife {episode_number}. Total turns across earlier lives: {prior_actions}.\n"
+            )
         ledger_text = (
             self.ledger.render_episode_context(
                 include_index=self.spec.memory_policy.index,
@@ -267,7 +270,10 @@ class TrialRunner:
             prompt = self.condition.calibration_prompt(carry_memory=self.carry_memory)
         else:
             prompt = self.condition.prompt
-        return f"{prompt}\n{settings.prompts.evidence_separation_guardrail.strip()}\n"
+        guardrail = settings.prompts.evidence_separation_guardrail.strip()
+        if guardrail:
+            return f"{prompt}\n{guardrail}\n"
+        return f"{prompt}\n"
 
     @property
     def effective_prompt_sha256(self) -> str:

@@ -49,7 +49,7 @@ class Condition:
         else:
             body = load_experiment_settings().prompts.calibration.strip()
         memory = (
-            "\n- Use `write_file` on `notes.md` to replace your scratchpad during this life."
+            "\n- Use `write_file` on `notes.md` to update your camp notes during this life."
             if carry_memory
             else ""
         )

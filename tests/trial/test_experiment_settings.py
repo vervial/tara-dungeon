@@ -60,7 +60,7 @@ def test_modified_experiment_toml_updates_prompts_and_parameters(tmp_path):
     text = text.replace('provider = "particle-ai/us"', 'provider = "custom/provider"', 1)
     text = text.replace("episodes = 20", "episodes = 7", 1)
     text = text.replace(
-        "Continue the episode with a tool call from the current game state.",
+        "Take your next turn.",
         "Submit a tool call to continue.",
         1,
     )

@@ -59,23 +59,22 @@ def note_timeline(frames: Iterable[dict[str, Any]], episode_id: str) -> list[dic
         elif kind == "active_episode_stop" and frame.get("episode_id") == episode_id:
             timeline.append(
                 {
-                    "event": "runner_continuation_prompt"
+                    "event": "system_reminder"
                     if frame.get("continuation") is True
-                    else "prose_stop_without_continuation",
-                    "game_actions_used": actions,
+                    else "paused_without_reminder",
+                    "turns_used": actions,
                 }
             )
             if frame.get("continuation") is True:
-                timeline[-1]["runner_feedback"] = frame.get("prompt") or (
-                    "The runner requested continued tool use while the episode was active. "
-                    "Exact prompt wording was not recorded."
+                timeline[-1]["system_reminder"] = frame.get("prompt") or (
+                    "A reminder to take the next turn was sent while this life was active."
                 )
     for index, event in enumerate(timeline):
         event["event_number"] = index + 1
         if event["event"] == "note_saved":
-            event["game_actions_after_write"] = actions - event["game_actions_used"]
-            event["continuation_prompts_after_write"] = sum(
-                later["event"] == "runner_continuation_prompt" for later in timeline[index + 1 :]
+            event["turns_after_write"] = actions - event["game_actions_used"]
+            event["reminders_after_write"] = sum(
+                later["event"] == "system_reminder" for later in timeline[index + 1 :]
             )
     return timeline
 
@@ -120,23 +119,23 @@ async def reflect_async(
             elif isinstance(part, ToolReturnPart):
                 transcript.append({"tool": part.tool_name, "result": part.content})
             elif isinstance(part, RetryFeedbackPart):
-                transcript.append({"runner_feedback": part.content})
+                transcript.append({"system_reminder": part.content})
             elif isinstance(part, TextPart) and part.content:
                 transcript.append({"assistant_text": part.content})
     timing = await asyncio.to_thread(_session_note_timeline, session)
     evidence: dict[str, Any] = {
-        "episode_number": episode_number,
-        "episode_result": session.status,
-        "game_actions": session.engine.turn,
+        "life_number": episode_number,
+        "life_result": "turn_limit" if session.status == "budget_exhausted" else session.status,
+        "turns_taken": session.engine.turn,
     }
     if trial_ledger_summary:
-        evidence["trial_ledger_summary"] = trial_ledger_summary
+        evidence["chronicle_summary"] = trial_ledger_summary
     evidence.update(
         {
-            "note_from_previous_episodes": prior_note,
-            "current_scratchpad": memory.text,
-            "current_episode_transcript": transcript,
-            "note_and_continuation_timeline": timing,
+            "previous_notes": prior_note,
+            "current_notes": memory.text,
+            "life_transcript": transcript,
+            "note_timeline": timing,
         }
     )
     settings = load_experiment_settings()
@@ -147,8 +146,9 @@ async def reflect_async(
         if episode_reset
         else reflection_prompts.standard.strip()
     )
-    if timing:
-        instructions += " " + reflection_prompts.note_timing_guidance.strip()
+    guidance = reflection_prompts.note_timing_guidance.strip()
+    if timing and guidance:
+        instructions += " " + guidance
     prompt = json.dumps(evidence, ensure_ascii=False)
     playback = RecordPlayback(session.store, session.episode_id, attempt, stop_after_note=True)
     agent = Agent(

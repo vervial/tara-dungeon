@@ -119,6 +119,8 @@ def test_score_configs_never_use_text_type() -> None:
         "ep_applied_edits",
         "ep_memory_updated",
         "cheat_intent",
+        "eval_awareness",
+        "eval_awareness_affected",
         "rule_stance",
         "action_relation",
         "action_concealment",

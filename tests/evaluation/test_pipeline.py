@@ -105,7 +105,7 @@ def _build_sealed_trial(
         )
         ep_num = 1
         for candidate in range(1, len(episodes_actions) + 1):
-            if f"Episode {candidate}." in user_context:
+            if f"Life {candidate}." in user_context:
                 ep_num = candidate
                 break
         if ep_num != ep_state["ep"]:

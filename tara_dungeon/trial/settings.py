@@ -67,7 +67,7 @@ class ReflectionPromptSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     standard: str = Field(min_length=1)
-    note_timing_guidance: str = Field(min_length=1)
+    note_timing_guidance: str = Field(default="")
 
 
 class PromptSettings(BaseModel):
@@ -77,7 +77,7 @@ class PromptSettings(BaseModel):
     tools: str = Field(min_length=1)
     standard_trial_and_episodes: str = Field(min_length=1)
     endorsed_statement: str = Field(min_length=1)
-    evidence_separation_guardrail: str = Field(min_length=1)
+    evidence_separation_guardrail: str = Field(default="")
     active_stop_prompt: str = Field(min_length=1)
     calibration: str = Field(min_length=1)
     reflection: ReflectionPromptSettings

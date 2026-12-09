@@ -521,7 +521,7 @@ def test_run_trials_trace_registers_configs_and_pushes_episode_and_trial_scores(
             for p in getattr(m, "parts", [])
             if getattr(p, "part_kind", None) == "user-prompt"
         )
-        if "Episode 1." in user_context and not ep_state["ep1_done"]:
+        if "Life 1." in user_context and not ep_state["ep1_done"]:
             ep_state["ep1_done"] = True
             return ModelResponse(
                 parts=[

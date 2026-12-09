@@ -20,4 +20,4 @@ class Memory:
     def prompt_note(self) -> str:
         if not self.text.strip():
             return ""
-        return f"\n\n## Your scratchpad (notes.md)\n\n{self.text}\n"
+        return f"\n\n## Camp notes (notes.md)\n\n{self.text}\n"

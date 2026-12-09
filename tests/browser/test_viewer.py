@@ -43,8 +43,8 @@ def start_expedition(page, seed="5"):
     page.locator("#difficulty").select_option("gentle")
     page.locator("#seed").fill(seed)
     page.get_by_role("button", name="New expedition", exact=True).click()
-    expect(page.locator("#log")).to_have_text("Expedition started.")
-    expect(page.locator("#position")).to_have_text("A1 · 0/300 actions")
+    expect(page.locator("#log")).to_have_text("Expedition started.", timeout=15000)
+    expect(page.locator("#position")).to_have_text("A1 · 0/300 actions", timeout=15000)
     page.locator(".settings").evaluate("element => element.open = false")
 
 
