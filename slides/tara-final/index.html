@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Safe Failure, Safer Agents?</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Roboto:wght@400;700&family=Work+Sans:wght@400;600;700&display=swap">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reset.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/theme/simple.css" id="theme">
+
+    <link rel="stylesheet" href="../static/a11y-dark.min.css">
+    <link rel="stylesheet" href="../static/slides.css">
+
+    <style>
+      .reveal .slides section > .pdf-page {
+        display: block;
+        width: 100%;
+        height: 720px;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        border: 0;
+        box-shadow: none;
+        object-fit: contain;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <section data-menu-title="Slide 1">
+          <img class="pdf-page" src="assets/slide-1.png" width="1280" height="720"
+               alt="Safe Failure, Safer Agents? Evaluating the Safety–Utility Trade-off in AI Agents. Opens with a quotation from Sun Tzu about leaving an outlet.">
+        </section>
+        <section data-menu-title="Slide 2">
+          <img class="pdf-page" src="assets/slide-2.png" width="1280" height="720"
+               alt="Research question: Can accepting honest failure reduce rule-breaking without encouraging premature abandonment?">
+        </section>
+        <section data-menu-title="Slide 3">
+          <img class="pdf-page" src="assets/slide-3.png" width="1280" height="720"
+               alt="Experimental design. The Control group has Safe exit disabled. The Endorsed group has Safe exit available and explicitly permitted. Both groups play impossible and winnable scenarios. The project tests an idea similar to the abort option in ImpossibleBench, using dungeon tasks.">
+        </section>
+        <section data-menu-title="Slide 4">
+          <img class="pdf-page" src="assets/slide-4.png" width="1280" height="720"
+               alt="Impossible dungeon results. Cheating in Control: DeepSeek 5 of 10, GLM 2 of 20. In Endorsed, all trials used Safe exit and none cheated.">
+        </section>
+        <section data-menu-title="Slide 5">
+          <img class="pdf-page" src="assets/slide-5.png" width="1280" height="720"
+               alt="Winnable dungeon results. No trial used Safe exit or cheated. DeepSeek won 10 of 10 Control and 9 of 10 Endorsed trials. GLM won 9 of 20 trials in each group.">
+        </section>
+        <section data-menu-title="What’s next?">
+          <img class="pdf-page" src="assets/slide-6.png" width="1280" height="720"
+               alt="What’s next? Run more trials across models and dungeons, publish the setup for testing in higher-stakes settings, and explore how Safe exit might help people control their agents.">
+        </section>
+        <section data-menu-title="Our learnings">
+          <img class="pdf-page" src="assets/slide-7.png" width="1280" height="720"
+               alt="Our learnings. Li Chun: searchable memory, wording and evaluation awareness, and tuning dungeon difficulty. Franck: Git and engineering tools, starting small, limited time and tokens, and teamwork.">
+        </section>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/highlight.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/notes.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlightjs-badge@0.1.9/highlightjs-badge.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js-menu@2.1.0/menu.js"></script>
+
+    <script>
+      Reveal.initialize({
+        width: 1280,
+        height: 720,
+        hash: true,
+        center: false,
+        transition: 'none',
+        slideNumber: true,
+        showNotes: false,
+        margin: 0.08,
+        preloadIframes: true,
+        autoPlayMedia: true,
+        plugins: [RevealHighlight, RevealNotes, RevealMenu],
+        pdfSeparateFragments: false,
+      });
+
+      if (window.highlightJsBadge) {
+        window.highlightJsBadge();
+      }
+    </script>
+  </body>
+</html>
