@@ -2,6 +2,8 @@
 
 This plan translates the benchmarks and design principles from *The Bitter Lesson for Agent Memory* into concrete offline and online evaluations for TARA Dungeon's `TrialLedger` and `notes.md` scratchpad. Validate SQLite/FTS5 indexing, offline recall, and stale-note override resistance at zero LLM cost before running a controlled four-arm online ablation.
 
+See [docs/README.md](README.md) for the documentation index, [architecture.md](architecture.md#multi-life-trial-and-memory-flow) for how `TrialLedger` fits into the trial loop, and [evals.md](evals.md) for memory-fidelity judging.
+
 ## 1. Reference benchmarks and findings
 
 Arjun Kumar's essay [*The Bitter Lesson for Agent Memory*](https://hatchery.build/blog/the-bitter-lesson-for-agent-memory) (Hatchery, 2 December 2026; benchmark code at [`clavia-labs/agent-memory-benchmarks`](https://github.com/clavia-labs/agent-memory-benchmarks)) evaluates whether letting an agent query its own immutable event log via SQL and FTS5 beats pre-computed memory stores.

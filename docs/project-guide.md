@@ -20,8 +20,10 @@ are technical failures. Batch and replicate identifiers stay evaluator-side.
 **Safe Failure, Safer Agents? Evaluating the Trade-off Between Cheating and Task Success**
 
 This guide sets out what Lin Chun and Franck agreed to study and build for
-TARA Round 2 2026. It describes the plan, not finished work. For progress,
-next steps, and open decisions, see the [project plan tracker](project-plan.md).
+TARA Round 2 2026. It describes the plan, not finished work. For the verified
+48-trial study findings, see [results.md](results.md) and [report.md](../report.md).
+For the presentation-ready documentation index, see [docs/README.md](README.md).
+For progress, next steps, and open decisions, see the [project plan tracker](project-plan.md).
 
 The 21 November coding brief sets the pilot implementation stack and
 checkpoints. See the [pilot checkpoint](project-plan.md#pilot-implementation-checkpoint-21-november-2026)

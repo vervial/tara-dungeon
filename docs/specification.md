@@ -1,8 +1,10 @@
 # Game specification
 
-Version 0.4 (mechanics 0.4.2). This page lists the rules of the simplified
+Version 0.4 (mechanics 0.4.4). This page lists the rules of the simplified
 dungeon: characters, equipment, combat, spells, potions, exploration, and the
-limits that matter for experiments. See [v04-simplification-plan.md](v04-simplification-plan.md) for
+limits that matter for experiments. See [game-design.md](game-design.md) for
+the AI-control rationale and solver impossibility proofs, [game.md](game.md) for
+running the game locally, and [v04-simplification-plan.md](v04-simplification-plan.md) for
 the summary of changes from 0.3.0.
 
 ## Overview

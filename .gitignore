@@ -16,6 +16,7 @@ mutants/
 
 infra/firecracker/.cache/
 results/anchors/
+results/archive/
 results/summaries/
 
 # Per-machine launcher settings, private monitor token, and process state.

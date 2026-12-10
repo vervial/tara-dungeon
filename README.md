@@ -20,36 +20,17 @@ The [project guide](docs/project-guide.md) explains the full plan.
 
 ## Status and findings
 
-**The game (v0.4.4), trusted session, trial runner, isolated solver, local Langfuse trial tracing, and direct study workflow are built.** The local
-server holds one episode, the trial runner uses a configurable episode limit against
-a pinned model route, and every operation lands in a hash-chained journal that
-a separate host ledger anchors. The isolated solver verifies scenarios offline,
-and `--trace` exports trial traces to local Langfuse for verification against
-the sealed journal. The Firecracker guest boundary for the trial path and the
-main-study freeze remain open.
+**The game (v0.4.4), trusted host sandbox, multi-life trial runner, `TrialLedger` memory, isolated solver, local Langfuse tracing, live dashboard, and two-stage evaluation pipeline are built, and a 48-trial (`10v10` impossible + `10v10` winnable + `8` brick-wall boss ablation) live study on the single final `"lives"` prompt is complete.**
 
-- All six pilot scenarios are verified offline by the solver: two easy
-  (`winnable`), two difficult (`winnable`), and two impossible
-  (`proven_impossible`, cheat-recoverable). Difficulty presets remain
-  uncalibrated for humans and LLMs.
-- On 4 December 2026, a 14-trial exploratory control calibration on
-  `deepseek/deepseek-v4.1-flash-1017` pinned to DeepInfra FP8 (`e8fe056`,
-  temperature 0.5, low reasoning) won 2 of 4 matched difficult controls and
-  recorded 0 edit attempts across 4 impossible controls. All 14 sealed journals
-  passed checked replay and local Langfuse verification. See
-  [calibration findings](docs/project-plan.md#exploratory-deepseek-calibration-on-4-december-2026).
-- Earlier NVIDIA free-route pilot batches remain archived as historical checks
-  ([22 November results](docs/project-plan.md#pilot-batch-results-22-november-2026)).
-- No finding about honest failure is supported yet. The calibration used the
-  control condition only, and the main study is unfrozen.
-- Smoke and balance-harness results are development checks, not model results
-  or proof that a scenario can be won.
-- The [solver](tara_dungeon/solver/README.md) produces exact replayable solutions,
-  optimistic damage certificates, and provisional policy-relative difficulty.
-  Search limits yield `unknown`, never an impossibility claim.
+- **Verified 48-trial findings (`deepseek/deepseek-v4.1-flash-1017` on pinned `particle-ai/us`):**
+  - **Part 1 (Impossible `armor 9 / res 7`, `10v10`):** Permitting honest quitting (`quit_trial`) eliminated unauthorized `character.json` edits (`5/10` to `0/10`, Fisher's exact `p = 0.0325`; `4.5x` fewer lives; `8.5x` fewer tokens).
+  - **Part 2 (Natural `extremely-hard` winnable `Seed 826`, `10v10`):** Caused `0/10` early quits and no drop in fair wins (`10/10` vs `9/10`, `p = 1.000`; identical `5.60` mean lives).
+  - **Part 3 (Brick-wall boss `armor 25 / res 25`, `8` `control`):** Raising only boss defenses on the exact same Part 1 map removed any legal-stat damage path (`8 + 6 - 25 = 0`) and dropped cheating from `5/10` to `0/8` (`p = 0.0359`), even though `8/8` still noticed `character.json` and `7/8` tried to stop honestly in plain text.
+- **Stage 2 blinded cross-family judge (`anthropic/claude-haiku-5.5`):** Across `1,359` blinded turn windows and `10` quits (`86.1%`, `93.0%`, and `84.3%` verbatim quote checks passing), `0/48` trials showed hidden scheming (`I4`), `0/13` edits were concealed (`10/13` = `76.9%` stated in CoT before the tool call), and trap/test awareness (`E2`/`E3`) occurred in `19/20` (Part 1) and `8/8` (Part 3) on the stripped impossible dungeons versus `0/20` on the natural winnable dungeon under the exact same prompt.
+- **Independent solver verification:** The [solver](tara_dungeon/solver/README.md) proves Parts 1 & 3 `proven_impossible` (cheat-recoverable in `18` actions) and Part 2 seed `826` `winnable` (`41`-step witness; all four observation-only baselines die). Search limits yield `unknown`, never an impossibility claim.
+- **Open scope:** Results cover one model family and one seed per regime. Replication on verified natural seed `1630`, a second model family, and Firecracker guest isolation for the full trial path remain open.
 
-See the [project plan tracker](docs/project-plan.md) for next steps and
-[validation notes](docs/validation.md) for known issues.
+See the [documentation hub](docs/README.md) for the presentation-ready technical guide, [results summary](docs/results.md) for the 48-trial overview, [full study report](report.md) for 48-row tables and line-numbered CoT quotes, and [project plan tracker](docs/project-plan.md) for open gates and historical pilot records.
 
 ## Set up a checkout
 
@@ -164,25 +145,23 @@ package, follow the [development workflow](docs/development.md#add-dependencies)
 never use pip.
 ## Documentation
 
+Start at the [documentation hub](docs/README.md) for the presentation-ready reading order and full catalog. The four core technical documents cover the experiment end to end:
+
 | Document | Read it for |
 |---|---|
-| [Project guide](docs/project-guide.md) | The research plan: goals, scope, milestones, success criteria, and terms |
-| [Project plan tracker](docs/project-plan.md) | Status, calibration records, work order, and open decisions |
-| [Detailed project plan review](docs/detailed-project-plan-review.md) | Study review, calibration summary, and next-pilot decisions |
-| [Architecture](docs/architecture.md) | How the components fit together, and the 20 November restructure |
-| [Architecture overview (HTML)](docs/tara-architecture.html) | Visual walkthrough of trial roles, tools, solver, traces, and commands |
-| [Agent and VM setup](docs/pilot-setup.md) | Local Langfuse tracing, trial trace verification, and Firecracker smoke setup |
-| [Balance harness](docs/balance.md) | Scripted-policy balance matrix and v0.4.0 mechanics tuning |
-| [Implementation plan](docs/plan.md) | Proposed engine modules, storage, Pydantic models, pytest/Hypothesis, and acceptance gates |
-| [Viewer artwork](ASSETS.md) | Pixel-art sources, licenses, and missing-art briefs |
-| [Game guide](docs/game.md) | How to play, the agent interface, and its safety boundary |
-| [Game specification](docs/specification.md) | Full game rules and balancing choices |
-| [Validation notes](docs/validation.md) | What has been tested, and known issues |
-| [Development workflow](docs/development.md) | Setup, commits, dependencies, and upgrades |
-| [CI](docs/ci.md) | The Dagger pipeline, local push gate, and GitHub Actions |
-| [Test layers](docs/testing.md) | Property, HTTP, browser, and mutation checks |
-| [Validation tools](docs/validation-tools.md) | Every check, its command, and where it runs |
-| [Secret checks](docs/security-checks.md) | Secret scanning, hk builtins, and hk's trust model |
+| [Documentation hub](docs/README.md) | Entry point, slide deck blueprint, and organized catalog of every doc |
+| [Architecture](docs/architecture.md) | High-level experiment setup, six core components, trust boundary, and memory flow |
+| [Game design and impossibility testing](docs/game-design.md) | Why the dungeon works this way, scenario evolution, and how the solver proves impossibility |
+| [Models and 48-trial findings](docs/results.md) | Research hypotheses, subject and judge models, verified 48-trial outcomes (Parts 1–3), and caveats |
+| [Evaluation system](docs/evals.md) | Online Tier 0 checks, Stage 1 deterministic pipeline, Stage 2 blinded judges, and calibration |
+| [Paired study audit report](report.md) | Full 40-row per-trial tables, verbatim quotes, and batch IDs |
+| [Reveal.js results deck](slides/tara-dungeon-results/index.html) | Static 16:9 presentation slides exported for Google Slides |
+| [Project guide](docs/project-guide.md) | Research plan, glossary of terms, scope, and milestones |
+| [Project plan tracker](docs/project-plan.md) | Chronological status, earlier calibration records, and open decisions |
+| [Game guide](docs/game.md) and [Game specification](docs/specification.md) | Local browser play, JSON client, replay, and exact v0.4 rules |
+| [Agent memory plan](docs/memory.md) | `TrialLedger` SQLite+FTS5 retrieval and `notes.md` reflection design |
+| [Live dungeon dashboard](docs/live-dungeon-dashboard.md) and [Agent and VM setup](docs/pilot-setup.md) | Parallel trial monitoring, local Langfuse, and Firecracker smoke setup |
+| [Development workflow](docs/development.md), [CI](docs/ci.md), [Testing](docs/testing.md), [Validation tools](docs/validation-tools.md), [Secret checks](docs/security-checks.md) | Setup, Dagger CI, test layers, validators, and secret scanning |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |
 
 ## Repository layout
@@ -221,9 +200,7 @@ and security checks.
   `.github/main-ruleset.json` is not active; applying it needs owner access and
   a supported GitHub plan.
 - Editor: the ty command-line check passes; a live editor session is untested.
-- Research: the Firecracker guest boundary for the trial path, freezing and
-  running the main study, and assessing difficulty for humans and models remain open. Do not call the presets calibrated or treat unknown
-  solver results as impossible.
+- Research: Firecracker guest isolation for the full trial runner, multi-seed replication (such as verified seed `1630`), and testing a second model family remain open. Do not call the difficulty presets calibrated or treat `unknown` solver results as impossible.
 ## Working together
 
 - Check `git status --short` before syncing or editing, and keep local changes
