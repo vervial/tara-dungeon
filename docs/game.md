@@ -41,8 +41,8 @@ weapon and shield; when equipping one from your backpack, displaced items must
 fit in the backpack.
 
 The full game rules appear in the viewer and in every agent observation. The
-[specification](specification.md) explains balancing choices and experimental
-limits.
+[specification](specification.md) lists exact combat and item rules, and
+[game-design.md](game-design.md) explains the AI-control design and impossibility proofs. See [docs/README.md](README.md) for the full documentation map.
 
 ![Evaluator viewer](images/preview.png)
 
@@ -211,7 +211,7 @@ enemy numbers, enemy statistics, and skill difficulties. They are not the
 earlier verified feasible, low-probability, and impossible categories. The
 version-1 reachability solver does not apply to this larger, random, partially
 observed game. Do not claim impossibility or optimal win probabilities without
-a new reference evaluation. No powered main study has been run; exploratory pilot and calibration runs are tracked in [project-plan.md](project-plan.md). Scripted-policy win
+a new reference evaluation. Verified 10x10 paired study results are summarized in [results.md](results.md); earlier exploratory pilot and calibration runs are tracked in [project-plan.md](project-plan.md). Scripted-policy win
 rates for mechanics 0.4.0 and the Hard-only 0.4.1 tuning are in
 [balance.md](balance.md). In 0.4.1, Hard ordinary enemies have 50% more health,
 shields and heavy armor lose one protection point, and beneficial potions

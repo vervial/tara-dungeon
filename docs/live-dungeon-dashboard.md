@@ -5,6 +5,8 @@ outcomes and elapsed times, character state, recorded model responses, and audit
 history. It cannot make game actions or model calls. Its compact header keeps the
 connection status, trial identity, sound toggle, and episode tiles above the game.
 
+See [docs/README.md](README.md) for the documentation index and [architecture.md](architecture.md#evaluator-tools-replay-viewer-and-live-dashboard) for how the dashboard fits into the evaluator stack.
+
 ## Watch parallel trials
 
 ```sh
